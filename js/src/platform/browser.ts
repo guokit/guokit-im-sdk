@@ -24,7 +24,11 @@ export function indexedDbStorage(): ImStorage | undefined {
   const open = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
     const r = indexedDB.open('guokit-im', 1)
     r.onupgradeneeded = () => r.result.createObjectStore('kv')
-    r.onsuccess = () => resolve(r.result)
+    r.onsuccess = () => {
+      // 浏览器会关掉连接（iOS Safari 退后台后常见），之后的事务全抛错：丢掉缓存的连接，下次重开
+      r.result.onclose = () => (db = null)
+      resolve(r.result)
+    }
     r.onerror = () => reject(r.error)
     r.onblocked = () => reject(new Error('IndexedDB 被占用'))
   }).catch(e => {
@@ -33,8 +37,15 @@ export function indexedDbStorage(): ImStorage | undefined {
   }))
   const tx = async <T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> => {
     const d = await open()
+    let t: IDBTransaction
+    try {
+      t = d.transaction('kv', mode)
+    } catch (e) {
+      db = null
+      throw e
+    }
     return new Promise<T>((resolve, reject) => {
-      const r = run(d.transaction('kv', mode).objectStore('kv'))
+      const r = run(t.objectStore('kv'))
       r.onsuccess = () => resolve(r.result as T)
       r.onerror = () => reject(r.error)
     })

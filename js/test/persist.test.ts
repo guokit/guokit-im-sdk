@@ -44,6 +44,7 @@ test('往返：会话、消息、起点、游标还原；发送中变失败，�
   await saved(s => {
     s.upsertConversations([conv({ max_seq: 3 })])
     for (const n of [1, 2, 3]) s.upsertMessage(msg(n))
+    s.upsertMessage(makeMessage({ ...msg(3), localPath: 'blob:x' })) // 本地路径只在本次运行有效
     s.setSyncedSeq(1, 3)
     s.upsertMessage(pending('t'))
     s.upsertMessage(pending('img', { type: 'image', content: { url: 'x' } }))
@@ -54,6 +55,7 @@ test('往返：会话、消息、起点、游标还原；发送中变失败，�
   expect(s.conversations()).toMatchObject([{ id: 1, maxSeq: 3, unread: 3 }])
   expect(s.messages(1, 30).map(m => m.seq)).toEqual([1, 2, 3])
   expect(s.syncedSeq(1)).toBe(3)
+  expect(s.messageById(103)!.localPath).toBeNull()
   expect(s.unconfirmed('u2')).toMatchObject([{ clientMsgId: 't', status: 'failed', errorCode: 'UNKNOWN' }])
   expect([s.changesCursor, s.recallsCursor]).toEqual(['c9', 'r9'])
 })
@@ -90,4 +92,14 @@ test('读完之前不写、读的过程中关掉不灌入；坏数据按没有�
 
   disk.data.set(`${pre}meta`, '{坏')
   expect((await reopen()).conversations()).toEqual([])
+})
+
+test('平台存储挂住时最多等 3 秒，按没有缓存继续', async () => {
+  vi.useFakeTimers()
+  const s = new Store()
+  const loading = new Persist({ get: () => new Promise(() => {}), set: async () => {}, remove: async () => {} }, pre, s).load()
+  await vi.advanceTimersByTimeAsync(3000)
+  await loading
+  vi.useRealTimers()
+  expect(s.conversations()).toEqual([])
 })

@@ -10,6 +10,8 @@ const MAX_CONVS = 500
 const MSG_CONVS = 50
 const MAX_MSGS = 100
 const DEBOUNCE_MS = 800
+/** 有的 WebView 里 IndexedDB.open 会一直不回，不能让登录卡在 connecting。 */
+const LOAD_TIMEOUT_MS = 3000
 /** 附件本体只在内存里，冷启动后重发不了：这几类以外的未确认消息不落盘。 */
 const RESTORABLE = new Set(['text', 'location', 'custom'])
 
@@ -27,6 +29,9 @@ interface ConvEntry {
   synced: number
   messages: ImMessage[]
 }
+
+/** 本地路径（`blob:`、小程序临时文件）只在本次运行有效，落盘后界面会优先用它而显示不出来。 */
+const noLocalPath = (m: ImMessage): ImMessage => (m.localPath === null ? m : { ...m, localPath: null })
 
 const parse = <T>(raw: string | null): T | null => {
   if (!raw) return null
@@ -49,6 +54,7 @@ export class Persist {
   /** 读完之前不写：否则会用空的 Store 盖掉盘上的内容。 */
   private loaded = false
   private closed = false
+  private timedOut = false
   private warned = false
 
   constructor(private storage: ImStorage, private prefix: string, private store: Store) {}
@@ -57,15 +63,30 @@ export class Persist {
     return `gkim:${VERSION}:${baseUrl}:${userId}:`
   }
 
-  /** 读上次落盘的内容灌进 Store。读不出、结构不对按没有；读的过程中关掉了就什么也不做。 */
+  /**
+   * 读上次落盘的内容灌进 Store。读不出、结构不对按没有；读的过程中关掉了就什么也不做。
+   * 平台存储挂住时最多等 LOAD_TIMEOUT_MS，超时按没有缓存继续登录，之后才读回来的也不再灌入。
+   */
   async load(): Promise<void> {
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const timeout = new Promise<void>(resolve => (timer = setTimeout(() => {
+      this.timedOut = true
+      this.warn(new Error('读本地缓存超时'))
+      resolve()
+    }, LOAD_TIMEOUT_MS)))
+    await Promise.race([this.read(), timeout])
+    clearTimeout(timer)
+    this.loaded = true
+  }
+
+  private async read(): Promise<void> {
     try {
       const metaRaw = await this.storage.get(this.key('meta'))
       const meta = parse<Meta>(metaRaw)
       if (!meta || meta.v !== VERSION || !Array.isArray(meta.conversations)) return
       const ids = Array.isArray(meta.withMessages) ? meta.withMessages : []
       const raws = await Promise.all(ids.map(id => this.storage.get(this.key(`c:${id}`)).catch(() => null)))
-      if (this.closed) return
+      if (this.closed || this.timedOut) return
 
       this.written.set(this.key('meta'), metaRaw!)
       const messages: ImMessage[] = []
@@ -93,8 +114,6 @@ export class Persist {
       })
     } catch (e) {
       this.warn(e)
-    } finally {
-      this.loaded = true
     }
   }
 
@@ -142,7 +161,7 @@ export class Persist {
     const sets: [string, string][] = []
     const withMessages: number[] = []
     for (const c of convs.slice(0, MSG_CONVS)) {
-      const messages = this.store.messages(c.id, MAX_MSGS)
+      const messages = this.store.messages(c.id, MAX_MSGS).map(noLocalPath)
       const synced = this.store.syncedSeq(c.id)
       if (!messages.length && !synced) continue
       withMessages.push(c.id)
@@ -154,7 +173,7 @@ export class Persist {
       recallsCursor: this.store.recallsCursor,
       conversations: convs,
       withMessages,
-      pending: this.store.allUnconfirmed().filter(m => RESTORABLE.has(m.type)),
+      pending: this.store.allUnconfirmed().filter(m => RESTORABLE.has(m.type)).map(noLocalPath),
     }
     // 先写消息再写 meta，最后删不要的：中途失败时 meta 列着的键都还在
     const keep = new Set(sets.map(e => e[0]))
