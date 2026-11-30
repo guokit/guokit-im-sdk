@@ -236,7 +236,10 @@ export class Sync {
     }
   }
 
-  /** 按群变动消息就地更新本地会话的群信息（人数、我的角色、是否已退、群名头像），再通知门面。 */
+  /**
+   * 按新到的群变动消息就地更新本地会话的群信息，再通知门面。只改按顺序重放也不会错的字段（我的角色、是否已退、群名头像）；
+   * 人数不在本地加减（补拉的变动可能早于列表快照，会重复算），等下次会话列表同步，要精确值调 group()。
+   */
   private applyGroupTip(id: number, m: ImMessage): void {
     const c = this.store.conversation(id)
     const g = c?.group
@@ -247,12 +250,10 @@ export class Sync {
       const next = { ...g }
       switch (t.action) {
         case 'join':
-          next.memberCount += targets.length
           if (me) next.quit = false
           break
         case 'quit':
         case 'kick':
-          next.memberCount = Math.max(0, next.memberCount - targets.length)
           if (me) Object.assign(next, { quit: true, role: 0 })
           break
         case 'dismiss':
@@ -294,7 +295,8 @@ export class Sync {
         const changed = r.inserted ? notify : prev !== null && !prev.isRecalled
         if (changed && r.message.isRecalled) this.hooks.onMessageUpdated(r.message)
       } else if (r.inserted) {
-        if (m.type === 'group_tip') this.applyGroupTip(id, r.message)
+        // 翻历史拉到的旧变动不算：会话列表里的群信息已是最新，再套一遍会把状态改回去
+        if (notify && m.type === 'group_tip') this.applyGroupTip(id, r.message)
         if (notify) this.hooks.onNewMessage(r.message)
       } else if (m.isSelf && prevStatus && prevStatus !== 'sent') {
         this.hooks.onMessageUpdated(r.message)

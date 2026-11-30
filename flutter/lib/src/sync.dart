@@ -365,7 +365,8 @@ class ImSync {
         final changed = r.inserted ? notify : !unchanged.contains(i);
         if (changed && r.message.isRecalled) onMessageUpdated(r.message);
       } else if (r.inserted) {
-        if (r.message.type == 'group_tip') {
+        // 翻历史拉到的旧变动不算：会话列表里的群信息已是最新，再套一遍会把状态改回去
+        if (notify && r.message.type == 'group_tip') {
           await _applyGroupTip(conversationId, r.message);
         }
         if (notify) onNewMessage(r.message);
@@ -375,7 +376,8 @@ class ImSync {
     }
   }
 
-  /// 按群变动消息就地更新本地会话的群信息（人数、我的角色、是否已退、群名头像），再通知门面。
+  /// 按新到的群变动消息就地更新本地会话的群信息，再通知门面。只改按顺序重放也不会错的字段（我的角色、是否已退、群名头像）；
+  /// 人数不在本地加减（补拉的变动可能早于列表快照，会重复算），等下次会话列表同步，要精确值调 `group()`。
   Future<void> _applyGroupTip(int conversationId, ImMessage m) async {
     final c = await store.getConversation(conversationId);
     final g = c?.group;
@@ -389,16 +391,9 @@ class ImSync {
       var next = g;
       switch (t['action']) {
         case 'join':
-          next = g.copyWith(
-            memberCount: g.memberCount + targets.length,
-            quit: mine ? false : g.quit,
-          );
+          if (mine) next = g.copyWith(quit: false);
         case 'quit' || 'kick':
-          next = g.copyWith(
-            memberCount: math.max(0, g.memberCount - targets.length),
-            quit: mine ? true : g.quit,
-            role: mine ? 0 : g.role,
-          );
+          if (mine) next = g.copyWith(quit: true, role: 0);
         case 'dismiss':
           next = g.copyWith(quit: true, role: 0, memberCount: 0);
         case 'role':
