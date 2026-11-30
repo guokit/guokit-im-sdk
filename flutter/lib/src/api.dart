@@ -88,6 +88,33 @@ class ImApi {
     );
   }
 
+  /// `GET /messages/search`：搜消息一页，`items` 每项含 `conversation_id` 与服务端原始 `message`。
+  Future<({List<Map<String, dynamic>> items, String? nextCursor})>
+  searchMessages(
+    String keyword, {
+    int? conversationId,
+    String? cursor,
+    int? limit,
+  }) async {
+    final d = _asMap(
+      await _json(
+        'GET',
+        '/messages/search',
+        query: {
+          'keyword': keyword,
+          if (conversationId != null) 'conversation_id': '$conversationId',
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          if (limit != null) 'limit': '$limit',
+        },
+      ),
+    );
+    final next = d['next_cursor'] as String?;
+    return (
+      items: [for (final e in d['items'] as List) _asMap(e)],
+      nextCursor: next == null || next.isEmpty ? null : next,
+    );
+  }
+
   /// `POST /conversations/{id}/typing`：正在输入。
   Future<void> typing(int conversationId) =>
       _json('POST', '/conversations/$conversationId/typing');

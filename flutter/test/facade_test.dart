@@ -175,6 +175,28 @@ void main() {
           } else if (req.url.path.endsWith('/leave')) {
             leaveBody = req.body;
             data = {'ticket_no': 'T1'};
+          } else if (req.url.path.endsWith('/messages/search')) {
+            if (req.url.queryParameters['keyword']!.trim().isEmpty) {
+              return http.Response(
+                jsonEncode({
+                  'code': 'VALIDATION',
+                  'message': 'keyword 必填',
+                  'data': {},
+                }),
+                400,
+                headers: {'content-type': 'application/json; charset=utf-8'},
+              );
+            }
+            data = {
+              'items': [
+                {
+                  'conversation_id': 1,
+                  'message': {..._msg(1, 9), 'from': 'u1'},
+                },
+                {'conversation_id': 7, 'message': _msg(7, 3)},
+              ],
+              'next_cursor': 'aToxMQ',
+            };
           } else if (req.url.path.endsWith('/reports')) {
             reportBody = req.body;
             data = {'report_id': 9, 'duplicated': false};
@@ -402,6 +424,39 @@ void main() {
       throwsArgumentError,
     );
   });
+
+  test(
+    'searchMessages：本人发的按本地会话对方推 to，本地没有的会话为 null；结果不进本地库；服务端拒绝抛 ImApiException',
+    () async {
+      await im.login('u1');
+      await settle();
+      final r = await im.searchMessages('hello 你', conversationId: 1, limit: 2);
+      expect(r.nextCursor, 'aToxMQ');
+      expect(
+        [
+          for (final h in r.items)
+            [h.conversation?.id, h.message.id, h.message.to],
+        ],
+        [
+          [1, 109, 'u9'],
+          [null, 703, 'u1'],
+        ],
+      );
+      expect(
+        requests.last,
+        contains(
+          '/messages/search?keyword=hello+%E4%BD%A0&conversation_id=1&limit=2',
+        ),
+      );
+      expect(await store.getMessageById(109), isNull);
+      await expectLater(
+        im.searchMessages(' '),
+        throwsA(
+          isA<ImApiException>().having((e) => e.code, 'code', 'VALIDATION'),
+        ),
+      );
+    },
+  );
 
   test('对方已读推送；一键清未读之后打开聊天仍要标已读', () async {
     await im.login('u1');

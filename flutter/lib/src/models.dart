@@ -870,6 +870,22 @@ class ImGroupSkipped {
   final String reason;
 }
 
+/// 一条搜索结果（`GuokitIm.searchMessages`）：[conversation] 取本地会话，本地还没有的为 null（用 `message.conversationId` 自己取）。
+class ImSearchHit {
+  const ImSearchHit({required this.conversation, required this.message});
+
+  final ImConversation? conversation;
+  final ImMessage message;
+}
+
+/// 搜索一页结果；[nextCursor] 为 null 表示没有更多。
+class ImSearchResult {
+  const ImSearchResult({required this.items, required this.nextCursor});
+
+  final List<ImSearchHit> items;
+  final String? nextCursor;
+}
+
 /// 群变动（收到 `group_tip` 消息时发，`GuokitIm.onGroupChanged`）。action 见接入文档 §5.18，将来可能增加。
 class ImGroupChange {
   const ImGroupChange({

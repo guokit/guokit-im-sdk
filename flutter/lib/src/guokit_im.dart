@@ -407,6 +407,41 @@ class GuokitIm {
       ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
   }
 
+  /// 按关键词搜本人能看到的消息：文字、文件名、位置的地点名与地址、custom 的 desc（接入文档 §5.19），新的在前。
+  ///
+  /// 传 [conversationId] 只搜这个会话；翻页把上次的 `nextCursor` 传回 [cursor]。撤回的、清空前的不会出现。
+  /// **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 [messages] 的 `before`。
+  Future<ImSearchResult> searchMessages(
+    String keyword, {
+    int? conversationId,
+    String? cursor,
+    int limit = 20,
+  }) => _call((s) async {
+    final r = await s.api.searchMessages(
+      keyword,
+      conversationId: conversationId,
+      cursor: cursor,
+      limit: limit,
+    );
+    final items = <ImSearchHit>[];
+    for (final it in r.items) {
+      final conv = await s.store.getConversation(
+        (it['conversation_id'] as num).toInt(),
+      );
+      items.add(
+        ImSearchHit(
+          conversation: conv,
+          message: ImMessage.fromServer(
+            it['message'] as Map,
+            me: s.me,
+            peerId: conv?.peer.userId,
+          ),
+        ),
+      );
+    }
+    return ImSearchResult(items: items, nextCursor: r.nextCursor);
+  });
+
   /// 按 seq 升序返回一页消息，本地优先，本地不连续或不足时从服务端补齐。
   ///
   /// - [before] 为空（或是未确认消息）：最新一页，末尾按 `createdAt` 追加发给该会话对方的未确认消息；
