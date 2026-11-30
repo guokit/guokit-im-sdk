@@ -205,6 +205,107 @@ class Client
         ]]);
     }
 
+    /**
+     * 以某用户身份发群消息（$from 须在群里，不查禁言，可以 @all）。$at 只对 text 有效：被 @ 的 user_id，`@all` 为 @所有人。
+     * 需服务端 ≥ v1.25.0，下同（群组方法）。
+     */
+    public function sendGroupMessage(string $from, string $groupId, string $type, array $content, string $clientMsgId, array $at = []): array
+    {
+        if ($at !== []) {
+            $content['at'] = array_values($at);
+        }
+        return $this->call('POST', '/messages', ['json' => [
+            'from' => $from,
+            'group_id' => $groupId,
+            'type' => $type,
+            'content' => (object) $content,
+            'client_msg_id' => $clientMsgId,
+        ]]);
+    }
+
+    /**
+     * 建群（系统身份，不查黑名单与好友，不受每人建群上限限制）。
+     *
+     * @param array $options group_id（不给生成 g+16 位随机，已占用抛 VALIDATION）、name、avatar_url、members（不含群主，≤50）
+     * @return array ['group'=>群资料, 'skipped'=>[['user_id'=>…, 'reason'=>not_found|disabled]]]
+     */
+    public function createGroup(string $ownerId, array $options = []): array
+    {
+        return $this->call('POST', '/groups', ['json' => ['owner_id' => $ownerId] + $options]);
+    }
+
+    /** 群资料；已解散的照样返回（dismissed 为 true），群号不存在抛 IM_GROUP_NOT_FOUND */
+    public function group(string $groupId): array
+    {
+        return $this->call('GET', $this->groupPath($groupId));
+    }
+
+    /** @param array $fields name / avatar_url / notice / mute_all / invite_admin_only，只改传了的，至少一项 */
+    public function updateGroup(string $groupId, array $fields): array
+    {
+        return $this->call('PUT', $this->groupPath($groupId), ['json' => (object) $fields]);
+    }
+
+    /** 解散群：全员退出，聊天记录保留 */
+    public function dismissGroup(string $groupId): array
+    {
+        return $this->call('DELETE', $this->groupPath($groupId));
+    }
+
+    /** 在群成员，按进群先后翻页；返回 ['items'=>…, 'next_cursor'=>…]，next_cursor 为空串即没有下一页 */
+    public function groupMembers(string $groupId, string $cursor = '', int $limit = 50): array
+    {
+        $query = ['limit' => $limit];
+        if ($cursor !== '') {
+            $query['cursor'] = $cursor;
+        }
+        return $this->call('GET', $this->groupPath($groupId) . '/members', ['query' => $query]);
+    }
+
+    /** 拉人进群，1–50 人；返回 ['added'=>[…], 'skipped'=>[…]]，加完超人数上限整批抛 IM_GROUP_FULL */
+    public function addGroupMembers(string $groupId, array $userIds): array
+    {
+        return $this->call('POST', $this->groupPath($groupId) . '/members', ['json' => ['user_ids' => array_values($userIds)]]);
+    }
+
+    /** 移出群成员；群主不能移出（先转让） */
+    public function removeGroupMember(string $groupId, string $userId): array
+    {
+        return $this->call('DELETE', $this->groupMemberPath($groupId, $userId));
+    }
+
+    /** @param array $fields role（0 成员 / 1 管理员）、mute_minutes（0 解除，最多 43200），至少一项 */
+    public function setGroupMember(string $groupId, string $userId, array $fields): array
+    {
+        return $this->call('PUT', $this->groupMemberPath($groupId, $userId), ['json' => (object) $fields]);
+    }
+
+    /** 转让群主，原群主变成员 */
+    public function transferGroup(string $groupId, string $userId): array
+    {
+        return $this->call('POST', $this->groupPath($groupId) . '/transfer', ['json' => ['user_id' => $userId]]);
+    }
+
+    /** 该用户在的群（已退、已解散的不列），每项带他的 role；返回 ['items'=>…, 'next_cursor'=>…] */
+    public function userGroups(string $userId, string $cursor = '', int $limit = 50): array
+    {
+        $query = ['limit' => $limit];
+        if ($cursor !== '') {
+            $query['cursor'] = $cursor;
+        }
+        return $this->call('GET', '/users/' . rawurlencode($userId) . '/groups', ['query' => $query]);
+    }
+
+    private function groupPath(string $groupId): string
+    {
+        return '/groups/' . rawurlencode($groupId);
+    }
+
+    private function groupMemberPath(string $groupId, string $userId): string
+    {
+        return $this->groupPath($groupId) . '/members/' . rawurlencode($userId);
+    }
+
     public function history(int $conversationId, ?int $afterSeq = null, ?int $beforeSeq = null, int $limit = 30): array
     {
         $query = ['limit' => $limit];

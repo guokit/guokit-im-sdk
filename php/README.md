@@ -68,14 +68,20 @@ try {
 | `replaceServiceAgents($serviceId, array $agents)` | 坐席整份替换，返回 `added` / `updated` / `removed`。需服务端 ≥ v1.21.0 |
 | `importServices(array $services)` | 批量导入主体与坐席，最多 100 个主体、合计 500 个坐席 |
 | `onlineStatus(array $userIds)` | 批量查询在线状态（1–100 个），返回 `[user_id => bool]` |
+| `sendGroupMessage($from, $groupId, $type, array $content, $clientMsgId, array $at = [])` | 以某用户身份发群消息（`$from` 须在群里，不查禁言）；`$at` 只对 text 有效，`@all` 为 @所有人。需服务端 ≥ v1.25.0，下同 |
+| `createGroup($ownerId, array $options = [])` | 建群：`group_id`（可指定，大小写不敏感）、`name`、`avatar_url`、`members`（≤50）；返回 `group` 与 `skipped` |
+| `group($groupId)` / `updateGroup($groupId, array $fields)` / `dismissGroup($groupId)` | 群资料 / 改 `name` `avatar_url` `notice` `mute_all` `invite_admin_only` / 解散 |
+| `groupMembers($groupId, $cursor = '', $limit = 50)` / `addGroupMembers($groupId, array $userIds)` | 成员列表（`items` 与 `next_cursor`）/ 拉人 1–50，返回 `added` 与 `skipped` |
+| `removeGroupMember($groupId, $userId)` / `setGroupMember($groupId, $userId, array $fields)` | 移出 / 设 `role`（0、1）或 `mute_minutes`（0 解除） |
+| `transferGroup($groupId, $userId)` / `userGroups($userId, $cursor = '', $limit = 50)` | 转让群主 / 用户在的群 |
 
-`user_id`、`target` 进路径前已自动 `rawurlencode`。`ImException` 的 `getErrorCode()` 在非业务错误时取值：`NETWORK`（网络异常）、`INTERNAL`（响应不是合法 JSON）、`CALLBACK_INVALID`（回调验签失败）。客服主体的接口另有 `CS_SERVICE_NOT_FOUND`、`CS_AGENT_NOT_FOUND`、`CS_SERVICE_DISABLED`（服务端 ≥ v1.21.0，之前是 `VALIDATION`）。
+`user_id`、`target` 进路径前已自动 `rawurlencode`。`ImException` 的 `getErrorCode()` 在非业务错误时取值：`NETWORK`（网络异常）、`INTERNAL`（响应不是合法 JSON）、`CALLBACK_INVALID`（回调验签失败）。客服主体的接口另有 `CS_SERVICE_NOT_FOUND`、`CS_AGENT_NOT_FOUND`、`CS_SERVICE_DISABLED`（服务端 ≥ v1.21.0，之前是 `VALIDATION`）。群组方法另有 `IM_GROUP_NOT_FOUND`、`IM_NOT_GROUP_MEMBER`、`IM_GROUP_PERMISSION_DENIED`、`IM_GROUP_MUTED`、`IM_GROUP_FULL`。
 
 ## 回调验签
 
 必须用**原始请求体**验签，不要先 `json_decode` 再编码。时间戳须为数字且与当前相差不超过 300 秒（第 5 个参数可改）。
 
-`Callback::verify` 通过后返回 `CallbackEvent`：`$event->name`（`before_send` / `after_send` / `message_recalled` / `user_state` / `resolve_user` / `cs_session` / `report` / `friend_changed`，不认识的事件也请回 `Callback::ack()`）与 `$event->data`（数组）。去重用的 `X-Im-Delivery-Id` 请自行从请求头取。
+`Callback::verify` 通过后返回 `CallbackEvent`：`$event->name`（`before_send` / `after_send` / `message_recalled` / `user_state` / `resolve_user` / `cs_session` / `report` / `friend_changed` / `group_changed`，不认识的事件也请回 `Callback::ack()`）与 `$event->data`（数组）。去重用的 `X-Im-Delivery-Id` 请自行从请求头取。
 
 响应体用 `Callback::allow()`、`Callback::reject('原因')`、`Callback::ack()` 生成（均返回 JSON 字符串）。
 

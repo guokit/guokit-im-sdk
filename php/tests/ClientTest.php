@@ -62,6 +62,38 @@ class ClientTest extends TestCase
         $this->assertSame('/api/im/v1/server/friends/batch', $this->history[0]['request']->getUri()->getPath());
     }
 
+    public function testGroups(): void
+    {
+        $ok = fn (array $data) => new Response(200, [], json_encode(['code' => 0, 'message' => 'ok', 'data' => $data]));
+        $im = $this->client($ok(['group' => ['group_id' => 'g1'], 'skipped' => []]));
+        $this->assertSame('g1', $im->createGroup('u1', ['group_id' => 'g1', 'members' => ['u2']])['group']['group_id']);
+        $req = $this->history[0]['request'];
+        $this->assertSame('POST', $req->getMethod());
+        $this->assertSame('/api/im/v1/server/groups', $req->getUri()->getPath());
+        $this->assertSame(['owner_id' => 'u1', 'group_id' => 'g1', 'members' => ['u2']], json_decode((string) $req->getBody(), true));
+
+        $im = $this->client($ok(['user_id' => 'u 2', 'role' => 1, 'mute_until' => null]));
+        $im->setGroupMember('g1', 'u 2', ['role' => 1]);
+        $req = $this->history[0]['request'];
+        $this->assertSame('PUT', $req->getMethod());
+        $this->assertSame('/api/im/v1/server/groups/g1/members/u%202', $req->getUri()->getPath());
+
+        $im = $this->client($ok(['id' => 9]));
+        $im->sendGroupMessage('u1', 'g1', 'text', ['text' => 'hi'], 'c1', ['@all']);
+        $this->assertSame(
+            ['from' => 'u1', 'group_id' => 'g1', 'type' => 'text', 'content' => ['text' => 'hi', 'at' => ['@all']], 'client_msg_id' => 'c1'],
+            json_decode((string) $this->history[0]['request']->getBody(), true),
+        );
+
+        $im = $this->client(new Response(200, [], json_encode(['code' => 'IM_GROUP_NOT_FOUND', 'message' => '群不存在或已解散', 'data' => []])));
+        try {
+            $im->dismissGroup('gone');
+            $this->fail('应抛 ImException');
+        } catch (ImException $e) {
+            $this->assertSame('IM_GROUP_NOT_FOUND', $e->getErrorCode());
+        }
+    }
+
     public function testDeleteAndExportUser(): void
     {
         $empty = json_encode(['code' => 0, 'message' => 'ok', 'data' => new \stdClass()]);
