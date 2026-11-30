@@ -1,4 +1,4 @@
-import { patchConversation, patchMessage, previewOf, type ConversationBase, type ImConversation, type ImMessage, type ImMessagePreview } from './models.js'
+import { hasCseq, patchConversation, patchMessage, previewOf, type ConversationBase, type ImConversation, type ImMessage, type ImMessagePreview } from './models.js'
 
 /** 已确认：服务端接收过，有会话 id 与 seq。未确认：本设备发出、seq 为空的 sending / failed / rejected。 */
 const isConfirmed = (m: ImMessage): m is ImMessage & { conversationId: number; seq: number } =>
@@ -87,10 +87,14 @@ export class Store {
       (b.pinnedAt ?? -1) - (a.pinnedAt ?? -1) || b.lastMsgAt - a.lastMsgAt || b.id - a.id)
   }
 
-  /** 只进不退。 */
-  setReadSeq(id: number, readSeq: number): void {
+  /** 两个字段各自只进不退；readCseq 缺省（老服务端）不动。 */
+  setReadSeq(id: number, readSeq: number, readCseq: number | null = null): void {
     const c = this.convs.get(id)
-    if (c && readSeq > c.readSeq) this.patchConversation(id, { readSeq })
+    if (!c) return
+    const patch: Partial<ConversationBase> = {}
+    if (readSeq > c.readSeq) patch.readSeq = readSeq
+    if (readCseq !== null && (c.readCseq === null || readCseq > c.readCseq)) patch.readCseq = readCseq
+    if (Object.keys(patch).length > 0) this.patchConversation(id, patch)
   }
 
   setPeerReadSeq(id: number, peerReadSeq: number): void {
@@ -99,7 +103,7 @@ export class Store {
   }
 
   markAllRead(): void {
-    for (const c of this.convs.values()) this.setReadSeq(c.id, c.maxSeq)
+    for (const c of this.convs.values()) this.setReadSeq(c.id, c.maxSeq, c.maxCseq)
   }
 
   totalUnread(): number {
@@ -117,9 +121,29 @@ export class Store {
       clearSeq,
       maxSeq: Math.max(c.maxSeq, clearSeq),
       readSeq: Math.max(c.readSeq, clearSeq),
+      readCseq: this.clearedReadCseq(c, clearSeq),
       lastMessage: last && last.seq > clearSeq ? last : null,
     })
     this.purge(id, clearSeq)
+  }
+
+  /**
+   * 清空到 clearSeq 后的 readCseq：清到最新时推到 maxCseq；否则取本地 seq ≤ clearSeq 最近一条的 cseq，没有就不动。
+   * 不能一律推到 maxCseq：清空推送晚于新消息推送时会吞掉新消息的未读（合并只取较大值，服务端改不回来）。
+   */
+  private clearedReadCseq(c: ImConversation, clearSeq: number): number | null {
+    let target: number | null = clearSeq >= c.maxSeq ? c.maxCseq : null
+    if (target === null) {
+      let best = -1
+      for (const m of this.msgs.values()) {
+        if (m.conversationId === c.id && m.seq !== null && m.seq <= clearSeq && m.seq > best && m.cseq !== null) {
+          best = m.seq
+          target = m.cseq
+        }
+      }
+    }
+    if (target === null) return c.readCseq
+    return c.readCseq === null ? target : Math.max(c.readCseq, target)
   }
 
   private purge(id: number, clearSeq: number): void {
@@ -280,9 +304,18 @@ function mergeConversation(local: ImConversation | undefined, incoming: ImConver
   const mine = local.lastMessage
   // 撤回不可逆：在途的旧列表不能把原文预览写回来
   if (mine && mine.type === 'recalled' && last && last.seq === mine.seq) last = mine
+  const maxSeq = Math.max(local.maxSeq, incoming.maxSeq)
+  const readSeq = Math.max(local.readSeq, incoming.readSeq)
+  // cseq 口径由列表决定：incoming 为 null（老服务端）就取 null。不能直接 Math.max（null 当 0）
+  const maxCseq = incoming.maxCseq === null ? null : Math.max(local.maxCseq ?? incoming.maxCseq, incoming.maxCseq)
+  let readCseq = incoming.readCseq === null ? null : Math.max(local.readCseq ?? incoming.readCseq, incoming.readCseq)
+  // 已读到最新：挡住在途旧列表带来的旧 read_cseq
+  if (readSeq >= maxSeq && maxCseq !== null && readCseq !== null) readCseq = Math.max(readCseq, maxCseq)
   return patchConversation(incoming, {
-    maxSeq: Math.max(local.maxSeq, incoming.maxSeq),
-    readSeq: Math.max(local.readSeq, incoming.readSeq),
+    maxSeq,
+    readSeq,
+    maxCseq,
+    readCseq,
     clearSeq,
     lastMessage: last && last.seq > clearSeq ? last : null,
     lastMsgAt: newer ? incoming.lastMsgAt : local.lastMsgAt,
@@ -290,12 +323,20 @@ function mergeConversation(local: ImConversation | undefined, incoming: ImConver
   })
 }
 
-/** 已确认消息对会话的影响：推进 maxSeq 与预览，撤回最后一条时换预览，本人发的推进已读。 */
+/**
+ * 已确认消息对会话的影响：推进 maxSeq（cseq 口径下连同 maxCseq）与预览，撤回最后一条时换预览，
+ * 本人发的推进已读——群变动消息除外（服务端也不推进操作人的已读）。
+ */
 function bumpConversation(c: ImConversation, m: ImMessage, seq: number): ImConversation {
   const preview: ImMessagePreview = { seq, from: m.from, type: m.type, preview: previewOf(m), createdAt: m.createdAt }
   const patch: Partial<ConversationBase> = {}
+  const cseq = hasCseq(c) ? m.cseq : null
   if (seq > c.maxSeq) Object.assign(patch, { maxSeq: seq, lastMessage: preview, lastMsgAt: m.createdAt })
   else if (m.isRecalled && c.lastMessage?.seq === seq && c.lastMessage.type !== 'recalled') patch.lastMessage = preview
-  if (m.isSelf && seq > c.readSeq) patch.readSeq = seq
+  if (cseq !== null && cseq > c.maxCseq!) patch.maxCseq = cseq
+  if (m.isSelf && m.type !== 'group_tip') {
+    if (seq > c.readSeq) patch.readSeq = seq
+    if (cseq !== null && cseq > c.readCseq!) patch.readCseq = cseq
+  }
   return patchConversation(c, patch)
 }

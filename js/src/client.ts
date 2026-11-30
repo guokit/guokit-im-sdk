@@ -330,9 +330,9 @@ export class GuokitIm {
     const conv = s.store.conversation(conversationId)
     if (!conv || (conv.readSeq >= conv.maxSeq && (s.reportedRead.get(conversationId) ?? 0) >= conv.maxSeq)) return
     await this.run(s, async () => {
-      const readSeq = await s.api.markRead(conversationId, conv.maxSeq)
+      const r = await s.api.markRead(conversationId, conv.maxSeq)
       s.reportedRead.set(conversationId, conv.maxSeq)
-      s.store.setReadSeq(conversationId, readSeq)
+      s.store.setReadSeq(conversationId, r.readSeq, r.readCseq)
       this.snapshot(s)
     })
   }

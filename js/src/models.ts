@@ -26,6 +26,8 @@ export interface ImMessage {
   conversationId: number | null
   /** 会话内序号；未确认时为 null。 */
   seq: number | null
+  /** 计数序号：只数正常消息，群变动消息（group_tip）不自增，未读按它算。未确认、老服务端为 null。 */
+  cseq: number | null
   from: string
   /** SDK 推导：本人在别的设备发、而本地还不知道会话对方时为空串；群消息恒为空串（看 groupId）。 */
   to: string
@@ -106,6 +108,10 @@ export interface ImConversation {
   lastMessage: ImMessagePreview | null
   maxSeq: number
   readSeq: number
+  /** 计数序号（群变动消息不计）的上界与已读位置；两项都非 null 时未读 = maxCseq − readCseq，否则按 maxSeq − readSeq（老服务端）。 */
+  maxCseq: number | null
+  readCseq: number | null
+  /** 未读数，群变动消息不计（老服务端计入）。 */
   unread: number
   lastMsgAt: number
   pinnedAt: number | null
@@ -294,6 +300,7 @@ export function makeMessage(b: MessageBase): ImMessage {
   return {
     ...b,
     groupId: b.groupId ?? null, // 老版本落盘的消息没有
+    cseq: b.cseq ?? null,
     isBot: b.senderRole === 'bot',
     isRecalled: type === 'recalled',
     recalledBy: type === 'recalled' ? strOrNull(content.by) : null,
@@ -317,6 +324,7 @@ export function messageFromServer(j: Json, me: string, peerId?: string | null): 
     clientMsgId: j.client_msg_id,
     conversationId: j.conversation_id,
     seq: j.seq,
+    cseq: j.cseq ?? null,
     from: j.from,
     to: groupId ? '' : isSelf ? (peerId ?? '') : me,
     groupId,
@@ -337,16 +345,24 @@ type ConversationDerived = 'serviceId' | 'unread' | 'pinned' | 'isService'
 export type ConversationBase = Omit<ImConversation, ConversationDerived>
 
 export function makeConversation(b: ConversationBase): ImConversation {
+  const maxCseq = b.maxCseq ?? null // 老版本落盘的会话没有
+  const readCseq = b.readCseq ?? null
   return {
     ...b,
     group: b.group ?? null, // 老版本落盘的会话没有这两项
     atMe: b.atMe ?? false,
+    maxCseq,
+    readCseq,
     serviceId: b.peer ? csServiceId(b.peer.userId) : null,
-    unread: Math.max(0, b.maxSeq - b.readSeq),
+    unread: hasCseq({ maxCseq, readCseq }) ? Math.max(0, maxCseq! - readCseq!) : Math.max(0, b.maxSeq - b.readSeq),
     pinned: b.pinnedAt !== null,
     isService: b.type === 'service',
   }
 }
+
+/** 会话按计数序号算未读（新服务端）：maxCseq、readCseq 都非 null。 */
+export const hasCseq = (c: { maxCseq?: number | null; readCseq?: number | null }): boolean =>
+  c.maxCseq != null && c.readCseq != null
 
 export function patchConversation(c: ImConversation, patch: Partial<ConversationBase>): ImConversation {
   return makeConversation({ ...c, ...patch })
@@ -372,6 +388,8 @@ export function conversationFromServer(j: Json): ImConversation {
       : null,
     maxSeq: j.max_seq,
     readSeq: j.read_seq,
+    maxCseq: j.max_cseq ?? null,
+    readCseq: j.read_cseq ?? null,
     lastMsgAt: parseCst(j.last_msg_at),
     pinnedAt: j.pinned_at ? parseCst(j.pinned_at) : null,
     muted: j.muted ?? false,

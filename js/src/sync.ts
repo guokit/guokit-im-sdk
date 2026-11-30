@@ -186,7 +186,7 @@ export class Sync {
         break
       }
       case 'read':
-        this.store.setReadSeq(id, ev.read_seq)
+        this.store.setReadSeq(id, ev.read_seq, ev.read_cseq ?? null)
         break
       case 'read_all':
         this.store.markAllRead()

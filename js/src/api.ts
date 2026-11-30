@@ -120,8 +120,10 @@ export class ImApi {
     return this.page('/conversations/changes', cursor, limit)
   }
 
-  async markRead(id: number, seq: number): Promise<number> {
-    return (await this.json('POST', `/conversations/${id}/read`, { body: { seq } })).read_seq
+  /** readCseq 老服务端为 null。 */
+  async markRead(id: number, seq: number): Promise<{ readSeq: number; readCseq: number | null }> {
+    const j = await this.json('POST', `/conversations/${id}/read`, { body: { seq } })
+    return { readSeq: j.read_seq, readCseq: j.read_cseq ?? null }
   }
 
   markAllRead(): Promise<unknown> {

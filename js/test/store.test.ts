@@ -107,3 +107,43 @@ test('排序：置顶在前按置顶时间，其余按最后消息时间', () =>
   ])
   expect(s.conversations().map(c => c.id)).toEqual([4, 3, 2, 1])
 })
+
+const tip = (seq: number, cseq: number | undefined, over: object = {}) => msg(seq, {
+  type: 'group_tip', content: { action: 'join', operator: 'u2', targets: ['u3'] }, group_id: 'g1', cseq, ...over,
+})
+const groupConv = (over: object = {}) => conv({
+  type: 'group', peer: null, group: { group_id: 'g1', role: 0 }, max_seq: 2, read_seq: 2, max_cseq: 1, read_cseq: 1, ...over,
+})
+
+test('群变动消息不涨未读，本人发的群变动消息不推进已读', () => {
+  s.upsertConversations([groupConv()])
+  s.upsertMessage(tip(3, 1))
+  expect(s.conversation(1)).toMatchObject({ maxSeq: 3, maxCseq: 1, unread: 0 })
+  s.upsertMessage(msg(4, { group_id: 'g1', cseq: 2 }))
+  expect([s.conversation(1)!.unread, s.totalUnread()]).toEqual([1, 1])
+  s.upsertMessage(tip(5, 2, { from: 'u1' }))
+  expect(s.conversation(1)).toMatchObject({ readSeq: 2, readCseq: 1, unread: 1 })
+  s.upsertMessage(msg(6, { group_id: 'g1', cseq: 3, from: 'u1' }))
+  expect(s.conversation(1)).toMatchObject({ readSeq: 6, readCseq: 3, unread: 0 })
+})
+
+test('老服务端没有 cseq：退回 seq 差，群变动消息照旧计入', () => {
+  s.upsertConversations([groupConv({ max_cseq: undefined, read_cseq: undefined })])
+  s.upsertMessage(tip(3, undefined))
+  expect(s.conversation(1)).toMatchObject({ maxCseq: null, readCseq: null, unread: 1 })
+  // 列表决定口径：新列表带 cseq 后切过去，旧列表又不带时退回
+  s.upsertConversations([groupConv({ max_seq: 3, max_cseq: 1 })])
+  expect(s.conversation(1)!.unread).toBe(0)
+  s.upsertConversations([groupConv({ max_seq: 3, max_cseq: undefined, read_cseq: undefined })])
+  expect(s.conversation(1)).toMatchObject({ maxCseq: null, unread: 1 })
+})
+
+test('清空推送晚于新消息推送到达，不吞新消息的未读；清到最新则清零', () => {
+  s.upsertConversations([conv({ max_seq: 3, read_seq: 3, max_cseq: 3, read_cseq: 3 })])
+  for (const i of [1, 2, 3]) s.upsertMessage(msg(i, { cseq: i }))
+  s.upsertMessage(msg(4, { cseq: 4 }))
+  s.clearMessages(1, 3)
+  expect(s.conversation(1)).toMatchObject({ readSeq: 3, readCseq: 3, unread: 1 })
+  s.clearMessages(1, 4)
+  expect(s.conversation(1)).toMatchObject({ readCseq: 4, unread: 0 })
+})

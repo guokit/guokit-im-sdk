@@ -135,7 +135,7 @@ export class Sender {
     if (cover) this.covers.set(clientMsgId, cover)
     const conv = groupId !== null ? this.store.conversationByGroup(groupId) : this.store.conversationByPeer(to as string)
     return this.start(makeMessage({
-      id: null, clientMsgId, conversationId: conv?.id ?? null, seq: null,
+      id: null, clientMsgId, conversationId: conv?.id ?? null, seq: null, cseq: null,
       from: this.me, to: to as string, groupId, isSelf: true, type, content, status: 'sending', errorCode: null, errorMessage: null,
       createdAt: Date.now(), localPath: file && !isBlob(file) ? file.path : null, urlFetchedAt: null, senderRole: null,
     }))
