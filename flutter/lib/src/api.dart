@@ -96,17 +96,20 @@ class ImApi {
   ///
   /// 业务失败（`IM_USER_NOT_FOUND` / `IM_BLOCKED` / `IM_RATE_LIMITED` 等）抛 [ImApiException]，
   /// 状态映射交给发送层（spec §3.5）。
+  ///
+  /// 发群消息时 [to] 传空串、[groupId] 传群号。
   Future<Map<String, dynamic>> sendMessage({
     required String to,
     required String type,
     required Map<String, dynamic> content,
     required String clientMsgId,
+    String? groupId,
   }) async => _asMap(
     await _json(
       'POST',
       '/messages',
       body: {
-        'to': to,
+        if (groupId != null) 'group_id': groupId else 'to': to,
         'type': type,
         'content': content,
         'client_msg_id': clientMsgId,
@@ -470,6 +473,114 @@ class ImApi {
       hasMore: d['has_more'] as bool,
     );
   }
+
+  // ---------------- 群（服务端 ≥ v1.25.0） ----------------
+
+  String _groupPath(String groupId) =>
+      '/groups/${Uri.encodeComponent(groupId)}';
+
+  static List<ImGroupSkipped> _skipped(Object? v) => [
+    if (v is List)
+      for (final e in v) ImGroupSkipped.fromServer(e as Map),
+  ];
+
+  /// `POST /groups`：建群，[members] 不含自己。
+  Future<({ImGroup group, List<ImGroupSkipped> skipped})> createGroup({
+    String? name,
+    String? avatarUrl,
+    required List<String> members,
+  }) async {
+    final d = _asMap(
+      await _json(
+        'POST',
+        '/groups',
+        body: {'name': ?name, 'avatar_url': ?avatarUrl, 'members': members},
+      ),
+    );
+    return (
+      group: ImGroup.fromServer(d['group'] as Map),
+      skipped: _skipped(d['skipped']),
+    );
+  }
+
+  Future<ImGroup> group(String groupId) async =>
+      ImGroup.fromServer(_asMap(await _json('GET', _groupPath(groupId))));
+
+  Future<ImGroup> updateGroup(
+    String groupId,
+    Map<String, dynamic> body,
+  ) async => ImGroup.fromServer(
+    _asMap(await _json('PUT', _groupPath(groupId), body: body)),
+  );
+
+  Future<void> dismissGroup(String groupId) =>
+      _json('DELETE', _groupPath(groupId));
+
+  Future<({List<ImGroupMember> items, String? nextCursor})> groupMembers(
+    String groupId, {
+    String? cursor,
+    int? limit,
+  }) async {
+    final d = _asMap(
+      await _json(
+        'GET',
+        '${_groupPath(groupId)}/members',
+        query: {
+          if (cursor != null && cursor.isNotEmpty) 'cursor': cursor,
+          if (limit != null) 'limit': '$limit',
+        },
+      ),
+    );
+    final next = d['next_cursor'] as String?;
+    return (
+      items: [
+        for (final e in d['items'] as List) ImGroupMember.fromServer(e as Map),
+      ],
+      nextCursor: next == null || next.isEmpty ? null : next,
+    );
+  }
+
+  Future<({List<String> added, List<ImGroupSkipped> skipped})> addGroupMembers(
+    String groupId,
+    List<String> userIds,
+  ) async {
+    final d = _asMap(
+      await _json(
+        'POST',
+        '${_groupPath(groupId)}/members',
+        body: {'user_ids': userIds},
+      ),
+    );
+    return (
+      added: [for (final e in (d['added'] as List?) ?? const []) e as String],
+      skipped: _skipped(d['skipped']),
+    );
+  }
+
+  Future<void> removeGroupMember(String groupId, String userId) => _json(
+    'DELETE',
+    '${_groupPath(groupId)}/members/${Uri.encodeComponent(userId)}',
+  );
+
+  Future<void> setGroupMember(
+    String groupId,
+    String userId, {
+    int? role,
+    int? muteMinutes,
+  }) => _json(
+    'PUT',
+    '${_groupPath(groupId)}/members/${Uri.encodeComponent(userId)}',
+    body: {'role': ?role, 'mute_minutes': ?muteMinutes},
+  );
+
+  Future<void> quitGroup(String groupId) =>
+      _json('POST', '${_groupPath(groupId)}/quit');
+
+  Future<void> transferGroup(String groupId, String userId) => _json(
+    'POST',
+    '${_groupPath(groupId)}/transfer',
+    body: {'user_id': userId},
+  );
 
   /// `GET /api/imcs/v1/state`：当前客服接待状态，[serviceId] 不传是平台客服。
   Future<ImCsState> csState({String? serviceId}) async => ImCsState.fromServer(

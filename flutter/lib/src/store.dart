@@ -53,8 +53,11 @@ abstract class ImStore {
 
   Future<ImConversation?> getConversation(int conversationId);
 
-  /// 按对方 user_id 查会话（单聊每对用户只有一条会话）。
+  /// 按对方 user_id 查会话（单聊每对用户只有一条会话）。[peerId] 为空串返回 null（群会话的占位 peer 是空串）。
   Future<ImConversation?> conversationByPeer(String peerId);
+
+  /// 按群号查群会话，大小写不敏感（同服务端）。
+  Future<ImConversation?> conversationByGroup(String groupId);
 
   /// 全部会话：置顶在前，按 `pinnedAt` 倒序；其余（及同时置顶的）按 `lastMsgAt` 倒序，再按 id 倒序。
   Future<List<ImConversation>> listConversations();
@@ -144,6 +147,9 @@ abstract class ImStore {
   /// 发给 [peerId] 的未确认消息（sending / failed / rejected），按本地插入顺序。
   /// 首条消息发送成功前还没有会话 id，所以按对方 id 查，不按会话查。
   Future<List<ImMessage>> unconfirmedMessages(String peerId);
+
+  /// 发到群 [groupId] 的未确认消息，按本地插入顺序；群号大小写不敏感。
+  Future<List<ImMessage>> unconfirmedGroupMessages(String groupId);
 }
 
 // ---------------- 两种实现共用的规则 ----------------
@@ -168,6 +174,7 @@ ImMessage mergeMessage(ImMessage existing, ImMessage incoming) {
         ? null
         : incoming.urlFetchedAt ?? existing.urlFetchedAt,
     senderRole: incoming.senderRole ?? existing.senderRole,
+    groupId: incoming.groupId ?? existing.groupId,
   );
 }
 
@@ -234,9 +241,36 @@ String previewOf(ImMessage m) {
       return '[位置]';
     case 'custom':
       return (m.content['desc'] as String?) ?? '';
+    case 'group_tip':
+      return _groupTipPreview(m.content);
     default:
       return '';
   }
+}
+
+/// 群变动消息的预览，口径同服务端：用 user_id 指代人。
+String _groupTipPreview(Map<String, dynamic> c) {
+  final op = c['operator'] == '@system' ? '系统' : '${c['operator'] ?? ''}';
+  final targets = (c['targets'] is List)
+      ? (c['targets'] as List).join('、')
+      : '';
+  final fields = c['fields'];
+  final s = switch (c['action']) {
+    'create' => '$op 创建了群聊',
+    'join' => '$op 邀请 $targets 加入了群聊',
+    'quit' => '$targets 退出了群聊',
+    'kick' => '$op 将 $targets 移出了群聊',
+    'dismiss' => '群聊已解散',
+    'update' when fields is Map && fields['name'] is String =>
+      '$op 将群名改为「${fields['name']}」',
+    'update' => '$op 修改了群资料',
+    'notice' => '$op 更新了群公告',
+    'role' => c['role'] == 1 ? '$targets 成为管理员' : '$targets 不再是管理员',
+    'transfer' => '$targets 成为新群主',
+    'mute' => c['until'] == null ? '$targets 被解除禁言' : '$targets 被禁言',
+    _ => '[群通知]',
+  };
+  return _first50(s);
 }
 
 String _first50(String s) => String.fromCharCodes(s.runes.take(50));
@@ -254,6 +288,8 @@ ImConversation? bumpConversation(ImConversation? conv, ImMessage m) {
     createdAt: m.createdAt,
   );
   if (conv == null) {
+    // 群消息不建占位：没有群资料，等会话列表带出来（同步层会拉）
+    if (m.groupId != null) return null;
     final peerId = m.isSelf ? m.to : m.from;
     if (peerId.isEmpty) return null;
     return ImConversation(

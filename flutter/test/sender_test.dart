@@ -88,6 +88,7 @@ void main() {
             final body = jsonDecode(req.body) as Map<String, dynamic>;
             sent.add(body);
             if (mode == 'network') throw http.ClientException('断网');
+            if (mode == 'muted') return _error('IM_GROUP_MUTED', 200);
             if (mode == 'blocked') {
               return http.Response(
                 jsonEncode({
@@ -123,6 +124,7 @@ void main() {
                 'content': content,
                 'client_msg_id': body['client_msg_id'],
                 'created_at': '2026-11-20 10:00:00',
+                'group_id': ?body['group_id'],
               },
             );
           }
@@ -143,6 +145,20 @@ void main() {
     );
     await im.login('u1');
     await settle();
+  });
+
+  test('群消息：带 group_id 与 at、to 为空串；被禁言是 rejected、按群查得到；单聊带 at 抛 ArgumentError', () async {
+    final m = await im.sendText('', '@u2 看下', groupId: 'G1', at: ['u2']);
+    expect(sent.single['group_id'], 'G1');
+    expect(sent.single.containsKey('to'), false);
+    expect(sent.single['content'], {'text': '@u2 看下', 'at': ['u2']});
+    expect((m.status, m.to, m.groupId), (ImMessageStatus.sent, '', 'G1'));
+    mode = 'muted';
+    final r = await im.sendText('', 'x', groupId: 'G1');
+    expect((r.status, r.errorCode), (ImMessageStatus.rejected, 'IM_GROUP_MUTED'));
+    expect((await im.pendingToGroup('g1')).single.clientMsgId, r.clientMsgId);
+    expect(await im.pendingTo(''), isEmpty);
+    expect(() => im.sendText('u2', 'x', at: ['u3']), throwsArgumentError);
   });
 
   test('sendText 成功只存一条，同条推送再到仍一条', () async {

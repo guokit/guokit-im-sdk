@@ -90,8 +90,18 @@ class MemoryImStore implements ImStore {
 
   @override
   Future<ImConversation?> conversationByPeer(String peerId) async {
+    if (peerId.isEmpty) return null;
     for (final c in _d.conversations.values) {
-      if (c.peer.userId == peerId) return c;
+      if (c.group == null && c.peer.userId == peerId) return c;
+    }
+    return null;
+  }
+
+  @override
+  Future<ImConversation?> conversationByGroup(String groupId) async {
+    final g = groupId.toLowerCase();
+    for (final c in _d.conversations.values) {
+      if (c.group?.groupId.toLowerCase() == g) return c;
     }
     return null;
   }
@@ -152,12 +162,21 @@ class MemoryImStore implements ImStore {
   @override
   Future<void> deleteConversation(int conversationId) async {
     final d = _d;
-    final peer = d.conversations.remove(conversationId)?.peer.userId;
+    final c = d.conversations.remove(conversationId);
+    final group = c?.group?.groupId.toLowerCase();
+    final peer = c?.peer.userId;
     d.synced.remove(conversationId);
     d.removeMessages(
       (m) =>
           m.conversationId == conversationId ||
-          (m.seq == null && m.isSelf && m.to == peer),
+          (m.seq == null &&
+              m.isSelf &&
+              (group != null
+                  ? m.groupId?.toLowerCase() == group
+                  : m.groupId == null &&
+                        peer != null &&
+                        peer.isNotEmpty &&
+                        m.to == peer)),
     );
   }
 
@@ -301,7 +320,22 @@ class MemoryImStore implements ImStore {
       for (final k in keys)
         if (d.messages[k]!.seq == null &&
             d.messages[k]!.isSelf &&
+            d.messages[k]!.groupId == null &&
             d.messages[k]!.to == peerId)
+          d.messages[k]!,
+    ];
+  }
+
+  @override
+  Future<List<ImMessage>> unconfirmedGroupMessages(String groupId) async {
+    final d = _d;
+    final g = groupId.toLowerCase();
+    final keys = d.messages.keys.toList()..sort();
+    return [
+      for (final k in keys)
+        if (d.messages[k]!.seq == null &&
+            d.messages[k]!.isSelf &&
+            d.messages[k]!.groupId?.toLowerCase() == g)
           d.messages[k]!,
     ];
   }

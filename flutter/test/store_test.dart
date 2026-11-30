@@ -251,6 +251,37 @@ void main() {
         await s.upsertConversations([_conv(1, 'u2', maxSeq: 5)]);
         expect((await s.getConversation(1))!.peerReadSeq, null);
       });
+
+      test('群会话：占位 peer、按群号查（大小写不敏感）、未确认按群查且不混进单聊；群消息不建占位会话', () async {
+        await s.upsertConversations([
+          ImConversation.fromServer({
+            'conversation_id': 7,
+            'type': 'group',
+            'peer': null,
+            'last_message': null,
+            'max_seq': 3,
+            'read_seq': 1,
+            'last_msg_at': '2026-11-20 10:00:00',
+            'group': {'group_id': 'G1', 'name': '群', 'member_count': 3, 'role': 2, 'quit': false},
+            'at_me': true,
+          }),
+        ]);
+        final c = (await s.conversationByGroup('g1'))!;
+        expect((c.id, c.peer.userId, c.group!.groupId, c.group!.role, c.atMe, c.isGroup), (7, '', 'G1', 2, true, true));
+        expect(await s.conversationByPeer(''), null);
+        await s.upsertMessage(
+          _msg(from: 'u1', cid: 'g', conv: null).copyWith(to: '', groupId: 'G1'),
+        );
+        expect((await s.unconfirmedGroupMessages('g1')).single.groupId, 'G1');
+        expect(await s.unconfirmedMessages(''), isEmpty);
+        // 别人的群消息落到本地没有的群会话：不建占位
+        await s.upsertMessage(
+          _msg(id: 50, seq: 1, cid: 'x', conv: 99).copyWith(to: '', groupId: 'G9'),
+        );
+        expect(await s.getConversation(99), null);
+        await s.deleteConversation(7);
+        expect(await s.unconfirmedGroupMessages('G1'), isEmpty);
+      });
     });
   });
 
@@ -344,6 +375,8 @@ void main() {
     expect((await s.changesCursor(), await s.recallsCursor()), ('a', 'b'));
     expect(c.peerReadSeq, null);
     expect((await s.setPeerReadSeq(1, 2))!.peerReadSeq, 2);
+    expect((c.group, c.atMe), (null, false));
+    expect((await s.messages(1)).single.groupId, null);
     await s.clearMessages(1, 5);
     expect((await s.getConversation(1))!.clearSeq, 5);
   });

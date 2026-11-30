@@ -73,6 +73,7 @@ class ImMessage {
     this.localPath,
     this.urlFetchedAt,
     this.senderRole,
+    this.groupId,
   });
 
   /// 解析服务端消息对象（发消息返回、拉消息列表、推送里的 `message`）。
@@ -86,13 +87,16 @@ class ImMessage {
     final from = json['from'] as String;
     final isSelf = from == me;
     final content = _map(json['content']);
+    final gid = json['group_id'] as String?;
+    final groupId = gid == null || gid.isEmpty ? null : gid;
     return ImMessage(
       id: _intOrNull(json['id']),
       clientMsgId: json['client_msg_id'] as String,
       conversationId: _intOrNull(json['conversation_id']),
       seq: _intOrNull(json['seq']),
       from: from,
-      to: isSelf ? (peerId ?? '') : me,
+      to: groupId != null ? '' : (isSelf ? (peerId ?? '') : me),
+      groupId: groupId,
       isSelf: isSelf,
       type: json['type'] as String,
       content: content,
@@ -125,6 +129,7 @@ class ImMessage {
         ? null
         : _fromMs(json['url_fetched_at']),
     senderRole: json['sender_role'] as String?,
+    groupId: json['group_id'] as String?,
   );
 
   /// 服务端消息 id；本地「发送中 / 失败」时为 null。
@@ -140,12 +145,17 @@ class ImMessage {
   final int? seq;
 
   final String from;
+
+  /// 单聊、客服的对方；群消息恒为空串（看 [groupId]）。
   final String to;
+
+  /// 群消息的群号，单聊、客服为 null。
+  final String? groupId;
 
   /// 是否当前用户发出（含本人在其他设备发出的）。
   final bool isSelf;
 
-  /// `text` / `image` / `voice` / `file` / `video` / `location` / `custom`，已撤回的为 `recalled`（见 [isRecalled]）。保留字符串，服务端将来加类型时不至于解析失败，
+  /// `text` / `image` / `voice` / `file` / `video` / `location` / `custom`，已撤回的为 `recalled`（见 [isRecalled]），群变动为 `group_tip`。保留字符串，服务端将来加类型时不至于解析失败，
   /// App 遇到不认识的类型请兜底显示。
   final String type;
 
@@ -179,7 +189,7 @@ class ImMessage {
   /// 是否已撤回。原文已不在，界面显示「消息已撤回」即可；撤回不可逆。
   bool get isRecalled => type == 'recalled';
 
-  /// 谁撤回的：`sender` 发送者 / `agent` 坐席 / `server` 接入方；没撤回为 null。
+  /// 谁撤回的：`sender` 发送者 / `agent` 坐席 / `server` 接入方 / `admin` 群主或管理员；没撤回为 null。
   String? get recalledBy => isRecalled ? content['by'] as String? : null;
 
   /// 语音时长；不是语音为 null。
@@ -224,6 +234,7 @@ class ImMessage {
     Object? localPath = _unset,
     Object? urlFetchedAt = _unset,
     Object? senderRole = _unset,
+    Object? groupId = _unset,
   }) => ImMessage(
     id: identical(id, _unset) ? this.id : id as int?,
     clientMsgId: clientMsgId ?? this.clientMsgId,
@@ -253,6 +264,7 @@ class ImMessage {
     senderRole: identical(senderRole, _unset)
         ? this.senderRole
         : senderRole as String?,
+    groupId: identical(groupId, _unset) ? this.groupId : groupId as String?,
   );
 
   /// SDK 内部格式（存储层用）：`content` 仍是 Map，`created_at` 为 UTC 毫秒时间戳，`status` 为枚举名。
@@ -273,6 +285,7 @@ class ImMessage {
     'local_path': localPath,
     'url_fetched_at': urlFetchedAt?.millisecondsSinceEpoch,
     'sender_role': senderRole,
+    'group_id': groupId,
   };
 
   @override
@@ -475,7 +488,74 @@ String? csServiceId(String userId) {
 String csUserId([String? serviceId]) =>
     serviceId == null || serviceId.isEmpty ? '@cs' : '@cs:$serviceId';
 
-/// 一个会话（单聊或客服）。
+/// 会话列表里的群信息（我的视角）。
+class ImConversationGroup {
+  const ImConversationGroup({
+    required this.groupId,
+    this.name = '',
+    this.avatarUrl = '',
+    this.memberCount = 0,
+    this.role = 0,
+    this.quit = false,
+  });
+
+  factory ImConversationGroup.fromServer(Map json) => ImConversationGroup(
+    groupId: json['group_id'] as String,
+    name: (json['name'] as String?) ?? '',
+    avatarUrl: (json['avatar_url'] as String?) ?? '',
+    memberCount: _intOrNull(json['member_count']) ?? 0,
+    role: _role(json['role']),
+    quit: (json['quit'] as bool?) ?? false,
+  );
+
+  /// `fromJson` 与 `fromServer` 键名相同。
+  factory ImConversationGroup.fromJson(Map json) =
+      ImConversationGroup.fromServer;
+
+  final String groupId;
+
+  /// 可能是空串，请自己拼成员名。
+  final String name;
+  final String avatarUrl;
+  final int memberCount;
+
+  /// 我的角色：2 群主、1 管理员、0 成员。
+  final int role;
+
+  /// 我已退群、被移出或群已解散：之后的消息看不到，会话停在退群那条。
+  final bool quit;
+
+  ImConversationGroup copyWith({
+    String? name,
+    String? avatarUrl,
+    int? memberCount,
+    int? role,
+    bool? quit,
+  }) => ImConversationGroup(
+    groupId: groupId,
+    name: name ?? this.name,
+    avatarUrl: avatarUrl ?? this.avatarUrl,
+    memberCount: memberCount ?? this.memberCount,
+    role: role ?? this.role,
+    quit: quit ?? this.quit,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'group_id': groupId,
+    'name': name,
+    'avatar_url': avatarUrl,
+    'member_count': memberCount,
+    'role': role,
+    'quit': quit,
+  };
+}
+
+int _role(Object? v) => v == 1 || v == 2 ? v as int : 0;
+
+/// 群会话的 [ImConversation.peer] 占位：保持非空，老代码 `conv.peer.xxx` 不受影响。判断是不是群用 `group != null`。
+const ImPeer _groupPeer = ImPeer(userId: '', nickname: '', avatarUrl: '');
+
+/// 一个会话（单聊、客服或群）。
 ///
 /// [unread] 是 `maxSeq − readSeq` 的计算属性（服务端口径），不单独存：
 /// 收到 `read` / `read_all` 推送只改 [readSeq]，未读自动跟着变。
@@ -492,6 +572,8 @@ class ImConversation {
     this.muted = false,
     this.clearSeq = 0,
     this.peerReadSeq,
+    this.group,
+    this.atMe = false,
   });
 
   /// 解析会话列表的一项（接入文档 §5.2 / §10.2）。服务端的 `unread` 字段不读，见 [unread]。
@@ -501,7 +583,9 @@ class ImConversation {
     return ImConversation(
       id: _int(json['conversation_id']),
       type: json['type'] as String,
-      peer: ImPeer.fromServer(json['peer'] as Map),
+      peer: json['peer'] == null
+          ? _groupPeer
+          : ImPeer.fromServer(json['peer'] as Map),
       lastMessage: last == null
           ? null
           : ImMessagePreview.fromServer(last as Map),
@@ -514,6 +598,10 @@ class ImConversation {
       muted: (json['muted'] as bool?) ?? false,
       clearSeq: _intOrNull(json['clear_seq']) ?? 0,
       peerReadSeq: _intOrNull(json['peer_read_seq']),
+      group: json['group'] == null
+          ? null
+          : ImConversationGroup.fromServer(json['group'] as Map),
+      atMe: (json['at_me'] as bool?) ?? false,
     );
   }
 
@@ -522,7 +610,9 @@ class ImConversation {
     return ImConversation(
       id: _int(json['id']),
       type: json['type'] as String,
-      peer: ImPeer.fromJson(json['peer'] as Map),
+      peer: json['peer'] == null
+          ? _groupPeer
+          : ImPeer.fromJson(json['peer'] as Map),
       lastMessage: last == null ? null : ImMessagePreview.fromJson(last as Map),
       maxSeq: _int(json['max_seq']),
       readSeq: _int(json['read_seq']),
@@ -531,14 +621,28 @@ class ImConversation {
       muted: (json['muted'] as bool?) ?? false,
       clearSeq: _intOrNull(json['clear_seq']) ?? 0,
       peerReadSeq: _intOrNull(json['peer_read_seq']),
+      group: json['group'] == null
+          ? null
+          : ImConversationGroup.fromJson(json['group'] as Map),
+      atMe: (json['at_me'] as bool?) ?? false,
     );
   }
 
   final int id;
 
-  /// `c2c` 普通单聊 / `service` 客服。
+  /// `c2c` 普通单聊 / `service` 客服 / `group` 群。
   final String type;
+
+  /// 会话对方。群会话是 `userId` 为空串的占位（不是 null），判断是不是群用 [group] `!= null`。
   final ImPeer peer;
+
+  /// 群会话的群信息，其余为 null。
+  final ImConversationGroup? group;
+
+  /// 群会话里有未读的 @ 我的消息；标已读后变 false。
+  final bool atMe;
+
+  bool get isGroup => group != null;
 
   /// 客服会话的主体标识：平台客服是空串，其他主体是它的标识；不是客服会话为 null。
   String? get serviceId => csServiceId(peer.userId);
@@ -581,6 +685,8 @@ class ImConversation {
     bool? muted,
     int? clearSeq,
     Object? peerReadSeq = _unset,
+    Object? group = _unset,
+    bool? atMe,
   }) => ImConversation(
     id: id,
     type: type ?? this.type,
@@ -599,6 +705,10 @@ class ImConversation {
     peerReadSeq: identical(peerReadSeq, _unset)
         ? this.peerReadSeq
         : peerReadSeq as int?,
+    group: identical(group, _unset)
+        ? this.group
+        : group as ImConversationGroup?,
+    atMe: atMe ?? this.atMe,
   );
 
   /// SDK 内部格式（存储层用），时间为 UTC 毫秒时间戳。
@@ -614,8 +724,143 @@ class ImConversation {
     'muted': muted,
     'clear_seq': clearSeq,
     'peer_read_seq': peerReadSeq,
+    'group': group?.toJson(),
+    'at_me': atMe,
   };
 }
+
+/// 群资料（我的视角，`GuokitIm.group`）。
+class ImGroup {
+  const ImGroup({
+    required this.groupId,
+    required this.conversationId,
+    required this.name,
+    required this.avatarUrl,
+    required this.ownerId,
+    required this.notice,
+    required this.noticeBy,
+    this.noticeAt,
+    required this.muteAll,
+    required this.inviteAdminOnly,
+    required this.memberCount,
+    required this.dismissed,
+    required this.createdAt,
+    required this.role,
+    required this.quit,
+    this.muteUntil,
+  });
+
+  factory ImGroup.fromServer(Map json) => ImGroup(
+    groupId: json['group_id'] as String,
+    conversationId: _int(json['conversation_id']),
+    name: (json['name'] as String?) ?? '',
+    avatarUrl: (json['avatar_url'] as String?) ?? '',
+    ownerId: (json['owner_id'] as String?) ?? '',
+    notice: (json['notice'] as String?) ?? '',
+    noticeBy: (json['notice_by'] as String?) ?? '',
+    noticeAt: _cstOrNull(json['notice_at']),
+    muteAll: (json['mute_all'] as bool?) ?? false,
+    inviteAdminOnly: (json['invite_admin_only'] as bool?) ?? false,
+    memberCount: _intOrNull(json['member_count']) ?? 0,
+    dismissed: (json['dismissed'] as bool?) ?? false,
+    createdAt: parseCst(json['created_at'] as String),
+    role: _role(json['role']),
+    quit: (json['quit'] as bool?) ?? false,
+    muteUntil: _cstOrNull(json['mute_until']),
+  );
+
+  final String groupId;
+  final int conversationId;
+  final String name;
+  final String avatarUrl;
+  final String ownerId;
+  final String notice;
+
+  /// 公告发布人，接入方后端发布为 `@system`。
+  final String noticeBy;
+  final DateTime? noticeAt;
+
+  /// 全员禁言（群主、管理员不受限）。
+  final bool muteAll;
+
+  /// 只有群主和管理员能拉人。
+  final bool inviteAdminOnly;
+  final int memberCount;
+  final bool dismissed;
+  final DateTime createdAt;
+
+  /// 我的角色：2 群主、1 管理员、0 成员。
+  final int role;
+  final bool quit;
+
+  /// 我的禁言到期时间（UTC），没禁言为 null。
+  final DateTime? muteUntil;
+}
+
+/// 群成员（`GuokitIm.groupMembers`）。
+class ImGroupMember {
+  const ImGroupMember({
+    required this.userId,
+    required this.nickname,
+    required this.avatarUrl,
+    required this.role,
+    this.muteUntil,
+    required this.joinedAt,
+  });
+
+  factory ImGroupMember.fromServer(Map json) => ImGroupMember(
+    userId: json['user_id'] as String,
+    nickname: (json['nickname'] as String?) ?? '',
+    avatarUrl: (json['avatar_url'] as String?) ?? '',
+    role: _role(json['role']),
+    muteUntil: _cstOrNull(json['mute_until']),
+    joinedAt: parseCst(json['joined_at'] as String),
+  );
+
+  final String userId;
+  final String nickname;
+  final String avatarUrl;
+  final int role;
+  final DateTime? muteUntil;
+  final DateTime joinedAt;
+}
+
+/// 拉人时被跳过的人：`not_found` 不存在或已注销、`disabled` 封禁、`blocked` 对方拉黑了你、`not_friend` 站点只允许好友互发而不是好友。
+class ImGroupSkipped {
+  const ImGroupSkipped({required this.userId, required this.reason});
+
+  factory ImGroupSkipped.fromServer(Map json) => ImGroupSkipped(
+    userId: json['user_id'] as String,
+    reason: json['reason'] as String,
+  );
+
+  final String userId;
+  final String reason;
+}
+
+/// 群变动（收到 `group_tip` 消息时发，`GuokitIm.onGroupChanged`）。action 见接入文档 §5.18，将来可能增加。
+class ImGroupChange {
+  const ImGroupChange({
+    required this.conversationId,
+    required this.groupId,
+    required this.action,
+    required this.operator,
+    required this.targets,
+    required this.message,
+  });
+
+  final int conversationId;
+  final String groupId;
+  final String action;
+
+  /// 操作人；接入方后端操作为 `@system`。
+  final String operator;
+  final List<String> targets;
+  final ImMessage message;
+}
+
+DateTime? _cstOrNull(Object? v) =>
+    v is String && v.isNotEmpty ? parseCst(v) : null;
 
 /// 站点开关（`GuokitIm.features`）。旧版服务端没有，全部按没开启。
 class ImFeatures {

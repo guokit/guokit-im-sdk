@@ -32,7 +32,10 @@ CREATE TABLE conversations (
   pinned_at INTEGER,
   muted INTEGER NOT NULL DEFAULT 0,
   clear_seq INTEGER NOT NULL DEFAULT 0,
-  peer_read_seq INTEGER
+  peer_read_seq INTEGER,
+  group_id TEXT,
+  group_info TEXT,
+  at_me INTEGER NOT NULL DEFAULT 0
 )''',
   'CREATE INDEX idx_conversations_peer ON conversations (peer_id)',
   '''
@@ -53,6 +56,7 @@ CREATE TABLE messages (
   local_path TEXT,
   url_fetched_at INTEGER,
   sender_role TEXT,
+  group_id TEXT,
   UNIQUE (from_id, client_msg_id)
 )''',
   'CREATE INDEX idx_messages_conv_seq ON messages (conversation_id, seq)',
@@ -84,6 +88,14 @@ const _upgradeV4 = [
 /// v4 → v5（好友备注）。
 const _upgradeV5 = [
   "ALTER TABLE conversations ADD COLUMN peer_remark TEXT NOT NULL DEFAULT ''",
+];
+
+/// v5 → v6（群）。`peer_id` 的 NOT NULL 去不掉，群会话写空串；`group_id` 存小写方便按群查，原样写法在 `group_info` 里。
+const _upgradeV6 = [
+  'ALTER TABLE conversations ADD COLUMN group_id TEXT',
+  'ALTER TABLE conversations ADD COLUMN group_info TEXT',
+  'ALTER TABLE conversations ADD COLUMN at_me INTEGER NOT NULL DEFAULT 0',
+  'ALTER TABLE messages ADD COLUMN group_id TEXT',
 ];
 
 /// 库文件名：userId 里 `[A-Za-z0-9_-]` 以外的字符换成 `_`。
@@ -129,7 +141,7 @@ class SqliteImStore implements ImStore {
     _db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 5,
+        version: 6,
         onCreate: (db, _) async {
           for (final sql in _schema) {
             await db.execute(sql);
@@ -153,6 +165,11 @@ class SqliteImStore implements ImStore {
           }
           if (from < 5) {
             for (final sql in _upgradeV5) {
+              await db.execute(sql);
+            }
+          }
+          if (from < 6) {
+            for (final sql in _upgradeV6) {
               await db.execute(sql);
             }
           }
@@ -206,11 +223,15 @@ class SqliteImStore implements ImStore {
     'muted': c.muted ? 1 : 0,
     'clear_seq': c.clearSeq,
     'peer_read_seq': c.peerReadSeq,
+    'group_id': c.group?.groupId.toLowerCase(),
+    'group_info': c.group == null ? null : jsonEncode(c.group!.toJson()),
+    'at_me': c.atMe ? 1 : 0,
   };
 
   static ImConversation _conv(Map<String, Object?> r) {
     final last = r['last_message'] as String?;
     final pinned = r['pinned_at'] as int?;
+    final group = r['group_info'] as String?;
     return ImConversation(
       id: r['id'] as int,
       type: r['type'] as String,
@@ -235,6 +256,10 @@ class SqliteImStore implements ImStore {
       muted: r['muted'] == 1,
       clearSeq: r['clear_seq'] as int,
       peerReadSeq: r['peer_read_seq'] as int?,
+      group: group == null
+          ? null
+          : ImConversationGroup.fromJson(jsonDecode(group) as Map),
+      atMe: r['at_me'] == 1,
     );
   }
 
@@ -254,6 +279,7 @@ class SqliteImStore implements ImStore {
     'local_path': m.localPath,
     'url_fetched_at': m.urlFetchedAt?.millisecondsSinceEpoch,
     'sender_role': m.senderRole,
+    'group_id': m.groupId,
   };
 
   ImMessage _msg(Map<String, Object?> r) {
@@ -282,6 +308,7 @@ class SqliteImStore implements ImStore {
           ? null
           : DateTime.fromMillisecondsSinceEpoch(fetched, isUtc: true),
       senderRole: r['sender_role'] as String?,
+      groupId: r['group_id'] as String?,
     );
   }
 
@@ -322,10 +349,22 @@ class SqliteImStore implements ImStore {
 
   @override
   Future<ImConversation?> conversationByPeer(String peerId) async {
+    if (peerId.isEmpty) return null;
     final rows = await _conn.query(
       'conversations',
       where: 'peer_id = ?',
       whereArgs: [peerId],
+      limit: 1,
+    );
+    return rows.isEmpty ? null : _conv(rows.first);
+  }
+
+  @override
+  Future<ImConversation?> conversationByGroup(String groupId) async {
+    final rows = await _conn.query(
+      'conversations',
+      where: 'group_id = ?',
+      whereArgs: [groupId.toLowerCase()],
       limit: 1,
     );
     return rows.isEmpty ? null : _conv(rows.first);
@@ -386,11 +425,17 @@ class SqliteImStore implements ImStore {
     txn,
   ) async {
     final c = await _getConv(txn, conversationId);
+    final group = c?.group;
     await txn.delete(
       'messages',
-      where:
-          'conversation_id = ? OR (seq IS NULL AND from_id = ? AND to_id = ?)',
-      whereArgs: [conversationId, _userId, c?.peer.userId ?? ''],
+      where: group == null
+          ? 'conversation_id = ? OR (seq IS NULL AND from_id = ? AND to_id = ? AND to_id <> \'\' AND group_id IS NULL)'
+          : 'conversation_id = ? OR (seq IS NULL AND from_id = ? AND lower(group_id) = ?)',
+      whereArgs: [
+        conversationId,
+        _userId,
+        group == null ? (c?.peer.userId ?? '') : group.groupId.toLowerCase(),
+      ],
     );
     await txn.delete(
       'conversations',
@@ -601,8 +646,19 @@ class SqliteImStore implements ImStore {
   Future<List<ImMessage>> unconfirmedMessages(String peerId) async {
     final rows = await _conn.query(
       'messages',
-      where: 'seq IS NULL AND from_id = ? AND to_id = ?',
+      where: 'seq IS NULL AND from_id = ? AND to_id = ? AND group_id IS NULL',
       whereArgs: [_userId, peerId],
+      orderBy: 'local_id',
+    );
+    return rows.map(_msg).toList();
+  }
+
+  @override
+  Future<List<ImMessage>> unconfirmedGroupMessages(String groupId) async {
+    final rows = await _conn.query(
+      'messages',
+      where: 'seq IS NULL AND from_id = ? AND lower(group_id) = ?',
+      whereArgs: [_userId, groupId.toLowerCase()],
       orderBy: 'local_id',
     );
     return rows.map(_msg).toList();

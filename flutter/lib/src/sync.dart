@@ -23,6 +23,7 @@ class ImSync {
     required this.onError,
     required this.onTyping,
     this.onFriendPush,
+    this.onGroupTip,
   });
 
   final ImApi api;
@@ -48,6 +49,9 @@ class ImSync {
 
   /// friend_request / friend_changed / friend_groups_changed，由门面交给好友缓存。与会话无关，不进队列。
   final void Function(Map<String, dynamic> ev)? onFriendPush;
+
+  /// 新入库的群变动消息（`group_tip`），已按它更新过本地会话的群信息。
+  final void Function(ImMessage)? onGroupTip;
 
   static const _friendEvents = {
     'friend_request',
@@ -361,10 +365,59 @@ class ImSync {
         final changed = r.inserted ? notify : !unchanged.contains(i);
         if (changed && r.message.isRecalled) onMessageUpdated(r.message);
       } else if (r.inserted) {
+        if (r.message.type == 'group_tip') {
+          await _applyGroupTip(conversationId, r.message);
+        }
         if (notify) onNewMessage(r.message);
       } else if (prev[i] != null && prev[i] != ImMessageStatus.sent) {
         onMessageUpdated(r.message);
       }
     }
+  }
+
+  /// 按群变动消息就地更新本地会话的群信息（人数、我的角色、是否已退、群名头像），再通知门面。
+  Future<void> _applyGroupTip(int conversationId, ImMessage m) async {
+    final c = await store.getConversation(conversationId);
+    final g = c?.group;
+    if (c != null && g != null) {
+      final t = m.content;
+      final targets = [
+        for (final u in (t['targets'] as List?) ?? const []) '$u',
+      ];
+      final me_ = me.toLowerCase();
+      final mine = targets.any((u) => u.toLowerCase() == me_);
+      var next = g;
+      switch (t['action']) {
+        case 'join':
+          next = g.copyWith(
+            memberCount: g.memberCount + targets.length,
+            quit: mine ? false : g.quit,
+          );
+        case 'quit' || 'kick':
+          next = g.copyWith(
+            memberCount: math.max(0, g.memberCount - targets.length),
+            quit: mine ? true : g.quit,
+            role: mine ? 0 : g.role,
+          );
+        case 'dismiss':
+          next = g.copyWith(quit: true, role: 0, memberCount: 0);
+        case 'role':
+          if (mine) next = g.copyWith(role: t['role'] == 1 ? 1 : 0);
+        case 'transfer':
+          next = g.copyWith(role: mine ? 2 : (g.role == 2 ? 0 : g.role));
+        case 'update':
+          final f = t['fields'];
+          if (f is Map) {
+            next = g.copyWith(
+              name: f['name'] is String ? f['name'] as String : null,
+              avatarUrl: f['avatar_url'] is String
+                  ? f['avatar_url'] as String
+                  : null,
+            );
+          }
+      }
+      await store.upsertConversations([c.copyWith(group: next)]);
+    }
+    onGroupTip?.call(m);
   }
 }

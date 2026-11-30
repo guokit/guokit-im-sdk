@@ -103,6 +103,7 @@ class GuokitIm {
   final _friendRequest = StreamController<ImFriendRequest>.broadcast();
   final _friendsChanged = StreamController<List<ImFriend>>.broadcast();
   final _friendGroupsChanged = StreamController<void>.broadcast();
+  final _groupChanged = StreamController<ImGroupChange>.broadcast();
 
   _Session? _s;
   int _totalUnread = 0;
@@ -167,6 +168,9 @@ class GuokitIm {
 
   /// 分组有增删改，请重拉 [friendGroups]。
   Stream<void> get onFriendGroupsChanged => _friendGroupsChanged.stream;
+
+  /// 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。
+  Stream<ImGroupChange> get onGroupChanged => _groupChanged.stream;
 
   /// 同步队列排空时完成。
   @visibleForTesting
@@ -240,6 +244,22 @@ class GuokitIm {
       },
       onTyping: (id, from, ttl) => _showTyping(s, id, from, ttl),
       onFriendPush: (ev) => _onFriendPush(s, ev),
+      onGroupTip: (m) {
+        if (!_live(s)) return;
+        final t = m.content;
+        _groupChanged.add(
+          ImGroupChange(
+            conversationId: m.conversationId!,
+            groupId: m.groupId ?? '',
+            action: '${t['action'] ?? ''}',
+            operator: '${t['operator'] ?? ''}',
+            targets: [
+              for (final u in (t['targets'] as List?) ?? const []) '$u',
+            ],
+            message: m,
+          ),
+        );
+      },
     );
     s.friends = FriendBook(
       api: s.api,
@@ -348,6 +368,7 @@ class GuokitIm {
       _friendRequest,
       _friendsChanged,
       _friendGroupsChanged,
+      _groupChanged,
     ]) {
       await c.close();
     }
@@ -366,6 +387,16 @@ class GuokitIm {
   /// 只查本地。null 可能是还没会话，也可能是还没同步到；聊天页照样可以直接发消息。
   Future<ImConversation?> conversationWith(String peerId) =>
       _session().store.conversationByPeer(peerId);
+
+  /// 只查本地的群会话（群号大小写不敏感）。
+  Future<ImConversation?> conversationWithGroup(String groupId) =>
+      _session().store.conversationByGroup(groupId);
+
+  /// 发到群 [groupId] 的未确认消息，按 `createdAt` 升序，只查本地。
+  Future<List<ImMessage>> pendingToGroup(String groupId) async {
+    return (await _session().store.unconfirmedGroupMessages(groupId))
+      ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+  }
 
   /// 发给 [peerId] 的未确认消息（发送中 / 失败 / 被拒收），按 `createdAt` 升序，只查本地。
   ///
@@ -441,10 +472,13 @@ class GuokitIm {
       local = await store.messages(conversationId, limit: limit);
     }
 
-    final peer = (await store.getConversation(conversationId))?.peer.userId;
-    final pending = peer == null
+    final now = await store.getConversation(conversationId);
+    final group = now?.group;
+    final pending = now == null
         ? <ImMessage>[]
-        : (await store.unconfirmedMessages(peer)
+        : (await (group != null
+                ? store.unconfirmedGroupMessages(group.groupId)
+                : store.unconfirmedMessages(now.peer.userId))
             ..sort((a, b) => a.createdAt.compareTo(b.createdAt)));
     if (fetched || pending.isNotEmpty) await _emitSnapshot(s);
     return [...local, ...pending];
@@ -687,6 +721,95 @@ class GuokitIm {
     }
   }
 
+  // ---------------- 群 ----------------
+  //
+  // 群资料与成员不缓存，每次调接口。群变动走 [onGroupChanged]（本地会话的群信息已就地更新）。需要 IM 服务端 v1.25.0 及以上。
+
+  /// 建群：[members] 不含自己，≤50。跳过的人在 skipped 里（not_found / disabled / blocked / not_friend）。
+  Future<({ImGroup group, List<ImGroupSkipped> skipped})> createGroup({
+    String? name,
+    String? avatarUrl,
+    required List<String> members,
+  }) => _call((s) async {
+    final r = await s.api.createGroup(
+      name: name,
+      avatarUrl: avatarUrl,
+      members: members,
+    );
+    unawaited(s.sync.reconcile());
+    return r;
+  });
+
+  /// 群资料与我的角色；已退群也能看。
+  Future<ImGroup> group(String groupId) => _call((s) => s.api.group(groupId));
+
+  /// 改群资料与公告（群主、管理员），只改传了的。
+  Future<ImGroup> updateGroup(
+    String groupId, {
+    String? name,
+    String? avatarUrl,
+    String? notice,
+    bool? muteAll,
+    bool? inviteAdminOnly,
+  }) => _call(
+    (s) => s.api.updateGroup(groupId, {
+      'name': ?name,
+      'avatar_url': ?avatarUrl,
+      'notice': ?notice,
+      'mute_all': ?muteAll,
+      'invite_admin_only': ?inviteAdminOnly,
+    }),
+  );
+
+  /// 解散（群主）。
+  Future<void> dismissGroup(String groupId) =>
+      _call((s) => s.api.dismissGroup(groupId));
+
+  /// 在群成员，按进群先后翻页。
+  Future<({List<ImGroupMember> items, String? nextCursor})> groupMembers(
+    String groupId, {
+    String? cursor,
+    int? limit,
+  }) => _call((s) => s.api.groupMembers(groupId, cursor: cursor, limit: limit));
+
+  /// 拉人，≤50，直接进群。超人数上限抛 [ImApiException]（`IM_GROUP_FULL`）。
+  Future<({List<String> added, List<ImGroupSkipped> skipped})> addGroupMembers(
+    String groupId,
+    List<String> userIds,
+  ) => _call((s) => s.api.addGroupMembers(groupId, userIds));
+
+  /// 移出：群主能移出任何人，管理员只能移出成员。
+  Future<void> removeGroupMember(String groupId, String userId) =>
+      _call((s) => s.api.removeGroupMember(groupId, userId));
+
+  /// 设管理员（[role] 0 / 1，只有群主）或禁言（[muteMinutes] 0 解除，最多 43200）。
+  Future<void> setGroupMember(
+    String groupId,
+    String userId, {
+    int? role,
+    int? muteMinutes,
+  }) {
+    if (role != null && role != 0 && role != 1) {
+      throw ArgumentError.value(role, 'role', '只能是 0 或 1，转让群主用 transferGroup');
+    }
+    return _call(
+      (s) => s.api.setGroupMember(
+        groupId,
+        userId,
+        role: role,
+        muteMinutes: muteMinutes,
+      ),
+    );
+  }
+
+  /// 退群；群主要先转让（只剩自己时等于解散）。
+  Future<void> quitGroup(String groupId) =>
+      _call((s) => s.api.quitGroup(groupId));
+
+  /// 转让群主，原群主变成员。
+  Future<void> transferGroup(String groupId, String userId) =>
+      _call((s) => s.api.transferGroup(groupId, userId));
+
   // ---------------- 客服 ----------------
 
   /// 当前客服接待状态，用于客服会话页顶部的「排队中，前面还有 N 位」状态条。
@@ -754,25 +877,40 @@ class GuokitIm {
   // （sent / failed / rejected）完成。**发送失败不抛异常**，看 `status` 与 `errorCode`（含义见 sender.dart）。
   // 只有未登录（StateError）、参数用错（ArgumentError / UnsupportedError）这类编程错误会抛。
 
-  /// 发文本。
-  Future<ImMessage> sendText(String to, String text) =>
-      _session().sender.sendText(to, text);
+  /// 发文本。发群消息时 [to] 传空串、[groupId] 传群号；[at] 只在群里有效（`@all` 为 @所有人，群主、管理员才能用）。
+  /// 下面所有 send* 都有 [groupId]，规则相同。
+  Future<ImMessage> sendText(
+    String to,
+    String text, {
+    String? groupId,
+    List<String>? at,
+  }) => _session().sender.sendText(to, text, groupId: groupId, at: at);
 
   /// 按文件路径发图（iOS / Android）。Web 上抛 [UnsupportedError]，请用 [sendImageBytes]。
-  Future<ImMessage> sendImage(String to, String filePath) =>
-      _session().sender.sendImage(to, filePath);
+  Future<ImMessage> sendImage(String to, String filePath, {String? groupId}) =>
+      _session().sender.sendImage(to, filePath, groupId: groupId);
 
   /// 按字节发图（Web 必须用这个）。
   Future<ImMessage> sendImageBytes(
     String to,
     Uint8List bytes, {
     String filename = 'image.jpg',
-  }) => _session().sender.sendImageBytes(to, bytes, filename: filename);
+    String? groupId,
+  }) => _session().sender.sendImageBytes(
+    to,
+    bytes,
+    filename: filename,
+    groupId: groupId,
+  );
 
   /// 按文件路径发语音（iOS / Android），m4a（AAC）或 mp3，60 秒、2MB 以内。录音由 App 自己做。
   /// Web 上抛 [UnsupportedError]，请用 [sendVoiceBytes]。需要 IM 服务端 v1.17.0 及以上。
-  Future<ImMessage> sendVoice(String to, String filePath, Duration duration) =>
-      _session().sender.sendVoice(to, filePath, duration);
+  Future<ImMessage> sendVoice(
+    String to,
+    String filePath,
+    Duration duration, {
+    String? groupId,
+  }) => _session().sender.sendVoice(to, filePath, duration, groupId: groupId);
 
   /// 按字节发语音。
   Future<ImMessage> sendVoiceBytes(
@@ -780,21 +918,33 @@ class GuokitIm {
     Uint8List bytes,
     Duration duration, {
     String filename = 'voice.m4a',
-  }) =>
-      _session().sender.sendVoiceBytes(to, bytes, duration, filename: filename);
+    String? groupId,
+  }) => _session().sender.sendVoiceBytes(
+    to,
+    bytes,
+    duration,
+    filename: filename,
+    groupId: groupId,
+  );
 
   /// 按文件路径发文件（iOS / Android），边读边传，不整个读进内存。[name] 缺省取路径里的文件名，
   /// 扩展名要和内容对得上（可发的类型见接入文档 §5.6）。大小上限先看 [features] 的 `fileMaxMb`，0 = 不能发。
   /// Web 上抛 [UnsupportedError]，请用 [sendFileBytes]。需要 IM 服务端 v1.19.0 及以上。
-  Future<ImMessage> sendFile(String to, String filePath, {String? name}) =>
-      _session().sender.sendFile(to, filePath, name: name);
+  Future<ImMessage> sendFile(
+    String to,
+    String filePath, {
+    String? name,
+    String? groupId,
+  }) => _session().sender.sendFile(to, filePath, name: name, groupId: groupId);
 
   /// 按字节发文件。[name] 要带扩展名。
   Future<ImMessage> sendFileBytes(
     String to,
     Uint8List bytes, {
     required String name,
-  }) => _session().sender.sendFileBytes(to, bytes, name: name);
+    String? groupId,
+  }) =>
+      _session().sender.sendFileBytes(to, bytes, name: name, groupId: groupId);
 
   /// 按文件路径发视频（iOS / Android），边读边传。只收 mp4 与 mov，发送前请转成 H.264 的 MP4，
   /// HEVC（iPhone 默认拍的）很多浏览器放不了。大小上限先看 [features] 的 `videoMaxMb`，0 = 不能发。
@@ -809,6 +959,7 @@ class GuokitIm {
     required int width,
     required int height,
     Uint8List? coverBytes,
+    String? groupId,
   }) => _session().sender.sendVideo(
     to,
     filePath,
@@ -816,6 +967,7 @@ class GuokitIm {
     width: width,
     height: height,
     coverBytes: coverBytes,
+    groupId: groupId,
   );
 
   /// 按字节发视频。
@@ -827,6 +979,7 @@ class GuokitIm {
     required int height,
     Uint8List? coverBytes,
     String filename = 'video.mp4',
+    String? groupId,
   }) => _session().sender.sendVideoBytes(
     to,
     bytes,
@@ -835,6 +988,7 @@ class GuokitIm {
     height: height,
     coverBytes: coverBytes,
     filename: filename,
+    groupId: groupId,
   );
 
   /// 发位置。
@@ -844,20 +998,23 @@ class GuokitIm {
     double lng, {
     String? name,
     String? address,
+    String? groupId,
   }) => _session().sender.sendLocation(
     to,
     lat,
     lng,
     name: name,
     address: address,
+    groupId: groupId,
   );
 
   /// 发自定义消息。[data] 必须是 JSON 对象，[desc] 用于会话预览与离线推送文字。
   Future<ImMessage> sendCustom(
     String to,
     Map<String, dynamic> data,
-    String desc,
-  ) => _session().sender.sendCustom(to, data, desc);
+    String desc, {
+    String? groupId,
+  }) => _session().sender.sendCustom(to, data, desc, groupId: groupId);
 
   /// 重发 failed 消息，沿用原 clientMsgId。传入非 failed（含 rejected）抛 [ArgumentError]。
   Future<ImMessage> resend(ImMessage failed) =>

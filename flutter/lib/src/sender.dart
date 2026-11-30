@@ -92,8 +92,21 @@ class ImSender {
   /// 视频封面的字节，按 clientMsgId 保留到传上去为止；只在内存，进程重启后没有，重发就不带封面。
   final Map<String, Uint8List> _covers = {};
 
-  Future<ImMessage> sendText(String to, String text) =>
-      _sendNew(to, 'text', {'text': text});
+  /// [at] 只在群里有效：被 @ 的 user_id，`@all` 为 @所有人（群主、管理员才能用）。
+  Future<ImMessage> sendText(
+    String to,
+    String text, {
+    String? groupId,
+    List<String>? at,
+  }) {
+    if (at != null && at.isNotEmpty && groupId == null) {
+      throw ArgumentError.value(at, 'at', 'at 只能用在群消息里');
+    }
+    return _sendNew(to, 'text', {
+      'text': text,
+      if (at != null && at.isNotEmpty) 'at': at,
+    }, groupId: groupId);
+  }
 
   Future<ImMessage> sendLocation(
     String to,
@@ -101,26 +114,28 @@ class ImSender {
     double lng, {
     String? name,
     String? address,
+    String? groupId,
   }) => _sendNew(to, 'location', {
     'lat': lat,
     'lng': lng,
     'name': ?name,
     'address': ?address,
-  });
+  }, groupId: groupId);
 
   /// [data] 必须是 JSON 对象（服务端要求），[desc] 用于会话预览与离线推送文字。
   Future<ImMessage> sendCustom(
     String to,
     Map<String, dynamic> data,
-    String desc,
-  ) => _sendNew(to, 'custom', {'data': data, 'desc': desc});
+    String desc, {
+    String? groupId,
+  }) => _sendNew(to, 'custom', {'data': data, 'desc': desc}, groupId: groupId);
 
   /// 按路径发图（io 端）。重发时按 `localPath` 重读。
-  Future<ImMessage> sendImage(String to, String filePath) {
+  Future<ImMessage> sendImage(String to, String filePath, {String? groupId}) {
     if (!canReadFiles) {
       throw UnsupportedError('当前平台不能按路径读文件，请用 sendImageBytes');
     }
-    return _sendNew(to, 'image', {}, localPath: filePath);
+    return _sendNew(to, 'image', {}, localPath: filePath, groupId: groupId);
   }
 
   /// 按字节发图（Web 必须用这个）。字节在内存里保留到终态，失败后可重发。
@@ -128,21 +143,31 @@ class ImSender {
     String to,
     Uint8List bytes, {
     String filename = 'image.jpg',
+    String? groupId,
   }) {
     final cid = _uuid.v4();
     _bytes[cid] = bytes;
     _filenames[cid] = filename;
-    return _sendNew(to, 'image', {}, clientMsgId: cid);
+    return _sendNew(to, 'image', {}, clientMsgId: cid, groupId: groupId);
   }
 
   /// 按路径发语音（io 端）。[duration] 为录音时长，四舍五入到秒。重发时按 `localPath` 重读。
-  Future<ImMessage> sendVoice(String to, String filePath, Duration duration) {
+  Future<ImMessage> sendVoice(
+    String to,
+    String filePath,
+    Duration duration, {
+    String? groupId,
+  }) {
     if (!canReadFiles) {
       throw UnsupportedError('当前平台不能按路径读文件，请用 sendVoiceBytes');
     }
-    return _sendNew(to, 'voice', {
-      'duration': _seconds(duration, 60, '语音'),
-    }, localPath: filePath);
+    return _sendNew(
+      to,
+      'voice',
+      {'duration': _seconds(duration, 60, '语音')},
+      localPath: filePath,
+      groupId: groupId,
+    );
   }
 
   /// 按字节发语音（Web 必须用这个）。字节在内存里保留到终态，失败后可重发。
@@ -151,22 +176,38 @@ class ImSender {
     Uint8List bytes,
     Duration duration, {
     String filename = 'voice.m4a',
+    String? groupId,
   }) {
     final seconds = _seconds(duration, 60, '语音');
     final cid = _uuid.v4();
     _bytes[cid] = bytes;
     _filenames[cid] = filename;
-    return _sendNew(to, 'voice', {'duration': seconds}, clientMsgId: cid);
+    return _sendNew(
+      to,
+      'voice',
+      {'duration': seconds},
+      clientMsgId: cid,
+      groupId: groupId,
+    );
   }
 
   /// 按路径发文件（io 端），边读边传。[name] 缺省取路径里的文件名，扩展名要和内容对得上。重发时按 `localPath` 重读。
-  Future<ImMessage> sendFile(String to, String filePath, {String? name}) {
+  Future<ImMessage> sendFile(
+    String to,
+    String filePath, {
+    String? name,
+    String? groupId,
+  }) {
     if (!canReadFiles) {
       throw UnsupportedError('当前平台不能按路径读文件，请用 sendFileBytes');
     }
-    return _sendNew(to, 'file', {
-      'name': name ?? p.basename(filePath),
-    }, localPath: filePath);
+    return _sendNew(
+      to,
+      'file',
+      {'name': name ?? p.basename(filePath)},
+      localPath: filePath,
+      groupId: groupId,
+    );
   }
 
   /// 按字节发文件（Web 必须用这个）。字节在内存里保留到终态，失败后可重发。
@@ -174,10 +215,17 @@ class ImSender {
     String to,
     Uint8List bytes, {
     required String name,
+    String? groupId,
   }) {
     final cid = _uuid.v4();
     _bytes[cid] = bytes;
-    return _sendNew(to, 'file', {'name': name}, clientMsgId: cid);
+    return _sendNew(
+      to,
+      'file',
+      {'name': name},
+      clientMsgId: cid,
+      groupId: groupId,
+    );
   }
 
   /// 按路径发视频（io 端），边读边传。[duration] 四舍五入到秒；[coverBytes] 是封面图片。重发时按 `localPath` 重读。
@@ -188,6 +236,7 @@ class ImSender {
     required int width,
     required int height,
     Uint8List? coverBytes,
+    String? groupId,
   }) {
     if (!canReadFiles) {
       throw UnsupportedError('当前平台不能按路径读文件，请用 sendVideoBytes');
@@ -201,6 +250,7 @@ class ImSender {
       content,
       clientMsgId: cid,
       localPath: filePath,
+      groupId: groupId,
     );
   }
 
@@ -213,13 +263,14 @@ class ImSender {
     required int height,
     Uint8List? coverBytes,
     String filename = 'video.mp4',
+    String? groupId,
   }) {
     final content = _videoContent(duration, width, height);
     final cid = _uuid.v4();
     _bytes[cid] = bytes;
     _filenames[cid] = filename;
     if (coverBytes != null) _covers[cid] = coverBytes;
-    return _sendNew(to, 'video', content, clientMsgId: cid);
+    return _sendNew(to, 'video', content, clientMsgId: cid, groupId: groupId);
   }
 
   static Map<String, dynamic> _videoContent(Duration d, int w, int h) {
@@ -327,12 +378,20 @@ class ImSender {
     Map<String, dynamic> content, {
     String? clientMsgId,
     String? localPath,
+    String? groupId,
   }) async {
+    // 群消息 to 恒为空串；单聊 to 必填
+    if (groupId != null ? groupId.isEmpty : to.isEmpty) {
+      throw ArgumentError('to 与 groupId 必须且只能给一个（发群消息时 to 传空串）');
+    }
     final local = ImMessage(
       clientMsgId: clientMsgId ?? _uuid.v4(),
-      conversationId: (await store.conversationByPeer(to))?.id,
+      conversationId: groupId != null
+          ? (await store.conversationByGroup(groupId))?.id
+          : (await store.conversationByPeer(to))?.id,
       from: me,
-      to: to,
+      to: groupId != null ? '' : to,
+      groupId: groupId,
       isSelf: true,
       type: type,
       content: content,
@@ -369,6 +428,7 @@ class ImSender {
       }
       final resp = await api.sendMessage(
         to: msg.to,
+        groupId: msg.groupId,
         type: msg.type,
         content: switch (_media[msg.type]) {
           final keys? => {
@@ -390,10 +450,16 @@ class ImSender {
       onKickedOut();
       return _finish(msg, ImMessageStatus.failed, 'KICKED_OUT', e.message);
     } on ImApiException catch (e) {
-      final rejected =
-          e.code == 'IM_BLOCKED' ||
-          e.code == 'IM_MESSAGE_REJECTED' ||
-          e.code == 'IM_NOT_FRIEND';
+      // 群里被禁言、不在群、群已解散、@all 无权限：重发也不会成功
+      final rejected = const {
+        'IM_BLOCKED',
+        'IM_MESSAGE_REJECTED',
+        'IM_NOT_FRIEND',
+        'IM_GROUP_MUTED',
+        'IM_NOT_GROUP_MEMBER',
+        'IM_GROUP_NOT_FOUND',
+        'IM_GROUP_PERMISSION_DENIED',
+      }.contains(e.code);
       return _finish(
         msg,
         rejected ? ImMessageStatus.rejected : ImMessageStatus.failed,

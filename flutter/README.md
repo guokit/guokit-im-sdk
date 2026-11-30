@@ -86,6 +86,13 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `report(target, reason, {detail, messageIds, block})` | 举报用户：`reason` 取 `reportReasons` 之一，`messageIds` 是对方发的消息作证据（最多 10 条），`block: true` 同时拉黑；同一人有待处理的举报时返回原单（`duplicated` 为 true） |
 | `csState({serviceId})` / `handoffCs()` / `rateCs(sessionId, rating, {comment})` | 平台客服的接待状态（排队名次）/ 转人工 / 评价一次已结束的接待，见下方常见问题 |
 | `leaveCs({name, phone, email})` | 没有客服在线时留联系方式，返回留言单号，见下方常见问题 |
+| `sendText(to, text, {groupId, at})` 及所有 `send*` 的 `groupId` | 发群消息：`to` 传空串、`groupId` 传群号；`at` 只在群里有效（`@all` 为 @所有人，群主、管理员才能用）。群消息的 `to` 是空串、`groupId` 是群号。需服务端 ≥ v1.25.0，下同 |
+| `onGroupChanged` | 收到群变动消息（`type` 为 `group_tip`），本地会话的群信息已就地更新；群资料、成员页按需重拉 |
+| `createGroup({name, avatarUrl, members})` | 建群，`members` 不含自己、≤50；返回 `group` 与 `skipped`（`not_found` / `disabled` / `blocked` / `not_friend`） |
+| `group(id)` / `updateGroup(id, {name, avatarUrl, notice, muteAll, inviteAdminOnly})` / `dismissGroup(id)` | 群资料与我的角色 / 改资料与公告（群主、管理员）/ 解散（群主） |
+| `groupMembers(id, {cursor, limit})` / `addGroupMembers(id, userIds)` / `removeGroupMember(id, userId)` | 成员列表 / 拉人（直接进群）/ 移出 |
+| `setGroupMember(id, userId, {role, muteMinutes})` / `quitGroup(id)` / `transferGroup(id, userId)` | 设管理员（0 / 1）或禁言（分钟，0 解除）/ 退群（群主要先转让）/ 转让群主 |
+| `conversationWithGroup(groupId)` / `pendingToGroup(groupId)` | 只查本地的群会话 / 发到群里的未确认消息 |
 | `imageUrl(msg)` / `voiceUrl(msg)` / `fileUrl(msg)` / `videoUrl(msg)` / `videoCoverUrl(msg)` | 返回可用的图片 / 语音 / 文件下载 / 视频 / 视频封面地址；上传的链接约 24 小时过期，SDK 会在快过期时重拉 |
 
 **发送结果**（`ImMessage.status` 与 `errorCode`）：
@@ -93,12 +100,17 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | 状态 | 情况 | 建议 |
 |---|---|---|
 | `sent` | 成功 | — |
-| `rejected` | `IM_BLOCKED`（对方拉黑了你）、`IM_MESSAGE_REJECTED`（审核拒绝）、`IM_NOT_FRIEND`（站点只允许好友互发） | 提示「被对方拒收」或「加好友后才能聊天」，不要重发 |
+| `rejected` | `IM_BLOCKED`（对方拉黑了你）、`IM_MESSAGE_REJECTED`（审核拒绝）、`IM_NOT_FRIEND`（站点只允许好友互发）；群里 `IM_GROUP_MUTED`（禁言中）、`IM_NOT_GROUP_MEMBER`（不在群）、`IM_GROUP_NOT_FOUND`（已解散）、`IM_GROUP_PERMISSION_DENIED`（无权 @所有人） | 提示「被对方拒收」「加好友后才能聊天」「你已被禁言」等，不要重发 |
 | `failed` | `NETWORK`、`IM_RATE_LIMITED`、服务端 5xx | 允许用户点「重发」 |
 | `failed` | `IM_USER_NOT_FOUND`、`IM_USER_DISABLED`、`VALIDATION` | 按错误码提示，例如「对方还不能接收私信」 |
 | `failed` | `IMAGE_DECODE`、`FILE_READ`、`IMAGE_MISSING`、`VOICE_MISSING`、`FILE_MISSING`、`VIDEO_MISSING`、`KICKED_OUT`、`UNKNOWN` | SDK 自己的错误码，见 `lib/src/sender.dart` 文件头 |
 
 ## 常见问题
+
+### 群会话怎么认
+
+群会话 `type` 为 `group`，**`peer` 不是 null**，而是 `userId` 为空串的占位（这样老代码 `conv.peer.xxx` 不会崩）；判断是不是群用 `conv.group != null`（或 `conv.isGroup`）。`group` 里是群号、群名（可能空串，自己拼成员名）、人数、我的角色（2 群主 / 1 管理员 / 0 成员）与 `quit`（我已退群或群已解散），`atMe` 表示有未读的 @ 我。这一点与 JS SDK（群会话 `peer` 为 null）不同。
+新成员看不到进群前的消息，退群后看不到之后的消息，会话停在退群那条。群变动消息计入未读，按 `content['action']` 自己渲染（会话预览里用的是 user_id）。群里没有对方已读与正在输入。
 
 **令牌过期、被踢下线怎么处理？**
 令牌失效时 SDK 会自动再调 `tokenProvider` 换新，并发请求只换一次。在线时被封禁或踢下线，SDK 收到通知后发 `onKickedOut`，并停止重连。
@@ -197,4 +209,4 @@ await im.sendCustom('@cs', {
 **已知限制**
 - 对账翻会话列表时只比较 `max_seq`。离线期间在别的设备上标了已读、又不在列表首页的老会话，要等它下次来新消息时未读数才会对齐。离线期间对方读到的位置（`peerReadSeq`）同理。
 - 已删除的会话（或全新的会话）收到新消息时，SDK 会拉一次会话列表首页取对方资料（首页 = 全部置顶 + 最新的一页非置顶，刚来消息的会话必在其中）。如果这次请求失败，会先显示成昵称和头像为空、未免打扰的占位会话，下次对账时补全。
-- 桌面端（macOS / Windows / Linux）没有内置 SQLite 初始化，需要自己通过 `ImConfig(store: …)` 注入存储。自己实现 `ImStore` 的，升到 0.5.0 及以上要补 `clearMessages`、`deleteConversation`、`changesCursor`、`setChangesCursor`，并照接口注释更新合并、排序、总未读规则；升到 0.6.0 及以上、按列存消息的要多存 `senderRole`（用 `toJson` / `fromJson` 的不用改）；升到 0.8.0 及以上要补 `recallsCursor`、`setRecallsCursor`、`setPeerReadSeq`，按列存会话的要多存 `peerReadSeq`（可空），并照接口注释加「撤回不可逆」「撤回换预览」的合并规则。
+- 桌面端（macOS / Windows / Linux）没有内置 SQLite 初始化，需要自己通过 `ImConfig(store: …)` 注入存储。自己实现 `ImStore` 的，升到 0.5.0 及以上要补 `clearMessages`、`deleteConversation`、`changesCursor`、`setChangesCursor`，并照接口注释更新合并、排序、总未读规则；升到 0.6.0 及以上、按列存消息的要多存 `senderRole`（用 `toJson` / `fromJson` 的不用改）；升到 0.8.0 及以上要补 `recallsCursor`、`setRecallsCursor`、`setPeerReadSeq`，按列存会话的要多存 `peerReadSeq`（可空），并照接口注释加「撤回不可逆」「撤回换预览」的合并规则；升到 0.17.0 及以上要补 `conversationByGroup`、`unconfirmedGroupMessages`，按列存的会话要多存 `group`、`atMe`，消息多存 `groupId`，`conversationByPeer('')` 返回 null，`unconfirmedMessages` 不含群消息。

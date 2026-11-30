@@ -40,6 +40,9 @@ class SessionStore implements ImStore {
   Future<ImConversation?> conversationByPeer(String peerId) async =>
       _s.conversationByPeer(peerId);
   @override
+  Future<ImConversation?> conversationByGroup(String groupId) async =>
+      _s.conversationByGroup(groupId);
+  @override
   Future<List<ImConversation>> listConversations() async =>
       _s.listConversations();
   @override
@@ -105,4 +108,7 @@ class SessionStore implements ImStore {
   @override
   Future<List<ImMessage>> unconfirmedMessages(String peerId) async =>
       _s.unconfirmedMessages(peerId);
+  @override
+  Future<List<ImMessage>> unconfirmedGroupMessages(String groupId) async =>
+      _s.unconfirmedGroupMessages(groupId);
 }
