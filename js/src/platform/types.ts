@@ -56,6 +56,15 @@ export interface ImPlatform {
   imageSize(f: ImFile): Promise<{ width: number; height: number }>
   onVisibility(cb: (visible: boolean) => void): () => void
   onNetwork(cb: (c: NetworkChange) => void): () => void
+  /** 本地缓存落盘用；不给就只在内存，刷新 / 冷启动后重拉。 */
+  readonly storage?: ImStorage
+}
+
+/** 键值持久化存储，值是 JSON 字符串。没有这个键时 get 返回 null；读写失败可以抛，SDK 吞掉后只用内存。 */
+export interface ImStorage {
+  get(key: string): Promise<string | null>
+  set(key: string, value: string): Promise<void>
+  remove(key: string): Promise<void>
 }
 
 export const isBlob = (f: unknown): f is Blob => typeof Blob !== 'undefined' && f instanceof Blob

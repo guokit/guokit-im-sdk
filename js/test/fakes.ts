@@ -1,4 +1,4 @@
-import type { HttpRequest, HttpResult, ImFile, ImPlatform, NetworkChange, UploadRequest } from '../src/platform/types.js'
+import type { HttpRequest, HttpResult, ImFile, ImPlatform, ImStorage, NetworkChange, UploadRequest } from '../src/platform/types.js'
 
 export const token = (t: string) => ({ token: t, expires_at: '2099-01-01 00:00:00' })
 export const ok = (data: unknown): HttpResult => ({ status: 200, text: JSON.stringify({ code: 0, message: 'ok', data }) })
@@ -16,6 +16,7 @@ export class FakePlatform implements ImPlatform {
   onUpload: (r: UploadRequest) => Reply = () => ok({ attachment_id: 7, ticket: 't7', url: 'https://x/7' })
   visibility: ((v: boolean) => void)[] = []
   network: ((c: NetworkChange) => void)[] = []
+  storage: ImStorage | undefined = undefined
 
   async request(r: HttpRequest): Promise<HttpResult> {
     this.requests.push(r)
@@ -51,3 +52,19 @@ export class FakePlatform implements ImPlatform {
 }
 
 export const flush = () => new Promise<void>(r => setTimeout(r))
+
+/** 内存版本地存储，记下写入次数。 */
+export class MemoryStorage implements ImStorage {
+  data = new Map<string, string>()
+  sets = 0
+  async get(k: string) {
+    return this.data.get(k) ?? null
+  }
+  async set(k: string, v: string) {
+    this.sets++
+    this.data.set(k, v)
+  }
+  async remove(k: string) {
+    this.data.delete(k)
+  }
+}

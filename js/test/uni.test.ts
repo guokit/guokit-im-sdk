@@ -111,3 +111,19 @@ test('网络：断开、换网络、恢复', () => {
   stop()
   expect(off).toHaveBeenCalledWith(fire)
 })
+
+test('本地存储：存了读得回、没有的键是 null；缺接口不落盘', async () => {
+  const kv = new Map<string, string>()
+  const api = fakeApi({
+    getStorage: (o: any) => (kv.has(o.key) ? o.success({ data: kv.get(o.key) }) : o.fail({ errMsg: 'getStorage:fail data not found' })),
+    setStorage: (o: any) => void (kv.set(o.key, o.data), o.success()),
+    removeStorage: (o: any) => void (kv.delete(o.key), o.success()),
+  })
+  const st = uniPlatform(api).storage!
+  expect(await st.get('k')).toBeNull()
+  await st.set('k', '{"a":1}')
+  expect(await st.get('k')).toBe('{"a":1}')
+  await st.remove('k')
+  expect(await st.get('k')).toBeNull()
+  expect(uniPlatform(fakeApi()).storage).toBeUndefined()
+})

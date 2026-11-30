@@ -6,6 +6,16 @@ const isConfirmed = (m: ImMessage): m is ImMessage & { conversationId: number; s
 
 const cidKey = (from: string, cid: string) => `${from}\u0000${cid}`
 
+/** 落盘内容还原后交给 Store.restore 的形状。 */
+export interface StoreDump {
+  conversations: ImConversation[]
+  /** 已确认的与可恢复的未确认消息。 */
+  messages: ImMessage[]
+  synced: [number, number][]
+  changesCursor: string | null
+  recallsCursor: string | null
+}
+
 export interface UpsertResult {
   message: ImMessage
   /** 本地原来没有（按 id、按「发送者 + clientMsgId」都没匹配上）。 */
@@ -197,6 +207,22 @@ export class Store {
       .sort((a, b) => a[0] - b[0])
       .map(e => e[1])
       .filter(m => m.seq === null && m.isSelf && m.to === peerId)
+  }
+
+  /** 全部未确认消息，按插入顺序。 */
+  allUnconfirmed(): ImMessage[] {
+    return [...this.msgs.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]).filter(m => m.seq === null)
+  }
+
+  // ---------------- 本地缓存 ----------------
+
+  /** 登录时灌入上次落盘的内容，只在新建、还空着的实例上调。合并规则照常生效，起点按记录的设回。 */
+  restore(d: StoreDump): void {
+    for (const c of d.conversations) this.convs.set(c.id, c)
+    for (const m of d.messages) this.upsertMessage(m)
+    for (const [id, seq] of d.synced) if (this.convs.has(id) && seq > this.syncedSeq(id)) this.setSyncedSeq(id, seq)
+    this.changesCursor = d.changesCursor
+    this.recallsCursor = d.recallsCursor
   }
 
   private removeMessages(test: (m: ImMessage) => boolean): void {

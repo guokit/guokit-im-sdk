@@ -1,6 +1,6 @@
 import { ImApiError } from '../errors.js'
 import { browserPlatform, isBrowser } from './browser.js'
-import { isBlob, type HttpResult, type ImFile, type ImPlatform, type SocketLike } from './types.js'
+import { isBlob, type HttpResult, type ImFile, type ImPlatform, type ImStorage, type SocketLike } from './types.js'
 
 /** `uni` 或 `wx` 里要用到的接口。uni 是只有 get 的 Proxy：能力只能用 typeof 判断，不能用 in。 */
 export interface UniLike {
@@ -16,6 +16,9 @@ export interface UniLike {
   offNetworkStatusChange?(fn: (r: any) => void): void
   getFileSystemManager?(): any
   env?: { USER_DATA_PATH?: string }
+  getStorage?(o: any): any
+  setStorage?(o: any): any
+  removeStorage?(o: any): any
 }
 
 const network = (e: any, fallback: string) => new ImApiError('NETWORK', e?.errMsg ?? fallback, 0)
@@ -109,6 +112,24 @@ export function uniPlatform(api: UniLike): ImPlatform {
         cb(switched ? { online, switched } : { online })
       })
     },
+
+    storage: storageOf(api),
+  }
+}
+
+/** 本地存储（小程序单键 1MB、总共 10MB）。三个接口缺一个就不落盘。 */
+function storageOf(api: UniLike): ImStorage | undefined {
+  if (!has(api, 'getStorage') || !has(api, 'setStorage') || !has(api, 'removeStorage')) return undefined
+  const op = <T>(name: 'getStorage' | 'setStorage' | 'removeStorage', o: any, done: (r: any) => T) =>
+    new Promise<T>((resolve, reject) => {
+      const fail = (e: any) => reject(new Error(e?.errMsg ?? `${name} 失败`))
+      catchThenable((api as any)[name]({ ...o, success: (r: any) => resolve(done(r)), fail }), fail)
+    })
+  return {
+    // 没有这个键也走 fail，读不出来一律按没有
+    get: key => op('getStorage', { key }, r => (typeof r?.data === 'string' ? r.data : null)).catch(() => null),
+    set: (key, data) => op('setStorage', { key, data }, () => undefined),
+    remove: key => op('removeStorage', { key }, () => undefined),
   }
 }
 

@@ -1,5 +1,5 @@
 import { ImApiError } from '../errors.js'
-import { isBlob, type ImFile, type ImPlatform, type SocketLike } from './types.js'
+import { isBlob, type ImFile, type ImPlatform, type ImStorage, type SocketLike } from './types.js'
 
 const network = (message: string) => new ImApiError('NETWORK', message, 0)
 
@@ -17,9 +17,39 @@ const hasDom = () => typeof document !== 'undefined' && typeof document.createEl
 /** 当前是不是浏览器（uni-app H5 也算）。 */
 export const isBrowser = () => hasDom() && typeof fetch === 'function' && typeof WebSocket === 'function'
 
+/** IndexedDB 库 `guokit-im` 里一个 `kv` 表。没有 IndexedDB 返回 undefined；打不开（无痕、被禁用）时各操作抛错。 */
+export function indexedDbStorage(): ImStorage | undefined {
+  if (typeof indexedDB === 'undefined') return undefined
+  let db: Promise<IDBDatabase> | null = null
+  const open = () => (db ??= new Promise<IDBDatabase>((resolve, reject) => {
+    const r = indexedDB.open('guokit-im', 1)
+    r.onupgradeneeded = () => r.result.createObjectStore('kv')
+    r.onsuccess = () => resolve(r.result)
+    r.onerror = () => reject(r.error)
+    r.onblocked = () => reject(new Error('IndexedDB 被占用'))
+  }).catch(e => {
+    db = null
+    throw e
+  }))
+  const tx = async <T>(mode: IDBTransactionMode, run: (s: IDBObjectStore) => IDBRequest): Promise<T> => {
+    const d = await open()
+    return new Promise<T>((resolve, reject) => {
+      const r = run(d.transaction('kv', mode).objectStore('kv'))
+      r.onsuccess = () => resolve(r.result as T)
+      r.onerror = () => reject(r.error)
+    })
+  }
+  return {
+    get: async key => (await tx<string | undefined>('readonly', s => s.get(key))) ?? null,
+    set: async (key, value) => void (await tx('readwrite', s => s.put(value, key))),
+    remove: async key => void (await tx('readwrite', s => s.delete(key))),
+  }
+}
+
 export function browserPlatform(): ImPlatform {
   return {
     suspends: false,
+    storage: indexedDbStorage(),
     WebSocket: WebSocket as unknown as new (url: string) => SocketLike,
 
     async request({ method, url, headers, body, timeoutMs }) {
