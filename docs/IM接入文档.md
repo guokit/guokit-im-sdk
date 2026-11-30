@@ -29,7 +29,8 @@
 | user_id | 用户在 IM 里的唯一标识，由接入方决定，限 `[A-Za-z0-9_-]{1,64}`。同一 user_id 在所有接入应用里是同一个人 |
 | 用户令牌 | IM 服务端为某个 user_id 签发的凭证，客户端调接口与连长连接都用它。接入方后端调接口拿，**不在本地计算** |
 | 会话 | 两个用户之间的单聊，`conversation_id` 为整数，首次发消息时自动创建 |
-| seq | 消息在会话内的序号，从 1 开始、连续递增、不跳号。补拉、已读、未读都以它为准 |
+| seq | 消息在会话内的序号，从 1 开始、连续递增、不跳号。补拉、已读位置、清空、对账都以它为准 |
+| cseq | 计数序号，只用来算未读：= seq 减去截至该条的群变动消息（`group_tip`）条数。正常消息逐条 +1，群变动消息不自增（等于它之前那条的 cseq）；单聊、客服会话没有群变动消息，`cseq` 等于 `seq`。未读 = `max_cseq − read_cseq`（§5.2、§7） |
 
 ## 2. 接入步骤
 
@@ -78,13 +79,14 @@
 
 ```json
 {
-  "id": 1024, "conversation_id": 12, "seq": 37, "from": "u1001",
+  "id": 1024, "conversation_id": 12, "seq": 37, "cseq": 37, "from": "u1001",
   "type": "text", "content": { "text": "你好" },
   "client_msg_id": "6f1c7f3e-0b8a-4a59-9d1e-2b1e5f0c9a11",
   "created_at": "2026-11-20 10:00:00"
 }
 ```
 
+`cseq` 是计数序号（§1），只用于算未读，补拉与去重仍以 `seq` 为准；服务端较老、没有这个字段时按缺省处理（§7「未读」）。
 客服（`@cs` 与 `@cs:<主体标识>`，§10.11）的消息另带 `sender_role`，见 §10.2。
 群消息另带 `group_id`（§5.18）；群变动消息（`type: group_tip`）由系统身份发出时 `from` 为 `@system`、带 `sender_role: "system"`。
 
@@ -417,7 +419,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
     "conversation_id": 12, "type": "c2c",
     "peer": { "user_id": "u1002", "nickname": "李四", "avatar_url": "https://cdn.example.com/b.png", "remark": "老李" },
     "last_message": { "seq": 37, "from": "u1002", "type": "text", "preview": "晚上见", "created_at": "2026-11-20 10:00:00" },
-    "unread": 3, "max_seq": 37, "read_seq": 34, "last_msg_at": "2026-11-20 10:00:00",
+    "unread": 3, "max_seq": 37, "read_seq": 34, "max_cseq": 37, "read_cseq": 34, "last_msg_at": "2026-11-20 10:00:00",
     "pinned": true, "pinned_at": "2026-11-19 09:30:00", "muted": false, "clear_seq": 0
   } ],
   "next_cursor": "MTc2MzYwNDAwMDoxMg" }
@@ -427,10 +429,11 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 |---|---|
 | peer.remark | 本人给对方设的好友备注（§5.17），不是好友或没设为空串；客服会话恒为空串。有备注时优先显示备注 |
 | pinned / pinned_at | 本人是否置顶、置顶时间；未置顶为 `false` / `null` |
+| unread / max_cseq / read_cseq | 未读按计数序号算：`unread = max(0, max_cseq − read_cseq)`，**群变动消息（`group_tip`）不计入未读**，客服会话的系统提示照旧计入。`max_seq` / `read_seq` 仍是消息序号，用于补拉与已读位置，**不要再用 `max_seq − read_seq` 算未读**（群里会把群变动消息算进去）；单聊、客服会话两套数相同。`max_cseq` 与 `max_seq` 一样取本人可见的上界，已退群的停在退群那条 |
 | muted | 本人是否免打扰。免打扰会话的 `unread` 照常计数，但不计入总未读（§5.5） |
 | clear_seq | 本人清空到的序号，拉消息只会返回比它大的 seq（§5.3）；没清空过为 `0` |
 | peer_read_seq | 对方读到哪条（§5.14）。**站点没开启对方已读、以及客服会话、群会话没有这个字段** |
-| group / at_me | 只有群会话有（此时 `peer` 为 `null`）：`group` 为 `{group_id, name, avatar_url, member_count, role, quit}`，`role` 是我的角色、`quit` 表示我已退群或群已解散；`at_me` 表示有未读的 @ 我的消息，标已读后变 `false`。已退群的会话 `max_seq` 停在退群那条、未读不再增长、预览停在退群那条 |
+| group / at_me | 只有群会话有（此时 `peer` 为 `null`）：`group` 为 `{group_id, name, avatar_url, member_count, role, quit}`，`role` 是我的角色、`quit` 表示我已退群或群已解散；`at_me` 表示有未读的 @ 我的消息，标已读后变 `false`。已退群的会话 `max_seq`、`max_cseq` 停在退群那条、未读不再增长、预览停在退群那条；自己退群时该群未读清零，被移出、群解散则保留退群那条之前没读的 |
 
 `last_message` 请判空：本人清空记录后还没有新消息时为 `null`（会话仍在原位置，`unread` 为 0），极少数其他情况下也可能为 `null`。
 会话被本人删除后不在列表里，有新消息时会自动重新出现（不再置顶，免打扰保留）。
@@ -452,7 +455,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 
 ### 5.4 标已读 `POST /conversations/{id}/read`
 
-请求 `{"seq": 37}`（通常传当前看到的最大 seq），返回 `{"read_seq": 37, "unread": 0}`。
+请求 `{"seq": 37}`（通常传当前看到的最大 seq），返回 `{"read_seq": 37, "read_cseq": 37, "unread": 0}`，`read_cseq` 是该已读位置对应的计数序号（§1）。
 已读位置**只进不退**，超过会话最大 seq 时按最大 seq 处理。成功后会向自己所有在线设备推 `read` 事件。
 
 ### 5.5 总未读 `GET /unread`
@@ -619,7 +622,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 - after_send 照常回调，带 `to_muted: true`，由接入方据此不发离线推送（§8.2）。
 - 删除会话不会重置免打扰。
 
-**清空**：`clear_seq` 与 `read_seq` 推到该会话最新一条，之后拉消息只返回 `seq > clear_seq` 的消息（§5.3）；会话留在列表原位，`last_message` 为 `null`、`unread` 为 `0`。
+**清空**：`clear_seq` 与 `read_seq` 推到该会话最新一条，之后拉消息只返回 `seq > clear_seq` 的消息（§5.3）；会话留在列表原位，`last_message` 为 `null`、`unread` 为 `0`（`read_cseq` 同步推到最新）。
 
 **删除**：在清空的基础上移出会话列表、取消置顶，免打扰保留。该会话之后**有任何新消息**（不管哪一方发的）就会自动重新出现，只能看到新消息，需要的话重新置顶。
 
@@ -789,7 +792,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 
 **@ 提醒**：text 消息带 `"at": ["u1002", "@all"]`（≤20 项）。`@all` 只有群主、管理员与服务端代发能用（否则 `IM_GROUP_PERMISSION_DENIED`）；不在群的 user_id 会被去掉，落库与推送的 content 是过滤后的。被 @ 的人会话列表里 `at_me` 为 `true`，标已读后变 `false`。
 
-**群变动消息** `type: "group_tip"`：建群、进退群、改资料、公告、角色、转让、禁言时由服务端写进群里，是普通消息（有 seq、**计入未读**、能拉到），客户端发不出、不能撤回。`content`：
+**群变动消息** `type: "group_tip"`：建群、进退群、改资料、公告、角色、转让、禁言时由服务端写进群里，是普通消息（有 seq、能拉到，**不计入未读**，也不推进操作人自己的已读），客户端发不出、不能撤回。`content`：
 
 ```json
 { "action": "join", "operator": "u1001", "targets": ["u1002", "u1003"] }
@@ -831,7 +834,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 
 ```json
 { "event": "message", "conversation_id": 12, "seq": 37, "message": { 消息对象 } }
-{ "event": "read", "conversation_id": 12, "read_seq": 37 }
+{ "event": "read", "conversation_id": 12, "read_seq": 37, "read_cseq": 37 }
 { "event": "read_all" }
 { "event": "conversation_changed", "action": "delete", "conversation": { 会话设置对象 } }
 { "event": "message_recalled", "conversation_id": 12, "seq": 37, "message": { 撤回后的消息对象 } }
@@ -843,7 +846,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 ```
 
 - `message` 同时推给收发双方的所有在线设备（群消息推给写入时在群的所有成员），发送者其他设备借此同步；发送设备自己也会收到，按 `message.id`（或 `client_msg_id`）与 HTTP 返回去重。
-- `read` 只推给自己，用于多端同步角标。
+- `read` 只推给自己，用于多端同步角标；同时带 `read_seq` 与 `read_cseq`，本地两个值各自只进不退。
 - `read_all` 只推给自己的所有在线设备（一键清全部未读，§5.8；发起设备也会收到，可忽略），不带会话信息：收到后把本地各会话未读清零，或重新拉一次会话列表。
 - `conversation_changed` 只推给自己的所有在线设备（含发起设备），用于多端同步置顶、免打扰、清空与删除（§5.10）。`action` 为 `settings`（置顶 / 免打扰）/ `clear` / `delete`，`conversation` 是完整的会话设置对象，直接覆盖本地即可，不必按 `action` 推算；本地消息怎么清理见 §5.10「客户端本地处理」。离线时漏掉的用 §5.11 补齐。
 - `message_recalled` 推给双方的所有在线设备（群里推给看得到这条的成员，含发起设备），按 `message.id` 替换本地那条（§5.12）。本地没有这个会话时忽略，不要因此新建会话。离线时漏掉的用 §5.13 补齐。
@@ -904,7 +907,8 @@ Future<centrifuge.Client> connectIm(String token, ImStore store, ImApi api) asyn
         if ((ev['seq'] as int) > local + 1) await pullAfter(store, api, convId, local); // 跳号 → 补拉
         store.upsertMessage(ev['message']);       // 按 id 去重，丢弃 seq <= clear_seq 的
       case 'read':
-        store.setReadSeq(ev['conversation_id'] as int, ev['read_seq'] as int);
+        store.setReadSeq(ev['conversation_id'] as int, ev['read_seq'] as int,
+            readCseq: ev['read_cseq'] as int?);   // 老服务端没有 read_cseq，传 null
       case 'read_all':
         store.clearAllUnread();
       case 'conversation_changed':
@@ -966,10 +970,10 @@ Future<void> pullConvChanges(ImStore store, ImApi api) async {
   2. 带上次保存的游标调 `/conversations/changes`，翻到 `has_more` 为 `false`，逐项覆盖本地会话设置：离线期间被删除的会话移出列表、被清空的删掉旧消息（§5.11，见上例 `pullConvChanges`）。不能只靠列表判断：列表里没有的会话可能只是还没翻到。
   3. 带上次保存的游标调 `/recalls`，翻到 `has_more` 为 `false`，替换本地已有的消息与会话预览（§5.13）。
   4. 对落后的会话按 `after_seq=<本地最大 seq>` 补拉（见上例）。本地从没拉过的会话，进入时拉最新一页即可，更早的用 `before_seq` 按需翻。清空过的会话，本地最大 seq 取 `max(本地消息的最大 seq, clear_seq)`，否则会反复补拉。
-  5. 用列表里的 `unread` / `read_seq` 刷新角标，或调 `/unread` 取总数。
+  5. 用列表里的 `unread` / `read_seq` / `read_cseq` 刷新角标，或调 `/unread` 取总数。
   6. 用了好友（§5.17）的，重新翻一遍 `/friends`（3000 人、每页 500，最多 6 次请求）整份覆盖本地好友，并按它回写会话的 `peer.remark`；好友没有增量接口，漏掉的 `friend_changed` 靠这一步补齐。旧服务端没有 `/friends` 时这一步失败可忽略，不影响会话同步。
 - **跳号检测**：收到 `message` 推送时 `seq > 本地最大 seq + 1`，说明中间漏了，补拉缺的那段（本地最大 seq 同样不小于 `clear_seq`）。
-- **未读**：会话未读 = `max_seq − read_seq`，总未读 = 各**非免打扰**会话之和（与 `/unread` 同一口径）。清空与删除会把 `read_seq` 推到最新，所以不再计未读。自己发的消息会把自己的 `read_seq` 推到该条，所以不计入自己的未读。
+- **未读**：会话未读 = `max(0, max_cseq − read_cseq)`（用列表项里的两个字段；群变动消息不计入），总未读 = 各**非免打扰**会话之和（与 `/unread` 同一口径）。**老服务端没有 `max_cseq` / `read_cseq` 时（两个字段有一个缺省或为 `null`）退回 `max_seq − read_seq`**；本地以两个都有为准选口径。收到新消息时 `cseq` 比本地 `max_cseq` 大才推进 `max_cseq`。清空与删除会把已读位置（`read_seq`、`read_cseq`）推到最新，所以不再计未读。自己发的消息会把自己的已读位置推到该条，所以不计入自己的未读；**但群变动消息例外**：操作人写出的群变动消息不推进他自己的已读。自己退群时服务端会把本人已读推到退群那条，该群角标清零。
 - **多端同步**：同一用户可多设备同时在线；发出的消息推到自己其他设备，标已读推 `read` 事件、一键清未读推 `read_all` 事件，置顶 / 免打扰 / 清空 / 删除推 `conversation_changed` 事件，各端会话列表与角标一起更新。离线设备漏掉的会话设置用 `/conversations/changes` 补齐（§5.11），漏掉的撤回用 `/recalls` 补齐（§5.13）。
 - **发送失败重试**：超时 / 网络错误时沿用同一个 `client_msg_id` 重发，结果以返回的消息对象为准。
 

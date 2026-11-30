@@ -22,7 +22,7 @@ HTTP 前缀 `https://<IM 域名>/api/im/v1`，请求头 `Authorization: Bearer <
 
 1. 翻会话列表 `GET /conversations?cursor=`：比对每个会话的 `max_seq` 与本地最大 seq，一整页都已追平即可停。
 2. 落后的会话按 `after_seq=<本地最大 seq>` 补拉，`has_more` 为真就用最后一条的 seq 继续。
-3. 用列表里的 `unread` / `read_seq` 刷新角标，或 `GET /unread` 取 `total`（不计免打扰会话）。
+3. 用列表里的 `unread` / `read_seq` / `read_cseq` 刷新角标，或 `GET /unread` 取 `total`（不计免打扰会话）。
 4. 带上次保存的 `next_cursor` 调 `GET /conversations/changes?cursor=`，逐项按下面 `conversation_changed` 的规则应用；
    `has_more` 为真就接着翻，每页都保存 `next_cursor`（为空不存）。离线期间别的设备删掉的会话只能从这里知道。
 5. 同样的用法调 `GET /recalls?cursor=`，按 `message_id` 替换本地已有的消息与会话预览，本地没有的不插入。
@@ -33,7 +33,7 @@ HTTP 前缀 `https://<IM 域名>/api/im/v1`，请求头 `Authorization: Bearer <
 推送事件：
 
 - `message`：`seq > 本地最大 seq + 1` → 先补拉中间段；再按消息 `id` upsert（自己发的也会推回来）。
-- `read`：把该会话 `read_seq` 设为事件值（只进不退）。
+- `read`：把该会话 `read_seq`、`read_cseq` 设为事件值（各自只进不退；老服务端没有 `read_cseq`）。
 - `read_all`：所有会话未读清零（或重拉会话列表）。
 - `conversation_changed`：用 `conversation` 覆盖本地设置，不必看 `action`。按 `clear_seq` 删本地旧消息；
   `visible` 为 false 时把会话和它的全部消息一起删掉（本地已有 `seq > clear_seq` 的消息说明结果晚到，只清不删）。
@@ -99,7 +99,8 @@ Future<centrifuge.Client> connectIm(String token) async {
         if ((ev['seq'] as int) > local + 1) await pullAfter(convId, local);
         store.upsertMessage(ev['message']);            // 按 id 去重
       case 'read':
-        store.setReadSeq(ev['conversation_id'] as int, ev['read_seq'] as int);
+        store.setReadSeq(ev['conversation_id'] as int, ev['read_seq'] as int,
+            readCseq: ev['read_cseq'] as int?);
       case 'read_all':
         store.clearAllUnread();
       case 'conversation_changed':
@@ -152,13 +153,13 @@ export function connectIm(token: string) {
     }
   });
   c.on('publication', async (ctx) => {          // 服务端订阅推送
-    const ev = ctx.data as { event: string; conversation_id?: number; seq?: number; read_seq?: number; peer_read_seq?: number; from?: string; message?: unknown; conversation?: unknown };
+    const ev = ctx.data as { event: string; conversation_id?: number; seq?: number; read_seq?: number; read_cseq?: number; peer_read_seq?: number; from?: string; message?: unknown; conversation?: unknown };
     if (ev.event === 'message') {
       const local = store.maxSeq(ev.conversation_id!);
       if (ev.seq! > local + 1) await pullAfter(ev.conversation_id!, local);
       store.upsertMessage(ev.message);
     } else if (ev.event === 'read') {
-      store.setReadSeq(ev.conversation_id!, ev.read_seq!);
+      store.setReadSeq(ev.conversation_id!, ev.read_seq!, ev.read_cseq ?? null);
     } else if (ev.event === 'read_all') {
       store.clearAllUnread();
     } else if (ev.event === 'conversation_changed') {
@@ -229,7 +230,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 - 群会话 `type: "group"`，HTTP 里 `peer` 为 null、带 `group: {group_id, name, avatar_url, member_count, role, quit}` 与 `at_me`。**Flutter SDK 的群会话 `peer` 不是 null**（userId 为空串的占位），一律用 `group != null` 判断是不是群
 - 发群消息 `POST /messages` 把 `to` 换成 `group_id`；text 可带 `"at": ["u2", "@all"]`（≤20，`@all` 只有群主、管理员能用）。被禁言 `IM_GROUP_MUTED`、不在群 `IM_NOT_GROUP_MEMBER`、群已解散 `IM_GROUP_NOT_FOUND` 都按被拒收处理，不要重发
-- 群消息对象带 `group_id`；群变动是一条 `type: "group_tip"` 的普通消息（计入未读、不能撤回），按 `content.action` 渲染（create / join / quit / kick / dismiss / update / notice / role / transfer / mute），收到后按需刷新群资料与成员；不认识的 action 显示「[群通知]」
-- 新成员看不到进群前的消息；退群、被移出、解散后看不到之后的，会话停在退群那条（服务端已截断 `max_seq`，本地照常用 `max_seq - read_seq` 算未读即可）
+- 群消息对象带 `group_id`；群变动是一条 `type: "group_tip"` 的普通消息（不计入未读、不推进操作人自己的已读、不能撤回），按 `content.action` 渲染（create / join / quit / kick / dismiss / update / notice / role / transfer / mute），收到后按需刷新群资料与成员；不认识的 action 显示「[群通知]」
+- 新成员看不到进群前的消息；退群、被移出、解散后看不到之后的，会话停在退群那条（服务端已截断 `max_seq` / `max_cseq`，本地照常用 `max_cseq - read_cseq` 算未读即可）；自己退群时服务端把本人已读推到退群那条，角标清零，被移出、解散则保留
 - 群里没有对方已读，正在输入回 400；群资料与成员不缓存，进页面拉 `GET /groups/{id}`、`GET /groups/{id}/members`
 - 角色：2 群主、1 管理员、0 成员。改资料与公告群主、管理员；解散、设管理员、转让只有群主；群主退群要先转让（只剩自己时等于解散）

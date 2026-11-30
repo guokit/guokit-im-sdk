@@ -119,7 +119,7 @@ await im.setGroupMember(group.groupId, 'u1002', { role: 1 }) // 设管理员；{
 im.on('groupChanged', e => console.log(e.action, e.targets)) // 收到群变动消息（type 为 group_tip），本地会话的群信息已更新
 ```
 
-另有 `group` `updateGroup`（群名、头像、公告、全员禁言、只有管理员能拉人）`dismissGroup` `groupMembers` `removeGroupMember` `quitGroup` `transferGroup` `conversationWithGroup` `pendingToGroup`。所有 `send*` 的第一个参数都可以传 `{ groupId }`；群消息的 `to` 是空串、`groupId` 是群号。被禁言、不在群、群已解散发出的消息是 `rejected`（`IM_GROUP_MUTED` / `IM_NOT_GROUP_MEMBER` / `IM_GROUP_NOT_FOUND`），不要重发。群变动消息计入未读，按 `content.action` 自己渲染（预览里用的是 user_id）。
+另有 `group` `updateGroup`（群名、头像、公告、全员禁言、只有管理员能拉人）`dismissGroup` `groupMembers` `removeGroupMember` `quitGroup` `transferGroup` `conversationWithGroup` `pendingToGroup`。所有 `send*` 的第一个参数都可以传 `{ groupId }`；群消息的 `to` 是空串、`groupId` 是群号。被禁言、不在群、群已解散发出的消息是 `rejected`（`IM_GROUP_MUTED` / `IM_NOT_GROUP_MEMBER` / `IM_GROUP_NOT_FOUND`），不要重发。群变动消息不计入未读（`unread` 按 `maxCseq − readCseq` 算，老服务端退回 `maxSeq − readSeq`），按 `content.action` 自己渲染（预览里用的是 user_id）。
 
 ### 其他方法
 

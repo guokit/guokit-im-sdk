@@ -65,4 +65,4 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 - 时间字段是 `YYYY-MM-DD HH:mm:ss`（Asia/Shanghai），不是 ISO 8601。
 - id、seq 都是整数；只有 user_id 是字符串。
 - 会话列表用游标分页（`cursor`），黑名单列表用 `offset/limit`，不要混用。
-- 未读 = `max_seq − read_seq`；自己发的消息会推进自己的 `read_seq`，不计入自己的未读。
+- 未读 = `max_cseq − read_cseq`（计数序号，群变动消息 `group_tip` 不计）；老服务端没有这两个字段时退回 `max_seq − read_seq`。自己发的消息会推进自己的已读，不计入自己的未读；群变动消息例外，不推进操作人的已读。

@@ -110,7 +110,7 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 ### 群会话怎么认
 
 群会话 `type` 为 `group`，**`peer` 不是 null**，而是 `userId` 为空串的占位（这样老代码 `conv.peer.xxx` 不会崩）；判断是不是群用 `conv.group != null`（或 `conv.isGroup`）。`group` 里是群号、群名（可能空串，自己拼成员名）、人数、我的角色（2 群主 / 1 管理员 / 0 成员）与 `quit`（我已退群或群已解散），`atMe` 表示有未读的 @ 我。这一点与 JS SDK（群会话 `peer` 为 null）不同。
-新成员看不到进群前的消息，退群后看不到之后的消息，会话停在退群那条。群变动消息计入未读，按 `content['action']` 自己渲染（会话预览里用的是 user_id）。群里没有对方已读与正在输入。
+新成员看不到进群前的消息，退群后看不到之后的消息，会话停在退群那条。群变动消息不计入未读（`unread` 按 `maxCseq − readCseq` 算，老服务端退回 `maxSeq − readSeq`），按 `content['action']` 自己渲染（会话预览里用的是 user_id）。群里没有对方已读与正在输入。
 
 **令牌过期、被踢下线怎么处理？**
 令牌失效时 SDK 会自动再调 `tokenProvider` 换新，并发请求只换一次。在线时被封禁或踢下线，SDK 收到通知后发 `onKickedOut`，并停止重连。

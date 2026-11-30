@@ -1073,7 +1073,7 @@ paths:
       tags: [客户端]
       operationId: markRead
       summary: 标已读
-      description: 已读位置只进不退，超过会话最大 seq 时按最大 seq 处理。成功后向本人所有在线设备推 `read` 事件（见 `PushRead`）。
+      description: 已读位置只进不退，超过会话最大 seq 时按最大 seq 处理。成功后向本人所有在线设备推 `read` 事件（见 `PushRead`）。返回的 `read_cseq` 是该已读位置对应的计数序号（只算正常消息，群变动消息不计）。
       security: [{ UserToken: [] }]
       requestBody:
         required: true
@@ -1096,9 +1096,10 @@ paths:
                     properties:
                       data:
                         type: object
-                        required: [read_seq, unread]
+                        required: [read_seq, read_cseq, unread]
                         properties:
                           read_seq: { type: integer, format: int64 }
+                          read_cseq: { type: integer, format: int64, description: 已读位置对应的计数序号，未读 = max_cseq − read_cseq }
                           unread: { type: integer, format: int64 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/TokenInvalid' }
@@ -3642,6 +3643,7 @@ components:
         id: { type: integer, format: int64 }
         conversation_id: { type: integer, format: int64 }
         seq: { type: integer, format: int64, description: 会话内序号，从 1 开始连续递增 }
+        cseq: { type: integer, format: int64, description: "计数序号，只用来算未读：= seq 减去截至该条的群变动消息（group_tip）条数。正常消息逐条 +1，group_tip 不自增；单聊、客服会话等于 seq。老服务端没有这个字段" }
         from: { type: string, description: "发送者 user_id；客服发来的为 `@cs` 或 `@cs:<主体标识>`；群里系统身份的变动消息为 `@system`" }
         group_id: { type: string, description: 只有群消息带 }
         type:
@@ -3725,9 +3727,11 @@ components:
           oneOf:
             - $ref: '#/components/schemas/LastMessage'
             - type: 'null'
-        unread: { type: integer, format: int64, description: 未读数 = max_seq − read_seq }
-        max_seq: { type: integer, format: int64, description: 已退群的停在退群那条 }
+        unread: { type: integer, format: int64, description: 未读数 = max(0, max_cseq − read_cseq)；群变动消息（group_tip）不计入，客服会话的系统提示照旧计入 }
+        max_seq: { type: integer, format: int64, description: 已退群的停在退群那条；用于补拉与已读位置，不要用它减 read_seq 算未读 }
         read_seq: { type: integer, format: int64 }
+        max_cseq: { type: integer, format: int64, description: "本人可见上界的计数序号，已退群的停在退群那条（与 max_seq 一致）。单聊、客服会话等于 max_seq。老服务端没有这个字段，客户端退回 max_seq − read_seq 算未读" }
+        read_cseq: { type: integer, format: int64, description: 已读位置的计数序号。单聊、客服会话等于 read_seq。老服务端没有这个字段 }
         last_msg_at: { $ref: '#/components/schemas/DateTime' }
         clear_seq: { type: integer, format: int64, description: 本人清空到的序号，拉消息只会返回比它大的 seq；没清空过为 0 }
         pinned: { type: boolean, description: 本人是否置顶 }
@@ -3818,6 +3822,7 @@ components:
         event: { type: string, const: read }
         conversation_id: { type: integer, format: int64 }
         read_seq: { type: integer, format: int64 }
+        read_cseq: { type: integer, format: int64, description: 已读位置的计数序号（老服务端没有这个字段）；本地与 read_seq 各自只进不退 }
 
     PushMessageRecalled:
       type: object
