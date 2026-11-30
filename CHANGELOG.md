@@ -2,6 +2,15 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
+## v0.18.0 — 2026-12-01
+
+群变动消息不计未读，**配合服务端 ≥ v1.26.0**（接入文档 §5.2、§5.18、§7「未读」）；连老服务端时自动退回原口径。JS、Flutter 有改动，PHP 只透传、不用改；JS 从 Release 取 `guokit-im-0.18.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`，Flutter 改用 `ref: v0.18.0`。
+
+- **未读口径**：消息加 `cseq`（计数序号，群变动消息不自增），会话加 `maxCseq`、`readCseq`；两项都有时 `unread = maxCseq − readCseq`，群变动消息不再让角标 +1，否则按 `maxSeq − readSeq`（老服务端、升级前的本地缓存）。本人发的群变动消息不推进自己的已读；标已读返回与 `read` 推送带 `read_cseq`；清空推送晚于新消息到达时不吞新消息的未读
+- **JS**：老缓存直接可读，不升落盘版本
+- **Flutter**：本地库升到 v7（会话加 `max_cseq`、`read_cseq`，消息加 `cseq`，旧行为空按 seq 差算）；**`ImStore.setReadSeq` 多一个可选命名参数 `readCseq`**，自己实现 `ImStore` 的要跟着改并多存这几列（见 `flutter/README.md`）
+- 文档：接入文档、OpenAPI、`llms-full.txt` 同步；Skill 与两端 README 改未读公式
+
 ## v0.17.0 — 2026-11-30
 
 群聊，**需要服务端 ≥ v1.25.0**（接入文档 §4.13、§5.18、§8.10）。三端都有改动；JS 从 v0.16.0 直接到 v0.17.0，从 Release 取 `guokit-im-0.17.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`；Flutter 改用 `ref: v0.17.0`。
