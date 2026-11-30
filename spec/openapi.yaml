@@ -23,6 +23,10 @@ tags:
     description: 接入方后端调用，`X-Api-Key` 鉴权。每个接入应用另有调用频率上限，超出回 HTTP 200 + `IM_RATE_LIMITED`。
   - name: 客户端
     description: App / Web 调用，用户令牌鉴权。令牌失效统一回 401 `IM_TOKEN_INVALID`。
+  - name: 服务端群组
+    description: 接入方后端管群，`X-Api-Key` 鉴权；系统身份、不查角色，变动消息 `from` 为 `@system`。
+  - name: 客户端群组
+    description: App 端建群、管群，用户令牌鉴权，按群角色（群主 / 管理员 / 成员）判权限。
   - name: 客服
     description: 站点装了客服模块时可用，用户令牌鉴权，路径前缀是 `/api/imcs/v1`。
   - name: 客服主体
@@ -2296,6 +2300,373 @@ paths:
         '403': { $ref: '#/components/responses/LicenseError' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /api/im/v1/server/groups:
+    post:
+      tags: [服务端群组]
+      operationId: serverCreateGroup
+      summary: 建群
+      description: |
+        系统身份建群：`owner_id` 必填，`group_id` 可指定（字符规则同 user_id，大小写不敏感，已占用回 400 `VALIDATION`），不指定生成 `g`+16 位随机。
+        `members` 不含群主，每次最多 50 人；不存在、已注销、渠道用户（`not_found`）与封禁用户（`disabled`）跳过并列在 `skipped`，不整批失败。
+        开放接口不查黑名单与好友，不受每人建群上限限制；加完超过每群人数上限回 `IM_GROUP_FULL`。写一条 `group_tip`（`action: create`，`from: @system`）。
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/CreateGroupRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/server/groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [服务端群组]
+      operationId: serverGetGroup
+      summary: 群资料
+      description: "已解散的群照样返回（`dismissed: true`）；群号不存在回 `IM_GROUP_NOT_FOUND`。"
+      security: [{ ApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkGroup' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      tags: [服务端群组]
+      operationId: serverUpdateGroup
+      summary: 改群资料与公告
+      description: 只改传了的字段，至少一项。真变了的群名、头像、全员禁言、拉人权限合成一条 `group_tip`（`update`，带 `fields`），公告另写一条（`notice`）。
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateGroupRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      tags: [服务端群组]
+      operationId: serverDismissGroup
+      summary: 解散群
+      description: 写一条 `group_tip`（`dismiss`）后全员退出；群行不删，成员仍能看历史。已解散回 `IM_GROUP_NOT_FOUND`。
+      security: [{ ApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups:
+    post:
+      tags: [客户端群组]
+      operationId: createGroup
+      summary: 建群
+      description: |
+        令牌用户当群主，`members` 不含自己，每次最多 50 人。拉人规则：不存在 / 已注销（`not_found`）、封禁（`disabled`）、对方拉黑了我（`blocked`）、
+        站点开了「只允许好友互发」且不互为好友（`not_friend`）的跳过并列在 `skipped`。超过每人建群上限或每群人数上限回 `IM_GROUP_FULL`。访客不能用（400）。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name: { type: string, maxLength: 64 }
+                avatar_url: { type: string, maxLength: 512 }
+                members: { type: array, maxItems: 50, items: { type: string } }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupCreated' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups/{group_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [客户端群组]
+      operationId: getGroup
+      summary: 群资料与我的角色
+      description: 在群或已退的成员能看（`quit` 表示我已不在群），已解散的群照样返回。从没进过群回 `IM_NOT_GROUP_MEMBER`。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkGroup' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      tags: [客户端群组]
+      operationId: updateGroup
+      summary: 改群资料与公告
+      description: 群主、管理员可改（否则 `IM_GROUP_PERMISSION_DENIED`），变动消息规则同服务端接口。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/UpdateGroupRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroup' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      tags: [客户端群组]
+      operationId: dismissGroup
+      summary: 解散群
+      description: 只有群主能解散（否则 `IM_GROUP_PERMISSION_DENIED`）。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/server/groups/{group_id}/members:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [服务端群组]
+      operationId: serverGroupMembers
+      summary: 群成员列表
+      description: 在群成员按进群先后翻页，`next_cursor` 为空表示没有下一页。已解散回 `IM_GROUP_NOT_FOUND`。
+      security: [{ ApiKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/GroupCursor'
+        - $ref: '#/components/parameters/GroupLimit'
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMemberPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      tags: [服务端群组]
+      operationId: serverAddGroupMembers
+      summary: 拉人进群
+      description: |
+        `user_ids` 每次 1–50 人，直接进群（不需要对方同意）。不存在 / 已注销 / 渠道用户（`not_found`）、封禁（`disabled`）的跳过并列在 `skipped`，
+        已在群的静默跳过；开放接口不查黑名单与好友。加完超过每群人数上限整批回 `IM_GROUP_FULL`。
+        新成员看不到进群前的消息，看得到这条 `group_tip`（`join`）。
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddGroupMembersRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMembersAdded' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/server/groups/{group_id}/members/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+      - $ref: '#/components/parameters/UserIdPath'
+    delete:
+      tags: [服务端群组]
+      operationId: serverRemoveGroupMember
+      summary: 移出群成员
+      description: 群主不能被移出（`IM_GROUP_PERMISSION_DENIED`，先转让）；不在群回 `IM_NOT_GROUP_MEMBER`。被移出的人收得到这条 `group_tip`（`kick`），之后的消息看不到。
+      security: [{ ApiKey: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      tags: [服务端群组]
+      operationId: serverSetGroupMember
+      summary: 设管理员 / 禁言
+      description: '`role` 0 成员、1 管理员（管理员上限超出回 400 `VALIDATION`）；`mute_minutes` 0 解除、最多 43200（30 天）。两项都给各写一条 `group_tip`（`role` / `mute`）。群主不能被设置。'
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetGroupMemberRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/server/groups/{group_id}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    post:
+      tags: [服务端群组]
+      operationId: serverTransferGroup
+      summary: 转让群主
+      description: 新群主必须在群里；原群主变成员。写一条 `group_tip`（`transfer`）。
+      security: [{ ApiKey: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferGroupRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/server/users/{user_id}/groups:
+    parameters:
+      - $ref: '#/components/parameters/UserIdPath'
+    get:
+      tags: [服务端群组]
+      operationId: serverUserGroups
+      summary: 用户所在的群
+      description: 只列在群的（已退、被踢、已解散的不列），按建群先后倒序翻页；每项带该用户的 `role`。
+      security: [{ ApiKey: [] }]
+      parameters:
+        - $ref: '#/components/parameters/GroupCursor'
+        - $ref: '#/components/parameters/GroupLimit'
+      responses:
+        '200':
+          description: 成功返回本页。
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [items, next_cursor]
+                        properties:
+                          items: { type: array, items: { $ref: '#/components/schemas/Group' } }
+                          next_cursor: { type: string }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/KeyInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups/{group_id}/members:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    get:
+      tags: [客户端群组]
+      operationId: groupMembers
+      summary: 群成员列表
+      description: 在群成员才能看（否则 `IM_NOT_GROUP_MEMBER`），按进群先后翻页。
+      security: [{ UserToken: [] }]
+      parameters:
+        - $ref: '#/components/parameters/GroupCursor'
+        - $ref: '#/components/parameters/GroupLimit'
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMemberPage' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    post:
+      tags: [客户端群组]
+      operationId: addGroupMembers
+      summary: 拉人进群
+      description: |
+        群主、管理员能拉；群没开「只有群主和管理员能拉人」时成员也能拉（否则 `IM_GROUP_PERMISSION_DENIED`）。
+        跳过规则同建群（含 `blocked`、`not_friend`），已在群的静默跳过；加完超上限整批 `IM_GROUP_FULL`。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddGroupMembersRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMembersAdded' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups/{group_id}/members/{user_id}:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+      - $ref: '#/components/parameters/UserIdPath'
+    delete:
+      tags: [客户端群组]
+      operationId: removeGroupMember
+      summary: 移出群成员
+      description: 群主能移出任何人，管理员只能移出普通成员；不能移出群主与自己（退群走 quit）。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+    put:
+      tags: [客户端群组]
+      operationId: setGroupMember
+      summary: 设管理员 / 禁言
+      description: 设角色只有群主；禁言群主能禁任何人、管理员只能禁普通成员。参数同服务端接口。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SetGroupMemberRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkGroupMember' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups/{group_id}/quit:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    post:
+      tags: [客户端群组]
+      operationId: quitGroup
+      summary: 退群
+      description: 群主要先转让（`IM_GROUP_PERMISSION_DENIED`），群里只剩自己时退群等于解散。退群后看不到之后的消息，会话仍在列表里（停在退群那条）。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/groups/{group_id}/transfer:
+    parameters:
+      - $ref: '#/components/parameters/GroupIdPath'
+    post:
+      tags: [客户端群组]
+      operationId: transferGroup
+      summary: 转让群主
+      description: 只有群主能转让；原群主变成员。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/TransferGroupRequest' }
+      responses:
+        '200': { $ref: '#/components/responses/OkEmptyOrGroupError' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
 components:
   securitySchemes:
     ApiKey:
@@ -2321,6 +2692,22 @@ components:
       required: true
       description: 你方的员工标识，同一主体内唯一
       schema: { type: string, pattern: '^[A-Za-z0-9_.@-]{1,64}$' }
+    GroupIdPath:
+      name: group_id
+      in: path
+      required: true
+      description: 群号，限 `[A-Za-z0-9_-]{1,64}`，大小写不敏感
+      schema: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+    GroupCursor:
+      name: cursor
+      in: query
+      description: 上一页返回的 `next_cursor`，第一页不传
+      schema: { type: string }
+    GroupLimit:
+      name: limit
+      in: query
+      description: 每页条数，默认 50，最多 100
+      schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
     UserIdPath:
       name: user_id
       in: path
@@ -2399,6 +2786,99 @@ components:
       description: 好友申请 id（`request_id`）
       schema: { type: integer, format: int64 }
   responses:
+    OkGroup:
+      description: 成功返回群资料；或 `IM_GROUP_NOT_FOUND` / `IM_NOT_GROUP_MEMBER` / `IM_GROUP_PERMISSION_DENIED`（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/Group' }
+              - $ref: '#/components/schemas/ErrorEnvelope'
+    OkGroupCreated:
+      description: 成功返回 `{group, skipped}`；或 `IM_USER_NOT_FOUND` / `IM_USER_DISABLED`（群主）/ `IM_GROUP_FULL`（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [group, skipped]
+                        properties:
+                          group: { $ref: '#/components/schemas/Group' }
+                          skipped: { type: array, items: { $ref: '#/components/schemas/GroupSkipped' } }
+              - $ref: '#/components/schemas/ErrorEnvelope'
+    OkEmptyOrGroupError:
+      description: 成功 `data` 为 `{}`；或群相关错误码（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data: { $ref: '#/components/schemas/EmptyObject' }
+              - $ref: '#/components/schemas/ErrorEnvelope'
+    OkGroupMemberPage:
+      description: 成功返回本页；或 `IM_GROUP_NOT_FOUND` / `IM_NOT_GROUP_MEMBER`（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [items, next_cursor]
+                        properties:
+                          items: { type: array, items: { $ref: '#/components/schemas/GroupMember' } }
+                          next_cursor: { type: string }
+              - $ref: '#/components/schemas/ErrorEnvelope'
+    OkGroupMembersAdded:
+      description: 成功返回 `{added, skipped}`；或群相关错误码（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [added, skipped]
+                        properties:
+                          added: { type: array, items: { type: string } }
+                          skipped: { type: array, items: { $ref: '#/components/schemas/GroupSkipped' } }
+              - $ref: '#/components/schemas/ErrorEnvelope'
+    OkGroupMember:
+      description: 成功返回 `{user_id, role, mute_until}`；或群相关错误码（HTTP 200，code 非 0）。
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - allOf:
+                  - $ref: '#/components/schemas/OkEnvelope'
+                  - type: object
+                    properties:
+                      data:
+                        type: object
+                        required: [user_id, role, mute_until]
+                        properties:
+                          user_id: { type: string }
+                          role: { type: integer, enum: [0, 1] }
+                          mute_until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+              - $ref: '#/components/schemas/ErrorEnvelope'
     OkConversationSettings:
       description: 成功返回该会话在本人这一侧的设置。
       content:
@@ -2573,7 +3053,7 @@ components:
         - `VALIDATION`：400 参数不合法；404 会话不存在（服务端审计查询）、消息不存在（撤回）、好友 / 好友申请 / 好友分组不存在
         - `IM_KEY_INVALID`：401
         - `IM_TOKEN_INVALID`：401
-        - `IM_USER_NOT_FOUND`、`IM_USER_DISABLED`、`IM_MESSAGE_REJECTED`、`IM_RATE_LIMITED`、`IM_BLOCKED`、`IM_RECALL_NOT_ALLOWED`、`IM_NOT_FRIEND`、`IM_FRIEND_ADD_DENIED`、`CS_SERVICE_NOT_FOUND`、`CS_SERVICE_DISABLED`、`CS_AGENT_NOT_FOUND`：200
+        - `IM_USER_NOT_FOUND`、`IM_USER_DISABLED`、`IM_MESSAGE_REJECTED`、`IM_RATE_LIMITED`、`IM_BLOCKED`、`IM_RECALL_NOT_ALLOWED`、`IM_NOT_FRIEND`、`IM_FRIEND_ADD_DENIED`、`IM_GROUP_NOT_FOUND`、`IM_NOT_GROUP_MEMBER`、`IM_GROUP_PERMISSION_DENIED`、`IM_GROUP_MUTED`、`IM_GROUP_FULL`、`CS_SERVICE_NOT_FOUND`、`CS_SERVICE_DISABLED`、`CS_AGENT_NOT_FOUND`：200
         - `FORBIDDEN`：403 不是会话成员
         - `LICENSE_INVALID`、`LICENSE_EXPIRED`、`LICENSE_DOMAIN`：403 站点授权异常
         - `INTERNAL`：500
@@ -2589,6 +3069,11 @@ components:
         - IM_RECALL_NOT_ALLOWED
         - IM_NOT_FRIEND
         - IM_FRIEND_ADD_DENIED
+        - IM_GROUP_NOT_FOUND
+        - IM_NOT_GROUP_MEMBER
+        - IM_GROUP_PERMISSION_DENIED
+        - IM_GROUP_MUTED
+        - IM_GROUP_FULL
         - CS_SERVICE_NOT_FOUND
         - CS_SERVICE_DISABLED
         - CS_AGENT_NOT_FOUND
@@ -2749,6 +3234,77 @@ components:
         name: { type: string }
         sort: { type: integer }
 
+    Group:
+      type: object
+      description: 群资料。`role` `quit` `mute_until` 只在客户端接口里有（我的视角）。
+      required: [group_id, conversation_id, name, avatar_url, owner_id, notice, notice_by, notice_at, mute_all, invite_admin_only, member_count, dismissed, created_at]
+      properties:
+        group_id: { type: string, description: 库里存的写法（群号大小写不敏感） }
+        conversation_id: { type: integer, format: int64 }
+        name: { type: string, description: 可为空串，App 自己拼成员名 }
+        avatar_url: { type: string }
+        owner_id: { type: string }
+        notice: { type: string }
+        notice_by: { type: string, description: 发布人 user_id，开放接口发布为 `@system` }
+        notice_at: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }] }
+        mute_all: { type: boolean, description: 全员禁言（群主、管理员不受限） }
+        invite_admin_only: { type: boolean, description: 只有群主和管理员能拉人 }
+        member_count: { type: integer }
+        dismissed: { type: boolean }
+        created_at: { $ref: '#/components/schemas/DateTime' }
+        role: { type: integer, enum: [0, 1, 2], description: 0 成员 / 1 管理员 / 2 群主 }
+        quit: { type: boolean, description: 我已退群、被踢或群已解散 }
+        mute_until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 我的禁言到期时间，没禁言为 null }
+    GroupSkipped:
+      type: object
+      required: [user_id, reason]
+      properties:
+        user_id: { type: string }
+        reason: { type: string, enum: [not_found, disabled, blocked, not_friend] }
+    CreateGroupRequest:
+      type: object
+      required: [owner_id]
+      properties:
+        group_id: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
+        owner_id: { type: string }
+        name: { type: string, maxLength: 64 }
+        avatar_url: { type: string, maxLength: 512 }
+        members: { type: array, maxItems: 50, items: { type: string } }
+    UpdateGroupRequest:
+      type: object
+      description: 只改传了的字段，至少一项。
+      properties:
+        name: { type: string, maxLength: 64 }
+        avatar_url: { type: string, maxLength: 512 }
+        notice: { type: string, maxLength: 1000 }
+        mute_all: { type: boolean }
+        invite_admin_only: { type: boolean }
+    GroupMember:
+      type: object
+      required: [user_id, nickname, avatar_url, role, mute_until, joined_at]
+      properties:
+        user_id: { type: string }
+        nickname: { type: string }
+        avatar_url: { type: string }
+        role: { type: integer, enum: [0, 1, 2], description: 0 成员 / 1 管理员 / 2 群主 }
+        mute_until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: 禁言到期时间，没禁言为 null }
+        joined_at: { $ref: '#/components/schemas/DateTime' }
+    AddGroupMembersRequest:
+      type: object
+      required: [user_ids]
+      properties:
+        user_ids: { type: array, minItems: 1, maxItems: 50, items: { type: string } }
+    SetGroupMemberRequest:
+      type: object
+      description: 至少给一项。
+      properties:
+        role: { type: integer, enum: [0, 1] }
+        mute_minutes: { type: integer, minimum: 0, maximum: 43200, description: 0 解除禁言 }
+    TransferGroupRequest:
+      type: object
+      required: [user_id]
+      properties:
+        user_id: { type: string }
     ConversationPeer:
       description: 会话对方。`remark` 是本人给他的好友备注，不是好友或没设为空串；客服会话恒为空串。
       allOf:
@@ -2848,6 +3404,25 @@ components:
       required: [text]
       properties:
         text: { type: string, minLength: 1, maxLength: 5000, description: 1–5000 字，不能全是空白 }
+        at:
+          type: array
+          maxItems: 20
+          items: { type: string }
+          description: 只在群消息里有效：被 @ 的 user_id，`@all` 为 @所有人（只有群主、管理员与服务端代发能用）；不在群的会被去掉，落库的是过滤后的。单聊带了会被丢弃
+
+    GroupTipContent:
+      type: object
+      title: group_tip（群变动）
+      description: 群变动消息，由服务端写入，客户端发不出、不能撤回。`action` 将来可能增加取值，不认识的显示成「[群通知]」。
+      required: [action, operator]
+      properties:
+        action: { type: string, enum: [create, join, quit, kick, dismiss, update, notice, role, transfer, mute] }
+        operator: { type: string, description: 操作人 user_id；接入方后端与系统自动操作为 `@system` }
+        targets: { type: array, items: { type: string } }
+        fields: { type: object, description: update 时改了的 name / avatar_url / mute_all / invite_admin_only }
+        notice: { type: string, description: notice 时的新公告 }
+        role: { type: integer, enum: [0, 1], description: role 时的新角色 }
+        until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: mute 时的禁言到期时间，null 为解除 }
 
     ImageUploadContent:
       type: object
@@ -2959,7 +3534,7 @@ components:
       title: recalled（已撤回）
       required: [by]
       properties:
-        by: { type: string, enum: [sender, agent, server], description: sender 发送者 / agent 坐席 / server 接入方 }
+        by: { type: string, enum: [sender, agent, server, admin], description: sender 发送者 / agent 坐席 / server 接入方 / admin 群主或管理员 }
 
     ImageUrlContent:
       type: object
@@ -3029,10 +3604,11 @@ components:
 
     SendMessageRequest:
       type: object
-      description: 发消息请求。content 按 type 取对应形态，多余字段会被丢弃。
-      required: [to, type, content, client_msg_id]
+      description: 发消息请求。content 按 type 取对应形态，多余字段会被丢弃。`to` 与 `group_id` 必须且只能填一个。
+      required: [type, content, client_msg_id]
       properties:
         to: { type: string, description: "接收方 user_id，不能是自己；客户端可填 `@cs` 或 `@cs:<主体标识>` 发给客服" }
+        group_id: { type: string, description: 发群消息时填群号 }
         type:
           type: string
           enum: [text, image, voice, file, video, location, custom]
@@ -3066,10 +3642,11 @@ components:
         id: { type: integer, format: int64 }
         conversation_id: { type: integer, format: int64 }
         seq: { type: integer, format: int64, description: 会话内序号，从 1 开始连续递增 }
-        from: { type: string, description: "发送者 user_id；客服发来的为 `@cs` 或 `@cs:<主体标识>`" }
+        from: { type: string, description: "发送者 user_id；客服发来的为 `@cs` 或 `@cs:<主体标识>`；群里系统身份的变动消息为 `@system`" }
+        group_id: { type: string, description: 只有群消息带 }
         type:
           type: string
-          enum: [text, image, voice, file, video, location, custom, recalled]
+          enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
           description: recalled 为已撤回；将来可能增加取值，不认识的兜底显示
         content:
           description: text → TextContent；image → ImageAttachmentContent 或 ImageUrlContent；voice → VoiceContent；file → FileContent；video → VideoContent；recalled → RecalledContent；location → LocationContent；custom → CustomContent
@@ -3083,11 +3660,12 @@ components:
             - $ref: '#/components/schemas/RecalledContent'
             - $ref: '#/components/schemas/LocationContent'
             - $ref: '#/components/schemas/CustomContent'
+            - $ref: '#/components/schemas/GroupTipContent'
         client_msg_id: { type: string }
         sender_role:
           type: string
           enum: [agent, bot, system]
-          description: 只有客服的消息带。agent 坐席 / bot 机器人（内容由 AI 生成，界面要标识）/ system 系统提示；将来可能增加取值，不认识的按 system 处理
+          description: 只有客服的消息与群里 `@system` 的变动消息（恒为 system）带。agent 坐席 / bot 机器人（内容由 AI 生成，界面要标识）/ system 系统提示；将来可能增加取值，不认识的按 system 处理
         created_at: { $ref: '#/components/schemas/DateTime' }
 
     MessagePage:
@@ -3110,7 +3688,7 @@ components:
         from: { type: string }
         type:
           type: string
-          enum: [text, image, voice, file, video, location, custom, recalled]
+          enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
         preview:
           type: string
           description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」
@@ -3118,22 +3696,37 @@ components:
 
     Conversation:
       type: object
-      description: 会话列表的一项。客服会话 `type` 为 `service`、`peer.user_id` 为 `@cs` 或 `@cs:<主体标识>`。
+      description: 会话列表的一项。客服会话 `type` 为 `service`、`peer.user_id` 为 `@cs` 或 `@cs:<主体标识>`；群会话 `type` 为 `group`、`peer` 为 null、带 `group` 与 `at_me`。
       required: [conversation_id, type, peer, last_message, unread, max_seq, read_seq, last_msg_at, clear_seq, pinned, pinned_at, muted]
       properties:
         conversation_id: { type: integer, format: int64 }
         type:
           type: string
-          enum: [c2c, service]
-          description: c2c 普通单聊；service 平台客服会话
-        peer: { $ref: '#/components/schemas/ConversationPeer' }
+          enum: [c2c, service, group]
+          description: c2c 普通单聊；service 平台客服会话；group 群聊
+        peer:
+          oneOf:
+            - $ref: '#/components/schemas/ConversationPeer'
+            - type: 'null'
+        group:
+          type: object
+          description: 只有群会话有
+          required: [group_id, name, avatar_url, member_count, role, quit]
+          properties:
+            group_id: { type: string }
+            name: { type: string }
+            avatar_url: { type: string }
+            member_count: { type: integer }
+            role: { type: integer, enum: [0, 1, 2], description: 我的角色 }
+            quit: { type: boolean, description: 我已退群、被移出或群已解散 }
+        at_me: { type: boolean, description: 只有群会话有：有未读的 @ 我的消息 }
         last_message:
           description: 最后一条消息摘要，请判空：本人清空过记录（最后一条 seq 不超过 clear_seq）时为 null，极少数情况下也可能为 null
           oneOf:
             - $ref: '#/components/schemas/LastMessage'
             - type: 'null'
         unread: { type: integer, format: int64, description: 未读数 = max_seq − read_seq }
-        max_seq: { type: integer, format: int64 }
+        max_seq: { type: integer, format: int64, description: 已退群的停在退群那条 }
         read_seq: { type: integer, format: int64 }
         last_msg_at: { $ref: '#/components/schemas/DateTime' }
         clear_seq: { type: integer, format: int64, description: 本人清空到的序号，拉消息只会返回比它大的 seq；没清空过为 0 }
@@ -3144,7 +3737,7 @@ components:
             - $ref: '#/components/schemas/DateTime'
             - type: 'null'
         muted: { type: boolean, description: 本人是否免打扰；免打扰会话的 unread 照常计数，但不计入总未读 }
-        peer_read_seq: { type: integer, format: int64, description: 对方读到哪条；站点没开启对方已读、以及客服会话没有这个字段 }
+        peer_read_seq: { type: integer, format: int64, description: 对方读到哪条；站点没开启对方已读、以及客服会话、群会话没有这个字段 }
 
     ConversationSettings:
       type: object
@@ -3152,7 +3745,8 @@ components:
       required: [conversation_id, peer_user_id, pinned, pinned_at, muted, clear_seq, unread, visible]
       properties:
         conversation_id: { type: integer, format: int64 }
-        peer_user_id: { type: string, description: "对方 user_id，客服会话为 `@cs` 或 `@cs:<主体标识>`" }
+        peer_user_id: { type: string, description: "对方 user_id，客服会话为 `@cs` 或 `@cs:<主体标识>`，群会话为空串" }
+        group_id: { type: string, description: 只有群会话带 }
         pinned: { type: boolean }
         pinned_at:
           description: 置顶时间，未置顶为 null

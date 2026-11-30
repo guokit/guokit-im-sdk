@@ -222,3 +222,14 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 - 好友没有增量接口：每次 connected 后（用到好友的才需要）全量翻 `/friends`（每页 500）整份覆盖，并按它回写会话的 `peer.remark`；`friend_changed` 推送只是加速。JS / Flutter SDK 的 `friends()` 已这样做，且只放内存
 - 站点开了「只允许好友互发」（`/me` 的 `features.friend_only`）时，给不互为好友的人发消息回 `IM_NOT_FRIEND`，按被拒收处理、提示先加好友；客服会话不受限
 - 每天新发申请 50 条（`IM_RATE_LIMITED`），对方设了不允许加回 `IM_FRIEND_ADD_DENIED`，被拉黑回 `IM_BLOCKED`
+
+## 10. 群聊
+
+需要服务端 ≥ v1.25.0，接入文档 §5.18。社交小群 ≤500 人，拉人直接进群。
+
+- 群会话 `type: "group"`，HTTP 里 `peer` 为 null、带 `group: {group_id, name, avatar_url, member_count, role, quit}` 与 `at_me`。**Flutter SDK 的群会话 `peer` 不是 null**（userId 为空串的占位），一律用 `group != null` 判断是不是群
+- 发群消息 `POST /messages` 把 `to` 换成 `group_id`；text 可带 `"at": ["u2", "@all"]`（≤20，`@all` 只有群主、管理员能用）。被禁言 `IM_GROUP_MUTED`、不在群 `IM_NOT_GROUP_MEMBER`、群已解散 `IM_GROUP_NOT_FOUND` 都按被拒收处理，不要重发
+- 群消息对象带 `group_id`；群变动是一条 `type: "group_tip"` 的普通消息（计入未读、不能撤回），按 `content.action` 渲染（create / join / quit / kick / dismiss / update / notice / role / transfer / mute），收到后按需刷新群资料与成员；不认识的 action 显示「[群通知]」
+- 新成员看不到进群前的消息；退群、被移出、解散后看不到之后的，会话停在退群那条（服务端已截断 `max_seq`，本地照常用 `max_seq - read_seq` 算未读即可）
+- 群里没有对方已读，正在输入回 400；群资料与成员不缓存，进页面拉 `GET /groups/{id}`、`GET /groups/{id}/members`
+- 角色：2 群主、1 管理员、0 成员。改资料与公告群主、管理员；解散、设管理员、转让只有群主；群主退群要先转让（只剩自己时等于解散）
