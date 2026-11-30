@@ -73,6 +73,7 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `recall(msg)` | 撤回自己发的消息，失败会抛，见下方常见问题 |
 | `features()` | 站点开关：`recallMinutes` 撤回时限（0 = 没开启）、`readReceipt` 是否显示对方已读、`fileMaxMb` / `videoMaxMb` 能发多大的文件与视频（0 = 不能发）、`friendOnly` 是否只允许好友互发；另带本人的加好友方式 `addPolicy` |
 | `sendTyping(convId)` | 告诉对方自己正在输入，SDK 3 秒节流，失败静默 |
+| `searchMessages(keyword, {conversationId, cursor, limit})` | 搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前（服务端 ≥ v1.27.0）；返回 `ImSearchResult`（`items` 里是 `conversation`（本地没有时为 null）与 `message`，`nextCursor` 为 null 表示没有更多）。结果不写进本地库，点结果跳上下文用 `messages(convId, before: msg)` |
 | `resend(failed)` | 只能重发 `failed` 的消息，沿用原 `client_msg_id`，服务端幂等不会重复 |
 | `markRead(convId)` / `markAllRead()` | 标已读 / 一键清全部未读 |
 | `setPinned(convId, bool)` / `setMuted(convId, bool)` | 置顶（最多 50 个）/ 免打扰（不计入总未读），多端同步 |

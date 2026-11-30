@@ -885,6 +885,69 @@ paths:
         '403': { $ref: '#/components/responses/LicenseError' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /api/im/v1/messages/search:
+    get:
+      tags: [客户端]
+      operationId: searchMessages
+      summary: 搜索消息
+      description: |
+        按关键词搜本人能看到的消息（大小写不敏感的包含匹配），口径与拉消息一致：清空 / 删除会话前的、进群前与退群后的都搜不到，
+        撤回的一律不出现。可搜内容：text 正文、文件名（file `name`）、地点名与地址（location `name` / `address`）、
+        custom 的 `desc`；图片、语音、视频、群变动消息不搜。
+        不传 `conversation_id` 搜全部会话、按消息新旧倒序；传了只搜这个会话、按 seq 倒序，不是成员回 403 `FORBIDDEN`。
+        不返回总数。访客与渠道用户恒返回空列表。单独限速 10 秒 20 次，超了回 `IM_RATE_LIMITED`（HTTP 200）。
+      security: [{ UserToken: [] }]
+      parameters:
+        - name: keyword
+          in: query
+          required: true
+          description: 关键词，去掉首尾空白后 1–50 字
+          schema: { type: string, minLength: 1, maxLength: 50 }
+        - name: conversation_id
+          in: query
+          required: false
+          description: 只在这个会话里搜
+          schema: { type: integer, format: int64, minimum: 1 }
+        - name: cursor
+          in: query
+          required: false
+          description: 上一页返回的 `next_cursor`，首次不传；换了 `conversation_id` 要从头搜
+          schema: { type: string }
+        - name: limit
+          in: query
+          required: false
+          description: 默认 20，最大 50（超出按 50）
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+      responses:
+        '200':
+          description: 成功返回本页结果；或 `IM_RATE_LIMITED`（HTTP 200，code 非 0）。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/OkEnvelope'
+                      - type: object
+                        properties:
+                          data:
+                            type: object
+                            required: [items, next_cursor]
+                            properties:
+                              items:
+                                type: array
+                                items:
+                                  type: object
+                                  required: [conversation_id, message]
+                                  properties:
+                                    conversation_id: { type: integer, format: int64 }
+                                    message: { $ref: '#/components/schemas/Message' }
+                              next_cursor: { type: string, description: 还有下一页时非空，带上它接着搜；为空表示没有了 }
+                  - $ref: '#/components/schemas/ErrorEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/ForbiddenOrLicense' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /api/im/v1/upload:
     post:
       tags: [客户端]

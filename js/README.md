@@ -121,6 +121,18 @@ im.on('groupChanged', e => console.log(e.action, e.targets)) // 收到群变动�
 
 另有 `group` `updateGroup`（群名、头像、公告、全员禁言、只有管理员能拉人）`dismissGroup` `groupMembers` `removeGroupMember` `quitGroup` `transferGroup` `conversationWithGroup` `pendingToGroup`。所有 `send*` 的第一个参数都可以传 `{ groupId }`；群消息的 `to` 是空串、`groupId` 是群号。被禁言、不在群、群已解散发出的消息是 `rejected`（`IM_GROUP_MUTED` / `IM_NOT_GROUP_MEMBER` / `IM_GROUP_NOT_FOUND`），不要重发。群变动消息不计入未读（`unread` 按 `maxCseq − readCseq` 算，老服务端退回 `maxSeq − readSeq`），按 `content.action` 自己渲染（预览里用的是 user_id）。
 
+### 搜消息
+
+需要服务端 ≥ v1.27.0（接入文档 §5.19）。搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前，撤回的不会出现；结果**不写进本地缓存**。
+
+```ts
+const { items, nextCursor } = await im.searchMessages('周五', { conversationId: conv.id })  // 不传 conversationId 搜全部会话
+for (const { conversation, message } of items) render(conversation, message)          // conversation 本地没有时为 null
+const more = nextCursor ? await im.searchMessages('周五', { conversationId: conv.id, cursor: nextCursor }) : null
+```
+
+点结果跳到上下文用 `messages(id, { before: message })`。
+
 ### 其他方法
 
 `pendingTo` `markAllRead` `setPinned` `setMuted` `clearConversation` `deleteConversation` `recall` `sendTyping` `features` `block` `unblock` `blocks` `report` `sendLocation` `sendCustom` `foreground` `logout` `dispose`；工具 `messageCard(m)`（业务卡片）、`csServiceId(userId)`；常量 `reportReasons`（举报原因编码）。完整签名看类型声明。

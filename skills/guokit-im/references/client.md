@@ -234,3 +234,12 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 - 新成员看不到进群前的消息；退群、被移出、解散后看不到之后的，会话停在退群那条（服务端已截断 `max_seq` / `max_cseq`，本地照常用 `max_cseq - read_cseq` 算未读即可）；自己退群时服务端把本人已读推到退群那条，角标清零，被移出、解散则保留
 - 群里没有对方已读，正在输入回 400；群资料与成员不缓存，进页面拉 `GET /groups/{id}`、`GET /groups/{id}/members`
 - 角色：2 群主、1 管理员、0 成员。改资料与公告群主、管理员；解散、设管理员、转让只有群主；群主退群要先转让（只剩自己时等于解散）
+
+## 11. 消息搜索
+
+需要服务端 ≥ v1.27.0，接入文档 §5.19。`GET /messages/search?keyword=&conversation_id=&cursor=&limit=`，SDK 是 `searchMessages`。
+
+- 可搜文字正文、文件名、位置的地点名与地址、custom 的 `desc`（想让业务消息被搜到就把可读文字写进 `desc`）；图片、语音、视频、群变动不搜
+- 口径同拉消息：清空 / 删除前的、进群前与退群后的搜不到，撤回的不出现；不返回总数，`next_cursor` 为空即没有更多
+- **结果不要写进本地消息缓存**：中间缺着的消息会让「本地补拉到哪」的判断出错；跳上下文用 `before_seq` / `after_seq` 以命中那条的 `seq` 为界拉
+- 单独限速 10 秒 20 次，做「边输边搜」要自己防抖
