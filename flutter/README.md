@@ -15,7 +15,7 @@ dependencies:
     git:
       url: https://github.com/guokit/guokit-im-sdk.git
       path: flutter
-      ref: v0.16.0
+      ref: v0.16.1
 ```
 
 ## 上手

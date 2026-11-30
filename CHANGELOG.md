@@ -2,7 +2,9 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
-## 未发布
+## v0.16.1 — 2026-11-30
+
+只有 Flutter 有代码改动，不需要升级服务端；JS 不重发，仍用 v0.16.0 的文件。Flutter 改用 `ref: v0.16.1`。
 
 - **Flutter**：上次被杀进程或登出时还在「发送中」的消息，下次打开本地库改成 `failed`（`errorCode: 'UNKNOWN'`），可以 `resend`；以前会一直卡在发送中、没法重发。服务端其实已收到的，对账时合并成 `sent`。自己实现 `ImStore` 的请在 `open` 里照做
 
