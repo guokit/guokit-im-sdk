@@ -2,6 +2,15 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
+## v0.17.0 — 2026-11-30
+
+群聊，**需要服务端 ≥ v1.25.0**（接入文档 §4.13、§5.18、§8.10）。三端都有改动；JS 从 v0.16.0 直接到 v0.17.0，从 Release 取 `guokit-im-0.17.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`；Flutter 改用 `ref: v0.17.0`。
+
+- **JS**：会话加 `group`、`atMe`，群会话 `peer` 为 `null`；消息加 `groupId`（群消息 `to` 为空串）。所有 `send*` 的目标可以传 `{ groupId }`，`sendText` 可带 `at`。新增 `createGroup` `group` `updateGroup` `dismissGroup` `groupMembers` `addGroupMembers` `removeGroupMember` `setGroupMember` `quitGroup` `transferGroup` `conversationWithGroup` `pendingToGroup` 与事件 `groupChanged`。被禁言、不在群、群已解散、无权 @所有人发出的消息是 `rejected`。老缓存直接可读
+- **Flutter**：`ImConversation.peer` **保持非空**，群会话是 `userId` 为空串的占位（不做破坏性变更），新增 `group`、`atMe`、`isGroup`，判断群用 `group != null`；`ImMessage.groupId`。发送方法加命名参数 `groupId`（`to` 传空串），`sendText` 加 `at`；群方法同 JS，事件 `onGroupChanged`。本地库升到 v6（会话加群字段、消息加 `group_id`），自己实现 `ImStore` 的要补 `conversationByGroup`、`unconfirmedGroupMessages`
+- **PHP**：新增群方法 `createGroup` `group` `updateGroup` `dismissGroup` `groupMembers` `addGroupMembers` `removeGroupMember` `setGroupMember` `transferGroup` `userGroups` 与 `sendGroupMessage`；回调事件新增 `group_changed`
+- 文档：接入文档、OpenAPI、`llms-full.txt`、Skill 同步群聊
+
 ## v0.16.1 — 2026-11-30
 
 只有 Flutter 有代码改动，不需要升级服务端；JS 不重发，仍用 v0.16.0 的文件。Flutter 改用 `ref: v0.16.1`。
