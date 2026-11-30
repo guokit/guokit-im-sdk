@@ -820,7 +820,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 
 ### 5.19 搜索消息 `GET /messages/search?keyword=&conversation_id=&cursor=&limit=`
 
-按关键词搜本人能看到的消息，大小写不敏感的包含匹配。
+按关键词搜本人能看到的消息，包含匹配，不分大小写、全角半角与重音（`ａ` 能搜到 `a`，`e` 能搜到 `é`）。
 
 ```json
 { "items": [ { "conversation_id": 12, "message": { 消息对象，同 §5.3 } } ],

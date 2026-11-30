@@ -824,7 +824,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 
 ### 5.19 搜索消息 `GET /messages/search?keyword=&conversation_id=&cursor=&limit=`
 
-按关键词搜本人能看到的消息，大小写不敏感的包含匹配。
+按关键词搜本人能看到的消息，包含匹配，不分大小写、全角半角与重音（`ａ` 能搜到 `a`，`e` 能搜到 `é`）。
 
 ```json
 { "items": [ { "conversation_id": 12, "message": { 消息对象，同 §5.3 } } ],
@@ -2508,7 +2508,7 @@ paths:
       operationId: searchMessages
       summary: 搜索消息
       description: |
-        按关键词搜本人能看到的消息（大小写不敏感的包含匹配），口径与拉消息一致：清空 / 删除会话前的、进群前与退群后的都搜不到，
+        按关键词搜本人能看到的消息（包含匹配，不分大小写、全角半角与重音），口径与拉消息一致：清空 / 删除会话前的、进群前与退群后的都搜不到，
         撤回的一律不出现。可搜内容：text 正文、文件名（file `name`）、地点名与地址（location `name` / `address`）、
         custom 的 `desc`；图片、语音、视频、群变动消息不搜。
         不传 `conversation_id` 搜全部会话、按消息新旧倒序；传了只搜这个会话、按 seq 倒序，不是成员回 403 `FORBIDDEN`。
