@@ -27,10 +27,12 @@ export interface ImMessage {
   /** 会话内序号；未确认时为 null。 */
   seq: number | null
   from: string
-  /** SDK 推导：本人在别的设备发、而本地还不知道会话对方时为空串。 */
+  /** SDK 推导：本人在别的设备发、而本地还不知道会话对方时为空串；群消息恒为空串（看 groupId）。 */
   to: string
+  /** 群消息的群号，单聊、客服为 null。 */
+  groupId: string | null
   isSelf: boolean
-  /** `text` `image` `voice` `file` `video` `location` `custom` `recalled`，将来可能增加，不认识的请兜底显示。 */
+  /** `text` `image` `voice` `file` `video` `location` `custom` `recalled` `group_tip`（群变动），将来可能增加，不认识的请兜底显示。 */
   type: string
   /** 按 type 的内容，形状见接入文档 §5.1。 */
   content: Json
@@ -42,12 +44,12 @@ export interface ImMessage {
   localPath: string | null
   /** 上传附件的临时链接何时取得，SDK 用它判断要不要续。 */
   urlFetchedAt: number | null
-  /** 客服消息的发送者：`agent` / `bot` / `system`；普通消息为 null。 */
+  /** 客服消息的发送者：`agent` / `bot` / `system`（群里 `@system` 的变动消息也是 system）；普通消息为 null。 */
   senderRole: string | null
   /** 机器人发的，内容由 AI 生成，界面上要标识。 */
   isBot: boolean
   isRecalled: boolean
-  /** 谁撤回的：`sender` / `agent` / `server`；没撤回为 null。 */
+  /** 谁撤回的：`sender` / `agent` / `server` / `admin`（群主或管理员）；没撤回为 null。 */
   recalledBy: string | null
   /** 语音、视频的秒数，其余为 null。 */
   duration: number | null
@@ -74,12 +76,31 @@ export interface ImPeer {
   remark: string
 }
 
+/** 会话列表里的群信息（我的视角）。 */
+export interface ImConversationGroup {
+  groupId: string
+  /** 可能是空串，请自己拼成员名。 */
+  name: string
+  avatarUrl: string
+  memberCount: number
+  /** 我的角色：2 群主、1 管理员、0 成员。 */
+  role: ImGroupRole
+  /** 我已退群、被移出或群已解散：之后的消息看不到，会话停在退群那条。 */
+  quit: boolean
+}
+
+export type ImGroupRole = 0 | 1 | 2
+
 export interface ImConversation {
   id: number
-  /** `c2c` 单聊 / `service` 客服，将来可能增加。 */
+  /** `c2c` 单聊 / `service` 客服 / `group` 群，将来可能增加。 */
   type: string
-  /** 会话对方；将来没有单一对方的会话（如群）为 null，请判空。 */
+  /** 会话对方；群会话为 null，请判空。 */
   peer: ImPeer | null
+  /** 群会话的群信息，其余为 null。判断是不是群用 `group !== null`。 */
+  group: ImConversationGroup | null
+  /** 群会话里有未读的 @ 我的消息；标已读后变 false。 */
+  atMe: boolean
   /** 客服主体标识：平台客服是空串；不是客服会话为 null。 */
   serviceId: string | null
   lastMessage: ImMessagePreview | null
@@ -154,6 +175,59 @@ export interface ImAddFriendResult {
   requestId: number | null
 }
 
+/** 群资料（我的视角）。 */
+export interface ImGroup {
+  groupId: string
+  conversationId: number
+  name: string
+  avatarUrl: string
+  ownerId: string
+  notice: string
+  /** 公告发布人，接入方后端发布为 `@system`。 */
+  noticeBy: string
+  noticeAt: number | null
+  /** 全员禁言（群主、管理员不受限）。 */
+  muteAll: boolean
+  /** 只有群主和管理员能拉人。 */
+  inviteAdminOnly: boolean
+  memberCount: number
+  dismissed: boolean
+  createdAt: number
+  role: ImGroupRole
+  quit: boolean
+  /** 我的禁言到期时间，没禁言为 null。 */
+  muteUntil: number | null
+}
+
+export interface ImGroupMember {
+  userId: string
+  nickname: string
+  avatarUrl: string
+  role: ImGroupRole
+  muteUntil: number | null
+  joinedAt: number
+}
+
+/** 拉人时被跳过的人：`not_found` 不存在或已注销、`disabled` 封禁、`blocked` 对方拉黑了你、`not_friend` 站点只允许好友互发而不是好友。 */
+export interface ImGroupSkipped {
+  userId: string
+  reason: string
+}
+
+/** 群变动（收到 `group_tip` 消息时发）。action 见接入文档 §5.18，将来可能增加。 */
+export interface ImGroupChange {
+  conversationId: number
+  groupId: string
+  action: string
+  /** 操作人；接入方后端操作为 `@system`。 */
+  operator: string
+  targets: string[]
+  message: ImMessage
+}
+
+/** 发送目标：对方 user_id（单聊、客服号），或群。 */
+export type ImTarget = string | { groupId: string }
+
 export interface ImSendProgress {
   clientMsgId: string
   sent: number
@@ -219,6 +293,7 @@ export function makeMessage(b: MessageBase): ImMessage {
   const { type, content } = b
   return {
     ...b,
+    groupId: b.groupId ?? null, // 老版本落盘的消息没有
     isBot: b.senderRole === 'bot',
     isRecalled: type === 'recalled',
     recalledBy: type === 'recalled' ? strOrNull(content.by) : null,
@@ -236,13 +311,15 @@ export function patchMessage(m: ImMessage, patch: Partial<MessageBase>): ImMessa
 export function messageFromServer(j: Json, me: string, peerId?: string | null): ImMessage {
   const isSelf = j.from === me
   const content: Json = j.content ?? {}
+  const groupId: string | null = j.group_id || null
   return makeMessage({
     id: j.id,
     clientMsgId: j.client_msg_id,
     conversationId: j.conversation_id,
     seq: j.seq,
     from: j.from,
-    to: isSelf ? (peerId ?? '') : me,
+    to: groupId ? '' : isSelf ? (peerId ?? '') : me,
+    groupId,
     isSelf,
     type: j.type,
     content,
@@ -262,6 +339,8 @@ export type ConversationBase = Omit<ImConversation, ConversationDerived>
 export function makeConversation(b: ConversationBase): ImConversation {
   return {
     ...b,
+    group: b.group ?? null, // 老版本落盘的会话没有这两项
+    atMe: b.atMe ?? false,
     serviceId: b.peer ? csServiceId(b.peer.userId) : null,
     unread: Math.max(0, b.maxSeq - b.readSeq),
     pinned: b.pinnedAt !== null,
@@ -281,6 +360,13 @@ export function conversationFromServer(j: Json): ImConversation {
     peer: j.peer
       ? { userId: j.peer.user_id, nickname: j.peer.nickname ?? '', avatarUrl: j.peer.avatar_url ?? '', remark: j.peer.remark ?? '' }
       : null,
+    group: j.group
+      ? {
+          groupId: j.group.group_id, name: j.group.name ?? '', avatarUrl: j.group.avatar_url ?? '',
+          memberCount: j.group.member_count ?? 0, role: roleOf(j.group.role), quit: j.group.quit ?? false,
+        }
+      : null,
+    atMe: j.at_me ?? false,
     lastMessage: last
       ? { seq: last.seq, from: last.from, type: last.type, preview: last.preview, createdAt: parseCst(last.created_at) }
       : null,
@@ -292,6 +378,41 @@ export function conversationFromServer(j: Json): ImConversation {
     clearSeq: j.clear_seq ?? 0,
     peerReadSeq: j.peer_read_seq ?? null,
   })
+}
+
+const roleOf = (v: unknown): ImGroupRole => (v === 1 || v === 2 ? v : 0)
+const timeOrNull = (v: unknown) => (typeof v === 'string' && v ? parseCst(v) : null)
+
+export function groupFromServer(j: Json): ImGroup {
+  return {
+    groupId: j.group_id,
+    conversationId: j.conversation_id,
+    name: j.name ?? '',
+    avatarUrl: j.avatar_url ?? '',
+    ownerId: j.owner_id ?? '',
+    notice: j.notice ?? '',
+    noticeBy: j.notice_by ?? '',
+    noticeAt: timeOrNull(j.notice_at),
+    muteAll: j.mute_all ?? false,
+    inviteAdminOnly: j.invite_admin_only ?? false,
+    memberCount: j.member_count ?? 0,
+    dismissed: j.dismissed ?? false,
+    createdAt: j.created_at ? parseCst(j.created_at) : 0,
+    role: roleOf(j.role),
+    quit: j.quit ?? false,
+    muteUntil: timeOrNull(j.mute_until),
+  }
+}
+
+export function groupMemberFromServer(j: Json): ImGroupMember {
+  return {
+    userId: j.user_id,
+    nickname: j.nickname ?? '',
+    avatarUrl: j.avatar_url ?? '',
+    role: roleOf(j.role),
+    muteUntil: timeOrNull(j.mute_until),
+    joinedAt: j.joined_at ? parseCst(j.joined_at) : 0,
+  }
 }
 
 export function featuresFromServer(j: Json): ImFeatures {
@@ -366,8 +487,40 @@ export function previewOf(m: ImMessage): string {
       return '[位置]'
     case 'custom':
       return m.content.desc ?? ''
+    case 'group_tip':
+      return groupTipPreview(m.content)
     default:
       return ''
+  }
+}
+
+/** 群变动消息的预览，口径同服务端：用 user_id 指代人。 */
+function groupTipPreview(c: Json): string {
+  const who = c.operator === '@system' ? '系统' : String(c.operator ?? '')
+  const targets = Array.isArray(c.targets) ? c.targets.join('、') : ''
+  switch (c.action) {
+    case 'create':
+      return first50(`${who} 创建了群聊`)
+    case 'join':
+      return first50(`${who} 邀请 ${targets} 加入了群聊`)
+    case 'quit':
+      return first50(`${targets} 退出了群聊`)
+    case 'kick':
+      return first50(`${who} 将 ${targets} 移出了群聊`)
+    case 'dismiss':
+      return '群聊已解散'
+    case 'update':
+      return first50(typeof c.fields?.name === 'string' ? `${who} 将群名改为「${c.fields.name}」` : `${who} 修改了群资料`)
+    case 'notice':
+      return first50(`${who} 更新了群公告`)
+    case 'role':
+      return first50(c.role === 1 ? `${targets} 成为管理员` : `${targets} 不再是管理员`)
+    case 'transfer':
+      return first50(`${targets} 成为新群主`)
+    case 'mute':
+      return first50(c.until ? `${targets} 被禁言` : `${targets} 被解除禁言`)
+    default:
+      return '[群通知]'
   }
 }
 

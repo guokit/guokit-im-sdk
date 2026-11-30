@@ -1,6 +1,6 @@
 import type { ImApi, Raw } from './api.js'
 import { ImApiError, isKickedOut } from './errors.js'
-import { makeMessage, messageFromServer, patchMessage, type ImMessage, type ImSendProgress } from './models.js'
+import { makeMessage, messageFromServer, patchMessage, type ImMessage, type ImSendProgress, type ImTarget } from './models.js'
 import { isBlob, type ImFile, type ImPlatform } from './platform/types.js'
 import type { Store } from './store.js'
 import type { Sync } from './sync.js'
@@ -43,32 +43,38 @@ export class Sender {
     private platform: ImPlatform, private me: string, private hooks: SenderHooks,
   ) {}
 
-  text(to: string, text: string): Promise<ImMessage> {
-    return this.create(to, 'text', { text })
+  /** at 只在群里有效：被 @ 的 user_id，`@all` 为 @所有人（群主、管理员才能用）。 */
+  text(to: ImTarget, text: string, at?: string[]): Promise<ImMessage> {
+    const content: Raw = { text }
+    if (at?.length) {
+      if (typeof to === 'string') throw new TypeError('at 只能用在群消息里')
+      content.at = at
+    }
+    return this.create(to, 'text', content)
   }
 
-  location(to: string, lat: number, lng: number, o: { name?: string; address?: string }): Promise<ImMessage> {
+  location(to: ImTarget, lat: number, lng: number, o: { name?: string; address?: string }): Promise<ImMessage> {
     const content: Raw = { lat, lng }
     if (o.name) content.name = o.name
     if (o.address) content.address = o.address
     return this.create(to, 'location', content)
   }
 
-  custom(to: string, data: Raw, desc: string): Promise<ImMessage> {
+  custom(to: ImTarget, data: Raw, desc: string): Promise<ImMessage> {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('data 须为对象')
     return this.create(to, 'custom', { data, desc })
   }
 
-  image(to: string, file: ImFile, o: { width?: number; height?: number }): Promise<ImMessage> {
+  image(to: ImTarget, file: ImFile, o: { width?: number; height?: number }): Promise<ImMessage> {
     const size = o.width !== undefined && o.height !== undefined ? { width: side(o.width), height: side(o.height) } : {}
     return this.create(to, 'image', size, file)
   }
 
-  voice(to: string, file: ImFile, durationMs: number): Promise<ImMessage> {
+  voice(to: ImTarget, file: ImFile, durationMs: number): Promise<ImMessage> {
     return this.create(to, 'voice', { duration: seconds(durationMs, 60, '语音') }, file)
   }
 
-  file(to: string, file: ImFile, name?: string): Promise<ImMessage> {
+  file(to: ImTarget, file: ImFile, name?: string): Promise<ImMessage> {
     this.platform.checkFile(file)
     const n = name || nameOf(file)
     if (!n) throw new TypeError('拿不到文件名，请传 name（要带扩展名）')
@@ -76,7 +82,7 @@ export class Sender {
     return this.create(to, 'file', size === null ? { name: n } : { name: n, size }, file)
   }
 
-  video(to: string, file: ImFile, o: { durationMs: number; width: number; height: number; cover?: ImFile }): Promise<ImMessage> {
+  video(to: ImTarget, file: ImFile, o: { durationMs: number; width: number; height: number; cover?: ImFile }): Promise<ImMessage> {
     if (o.cover) this.platform.checkFile(o.cover)
     const content: Raw = { duration: seconds(o.durationMs, 3600, '视频'), width: side(o.width), height: side(o.height) }
     return this.create(to, 'video', content, file, o.cover)
@@ -117,15 +123,20 @@ export class Sender {
 
   // ---------------- 内部 ----------------
 
-  private create(to: string, type: string, content: Raw, file?: ImFile, cover?: ImFile): Promise<ImMessage> {
-    if (!to || typeof to !== 'string') throw new TypeError('to 须为非空字符串')
+  private create(target: ImTarget, type: string, content: Raw, file?: ImFile, cover?: ImFile): Promise<ImMessage> {
+    const groupId = typeof target === 'object' && target !== null ? target.groupId : null
+    const to = groupId === null ? target : ''
+    if (groupId !== null ? !groupId || typeof groupId !== 'string' : !to || typeof to !== 'string') {
+      throw new TypeError('to 须为非空字符串或 { groupId }')
+    }
     if (file !== undefined || MEDIA[type]) this.platform.checkFile(file!)
     const clientMsgId = uuid()
     if (file) this.files.set(clientMsgId, file)
     if (cover) this.covers.set(clientMsgId, cover)
+    const conv = groupId !== null ? this.store.conversationByGroup(groupId) : this.store.conversationByPeer(to as string)
     return this.start(makeMessage({
-      id: null, clientMsgId, conversationId: this.store.conversationByPeer(to)?.id ?? null, seq: null,
-      from: this.me, to, isSelf: true, type, content, status: 'sending', errorCode: null, errorMessage: null,
+      id: null, clientMsgId, conversationId: conv?.id ?? null, seq: null,
+      from: this.me, to: to as string, groupId, isSelf: true, type, content, status: 'sending', errorCode: null, errorMessage: null,
       createdAt: Date.now(), localPath: file && !isBlob(file) ? file.path : null, urlFetchedAt: null, senderRole: null,
     }))
   }
@@ -146,7 +157,7 @@ export class Sender {
         m = await this.uploadMain(m)
       }
       const content = keys ? pick(m.content, keys) : m.content
-      const resp = await this.api.sendMessage(m.to, m.type, content, m.clientMsgId)
+      const resp = await this.api.sendMessage(m.groupId !== null ? { groupId: m.groupId } : m.to, m.type, content, m.clientMsgId)
       const { message } = this.store.upsertMessage(messageFromServer(resp, this.me, m.to))
       this.forget(m.clientMsgId)
       this.hooks.onUpdated(message)
@@ -170,7 +181,9 @@ export class Sender {
       this.hooks.onKickedOut()
     } else if (e instanceof ImApiError) {
       code = e.code
-      if (code === 'IM_BLOCKED' || code === 'IM_MESSAGE_REJECTED' || code === 'IM_NOT_FRIEND') status = 'rejected'
+      // 群里被禁言、不在群、群已解散、@all 无权限：重发也不会成功
+      if (['IM_BLOCKED', 'IM_MESSAGE_REJECTED', 'IM_NOT_FRIEND', 'IM_GROUP_MUTED', 'IM_NOT_GROUP_MEMBER', 'IM_GROUP_NOT_FOUND',
+        'IM_GROUP_PERMISSION_DENIED'].includes(code)) status = 'rejected'
     } else if (e instanceof LocalFailure) code = e.code
     const errorMessage = String((e as Error)?.message ?? e)
     // 推送可能已先把它合并成 sent，存储不会降级，以存储结果为准

@@ -62,6 +62,13 @@ export class Store {
     return null
   }
 
+  /** 群号大小写不敏感（服务端如此）。 */
+  conversationByGroup(groupId: string): ImConversation | null {
+    const g = groupId.toLowerCase()
+    for (const c of this.convs.values()) if (c.group && c.group.groupId.toLowerCase() === g) return c
+    return null
+  }
+
   /** 按对方回写会话的好友备注，返回是否有变化。 */
   setPeerRemark(userId: string, remark: string): boolean {
     let changed = false
@@ -123,10 +130,13 @@ export class Store {
 
   /** 删除会话行与全部消息，含发给该会话对方的未确认消息。消息不删的话，会话重新出现时旧消息会跟着回来。 */
   deleteConversation(id: number): void {
-    const peer = this.convs.get(id)?.peer?.userId
+    const c = this.convs.get(id)
+    const peer = c?.peer?.userId
+    const group = c?.group?.groupId.toLowerCase()
     this.convs.delete(id)
     this.synced.delete(id)
-    this.removeMessages(m => m.conversationId === id || (peer !== undefined && m.seq === null && m.isSelf && m.to === peer))
+    this.removeMessages(m => m.conversationId === id || (m.seq === null && m.isSelf &&
+      (peer !== undefined ? m.groupId === null && m.to === peer : group !== undefined && m.groupId?.toLowerCase() === group)))
   }
 
   /** 本地已连续持有到的 seq；0 表示从没拉过这个会话的消息。 */
@@ -206,7 +216,16 @@ export class Store {
     return [...this.msgs.entries()]
       .sort((a, b) => a[0] - b[0])
       .map(e => e[1])
-      .filter(m => m.seq === null && m.isSelf && m.to === peerId)
+      .filter(m => m.seq === null && m.isSelf && m.groupId === null && m.to === peerId)
+  }
+
+  /** 发到群里的未确认消息，按插入顺序。 */
+  unconfirmedToGroup(groupId: string): ImMessage[] {
+    const g = groupId.toLowerCase()
+    return [...this.msgs.entries()]
+      .sort((a, b) => a[0] - b[0])
+      .map(e => e[1])
+      .filter(m => m.seq === null && m.isSelf && m.groupId?.toLowerCase() === g)
   }
 
   /** 全部未确认消息，按插入顺序。 */
@@ -246,6 +265,7 @@ function mergeMessage(existing: ImMessage, incoming: ImMessage): ImMessage {
   const recalled = incoming.isRecalled
   return patchMessage(incoming, {
     to,
+    groupId: incoming.groupId ?? existing.groupId,
     localPath: recalled ? null : incoming.localPath ?? existing.localPath,
     urlFetchedAt: recalled ? null : incoming.urlFetchedAt ?? existing.urlFetchedAt,
     senderRole: incoming.senderRole ?? existing.senderRole,

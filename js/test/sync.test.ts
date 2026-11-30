@@ -27,7 +27,7 @@ beforeEach(() => {
   server = []
   const api = new ImApi('https://im.test', new TokenManager(async () => token('t')), p)
   sync = new Sync(api, store, 'u1', {
-    onNewMessage: m => news.push(m.content.text), onMessageUpdated: m => updated.push(m), onChanged() {}, onError() {}, onTyping() {}, onFriendPush() {},
+    onNewMessage: m => news.push(m.content.text), onMessageUpdated: m => updated.push(m), onChanged() {}, onError() {}, onTyping() {}, onFriendPush() {}, onGroupTip() {},
   })
   const empty = () => ok({ items: [], next_cursor: '', has_more: false })
   p.routes = {
@@ -154,4 +154,18 @@ test('登出后队列里剩下的跳过', async () => {
   sync.close()
   await sync.idle
   expect([news, p.requests.length]).toEqual([[], 0])
+})
+
+test('群变动消息：被移出后本地会话标记已退、人数减一，并通知门面', async () => {
+  const tips: ImMessage[] = []
+  const api = new ImApi('https://im.test', new TokenManager(async () => token('t')), p)
+  sync = new Sync(api, store, 'u1', {
+    onNewMessage() {}, onMessageUpdated() {}, onChanged() {}, onError() {}, onTyping() {}, onFriendPush() {}, onGroupTip: m => tips.push(m),
+  })
+  list = [convRaw({ type: 'group', peer: null, group: { group_id: 'g1', name: '群', avatar_url: '', member_count: 3, role: 1, quit: false } })]
+  await sync.reconcile()
+  sync.handlePush(push(1, { type: 'group_tip', from: 'u2', group_id: 'g1', content: { action: 'kick', operator: 'u2', targets: ['U1'] } }))
+  await sync.idle
+  expect(store.conversation(1)!.group).toMatchObject({ quit: true, role: 0, memberCount: 2 })
+  expect(tips.map(m => m.content.action)).toEqual(['kick'])
 })

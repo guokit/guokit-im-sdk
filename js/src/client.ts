@@ -5,8 +5,9 @@ import { FriendBook } from './friends.js'
 import {
   friendRequestFromServer,
   type ImAddFriendResult, type ImBlockItem, type ImConnectionState, type ImConversation, type ImCsState, type ImFeatures,
-  type ImFriend, type ImFriendAddPolicy, type ImFriendGroup, type ImFriendRequest, type ImMessage, type ImReportReason,
-  type ImReportResult, type ImSendProgress, type ImToken, type ImTyping,
+  type ImFriend, type ImFriendAddPolicy, type ImFriendGroup, type ImFriendRequest, type ImGroup, type ImGroupChange,
+  type ImGroupMember, type ImGroupRole, type ImGroupSkipped, type ImMessage, type ImReportReason,
+  type ImReportResult, type ImSendProgress, type ImTarget, type ImToken, type ImTyping,
 } from './models.js'
 import { browserPlatform, isBrowser } from './platform/browser.js'
 import type { ImFile, ImPlatform, NetworkChange } from './platform/types.js'
@@ -50,6 +51,8 @@ export interface ImEvents {
   friendsChanged: ImFriend[]
   /** 分组有增删改，请重拉 friendGroups()。 */
   friendGroupsChanged: undefined
+  /** 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。 */
+  groupChanged: ImGroupChange
 }
 
 /** 换令牌重连的上限，连上或主动 login 后清零：防止 provider 一直给坏令牌时死循环。 */
@@ -210,6 +213,10 @@ export class GuokitIm {
       onError: e => isKickedOut(e) && this.kick(s),
       onTyping: (id, from, ttl) => this.showTyping(s, id, from, ttl),
       onFriendPush: ev => this.onFriendPush(s, ev),
+      onGroupTip: m => this.emit(s, 'groupChanged', {
+        conversationId: m.conversationId!, groupId: m.groupId ?? '', action: String(m.content.action ?? ''),
+        operator: String(m.content.operator ?? ''), targets: Array.isArray(m.content.targets) ? m.content.targets : [], message: m,
+      }),
     })
     const sender = new Sender(api, store, sync, this.platform, me, {
       onUpdated: m => this.emit(s, 'messageUpdated', m),
@@ -252,9 +259,19 @@ export class GuokitIm {
     return this.session().store.conversationByPeer(peerId)
   }
 
+  /** 只查本地的群会话。 */
+  conversationWithGroup(groupId: string): ImConversation | null {
+    return this.session().store.conversationByGroup(groupId)
+  }
+
   /** 发给对方的未确认消息（发送中 / 失败 / 被拒收）。已有会话时 messages() 的最新一页已带上它们。 */
   pendingTo(peerId: string): ImMessage[] {
     return this.session().store.unconfirmed(peerId).sort(byCreated)
+  }
+
+  /** 发到群里的未确认消息。 */
+  pendingToGroup(groupId: string): ImMessage[] {
+    return this.session().store.unconfirmedToGroup(groupId).sort(byCreated)
   }
 
   /**
@@ -299,8 +316,9 @@ export class GuokitIm {
         await fetchLatest()
         local = store.messages(conversationId, limit)
       }
-      const peer = store.conversation(conversationId)?.peer
-      const pending = peer ? store.unconfirmed(peer.userId).sort(byCreated) : []
+      const now = store.conversation(conversationId)
+      const pending = now?.group ? store.unconfirmedToGroup(now.group.groupId).sort(byCreated)
+        : now?.peer ? store.unconfirmed(now.peer.userId).sort(byCreated) : []
       if (fetched) this.snapshot(s)
       return [...local, ...pending]
     })
@@ -503,6 +521,76 @@ export class GuokitIm {
     await this.run(s, () => s.api.setFriendAddPolicy(policy))
   }
 
+  // ---------------- 群 ----------------
+  //
+  // 群资料与成员不缓存，每次调接口。群变动走 groupChanged 事件（本地会话的群信息已就地更新）。需服务端 ≥ v1.25.0。
+
+  /** 建群：members 不含自己，≤50。跳过的人在 skipped 里（not_found / disabled / blocked / not_friend）。 */
+  createGroup(opts: { name?: string; avatarUrl?: string; members: string[] }): Promise<{ group: ImGroup; skipped: ImGroupSkipped[] }> {
+    const s = this.session()
+    return this.run(s, async () => {
+      const r = await s.api.createGroup({ name: opts.name, avatar_url: opts.avatarUrl, members: opts.members ?? [] })
+      void s.sync.ensureConversation(r.group.conversationId)
+      return r
+    })
+  }
+
+  /** 群资料与我的角色；已退群也能看。 */
+  group(groupId: string): Promise<ImGroup> {
+    const s = this.session()
+    return this.run(s, () => s.api.group(groupId))
+  }
+
+  /** 改群资料与公告，群主、管理员；只改传了的。 */
+  updateGroup(groupId: string, patch: { name?: string; avatarUrl?: string; notice?: string; muteAll?: boolean; inviteAdminOnly?: boolean }): Promise<ImGroup> {
+    const s = this.session()
+    return this.run(s, () => s.api.updateGroup(groupId, {
+      name: patch.name, avatar_url: patch.avatarUrl, notice: patch.notice, mute_all: patch.muteAll, invite_admin_only: patch.inviteAdminOnly,
+    }))
+  }
+
+  /** 解散，群主。 */
+  async dismissGroup(groupId: string): Promise<void> {
+    const s = this.session()
+    await this.run(s, () => s.api.dismissGroup(groupId))
+  }
+
+  /** 在群成员，按进群先后翻页。 */
+  groupMembers(groupId: string, opts: { cursor?: string | null; limit?: number } = {}): Promise<{ items: ImGroupMember[]; nextCursor: string | null }> {
+    const s = this.session()
+    return this.run(s, () => s.api.groupMembers(groupId, opts.cursor, opts.limit))
+  }
+
+  /** 拉人，≤50；直接进群。超人数上限抛 ImApiError（IM_GROUP_FULL）。 */
+  addGroupMembers(groupId: string, userIds: string[]): Promise<{ added: string[]; skipped: ImGroupSkipped[] }> {
+    const s = this.session()
+    return this.run(s, () => s.api.addGroupMembers(groupId, userIds))
+  }
+
+  /** 移出：群主能移出任何人，管理员只能移出成员。 */
+  async removeGroupMember(groupId: string, userId: string): Promise<void> {
+    const s = this.session()
+    await this.run(s, () => s.api.removeGroupMember(groupId, userId))
+  }
+
+  /** 设管理员（role 0 / 1，只有群主）或禁言（muteMinutes 0 解除，最多 43200）。 */
+  async setGroupMember(groupId: string, userId: string, patch: { role?: Exclude<ImGroupRole, 2>; muteMinutes?: number }): Promise<void> {
+    const s = this.session()
+    await this.run(s, () => s.api.setGroupMember(groupId, userId, { role: patch.role, mute_minutes: patch.muteMinutes }))
+  }
+
+  /** 退群；群主要先转让（只剩自己时等于解散）。 */
+  async quitGroup(groupId: string): Promise<void> {
+    const s = this.session()
+    await this.run(s, () => s.api.quitGroup(groupId))
+  }
+
+  /** 转让群主，原群主变成员。 */
+  async transferGroup(groupId: string, userId: string): Promise<void> {
+    const s = this.session()
+    await this.run(s, () => s.api.transferGroup(groupId, userId))
+  }
+
   private onFriendPush(s: Session, ev: Record<string, any>): void {
     if (this.s !== s) return
     if (ev.event === 'friend_request' && ev.request) this.emit(s, 'friendRequest', friendRequestFromServer(ev.request))
@@ -553,36 +641,37 @@ export class GuokitIm {
   // 服务端错误码，或 NETWORK / BAD_RESPONSE / IMAGE_DECODE / *_MISSING / KICKED_OUT / UNKNOWN。
   // 未登录、参数用错同步抛。
 
-  sendText(to: string, text: string): Promise<ImMessage> {
-    return this.session().sender.text(to, text)
+  /** to 是对方 user_id，或 `{ groupId }` 发群消息；at 只在群里有效（`@all` 为 @所有人）。 */
+  sendText(to: ImTarget, text: string, opts: { at?: string[] } = {}): Promise<ImMessage> {
+    return this.session().sender.text(to, text, opts.at)
   }
 
   /** 宽高不传时由 SDK 取。只收 JPEG / PNG / GIF / WebP。 */
-  sendImage(to: string, file: ImFile, opts: { width?: number; height?: number } = {}): Promise<ImMessage> {
+  sendImage(to: ImTarget, file: ImFile, opts: { width?: number; height?: number } = {}): Promise<ImMessage> {
     return this.session().sender.image(to, file, opts)
   }
 
   /** m4a（AAC）或 mp3，60 秒、2MB 以内；小程序录音用 mp3。录音由接入方做。 */
-  sendVoice(to: string, file: ImFile, opts: { durationMs: number }): Promise<ImMessage> {
+  sendVoice(to: ImTarget, file: ImFile, opts: { durationMs: number }): Promise<ImMessage> {
     return this.session().sender.voice(to, file, opts.durationMs)
   }
 
   /** 大小上限先看 features().fileMaxMb，0 = 不能发。文件名的扩展名要和内容对得上（接入文档 §5.6）。 */
-  sendFile(to: string, file: ImFile, opts: { name?: string } = {}): Promise<ImMessage> {
+  sendFile(to: ImTarget, file: ImFile, opts: { name?: string } = {}): Promise<ImMessage> {
     return this.session().sender.file(to, file, opts.name)
   }
 
   /** 只收 mp4 / mov，发送前请转成 H.264 的 MP4。大小上限看 features().videoMaxMb。封面由接入方截。 */
-  sendVideo(to: string, file: ImFile, opts: { durationMs: number; width: number; height: number; cover?: ImFile }): Promise<ImMessage> {
+  sendVideo(to: ImTarget, file: ImFile, opts: { durationMs: number; width: number; height: number; cover?: ImFile }): Promise<ImMessage> {
     return this.session().sender.video(to, file, opts)
   }
 
-  sendLocation(to: string, lat: number, lng: number, opts: { name?: string; address?: string } = {}): Promise<ImMessage> {
+  sendLocation(to: ImTarget, lat: number, lng: number, opts: { name?: string; address?: string } = {}): Promise<ImMessage> {
     return this.session().sender.location(to, lat, lng, opts)
   }
 
   /** data 须为对象（业务卡片放 data.im_card），desc 用于会话预览与离线推送。 */
-  sendCustom(to: string, data: Record<string, unknown>, desc: string): Promise<ImMessage> {
+  sendCustom(to: ImTarget, data: Record<string, unknown>, desc: string): Promise<ImMessage> {
     return this.session().sender.custom(to, data, desc)
   }
 

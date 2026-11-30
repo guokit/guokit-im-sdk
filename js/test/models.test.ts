@@ -29,6 +29,19 @@ test('没有 peer 的会话照常解析（将来的群），客服会话带主�
   expect(cs).toMatchObject({ serviceId: 's1', isService: true, pinned: true, peer: { nickname: '', avatarUrl: '' } })
 })
 
+test('群会话与群消息：peer 为 null、带 group 与 atMe；群消息 to 为空串带 groupId；老缓存缺字段兜底', () => {
+  const j = {
+    conversation_id: 6, type: 'group', peer: null, last_message: null, max_seq: 9, read_seq: 4, last_msg_at: '2026-11-20 10:00:00',
+    group: { group_id: 'g1', name: '', avatar_url: '', member_count: 3, role: 1, quit: false }, at_me: true,
+  }
+  expect(conversationFromServer(j)).toMatchObject({ peer: null, atMe: true, unread: 5, group: { groupId: 'g1', memberCount: 3, role: 1, quit: false } })
+  expect(messageFromServer(raw({ group_id: 'g1' }), 'u2')).toMatchObject({ to: '', groupId: 'g1', isSelf: true })
+  const old = makeMessage({ ...messageFromServer(raw(), 'u1'), groupId: undefined as any })
+  expect(old.groupId).toBeNull()
+  const tip = messageFromServer(raw({ type: 'group_tip', from: '@system', content: { action: 'kick', operator: '@system', targets: ['u3'] } }), 'u1')
+  expect(previewOf(tip)).toBe('系统 将 u3 移出了群聊')
+})
+
 test('预览：text 与 file 截 50 码点，custom 不截', () => {
   const m = (type: string, content: object) => makeMessage({ ...messageFromServer(raw(), 'u1'), type, content })
   expect(previewOf(m('text', { text: '😀'.repeat(60) }))).toBe('😀'.repeat(50))

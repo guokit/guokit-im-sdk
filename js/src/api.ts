@@ -1,8 +1,10 @@
 import { ClosedError, ImApiError } from './errors.js'
 import {
   conversationFromServer, csStateFromServer, featuresFromServer, friendFromServer, friendRequestFromServer,
+  groupFromServer as imGroupFromServer, groupMemberFromServer,
   type ImAddFriendResult, type ImBlockItem, type ImConversation, type ImCsState, type ImFeatures, type ImFriend,
-  type ImFriendGroup, type ImFriendRequest, type ImReportResult,
+  type ImFriendGroup, type ImFriendRequest, type ImGroup, type ImGroupMember, type ImGroupSkipped, type ImReportResult,
+  type ImTarget,
 } from './models.js'
 import type { HttpRequest, HttpResult, ImFile, ImPlatform } from './platform/types.js'
 import { parseCst } from './time.js'
@@ -40,8 +42,53 @@ export class ImApi {
     return featuresFromServer(await this.json('GET', '/me'))
   }
 
-  sendMessage(to: string, type: string, content: Raw, clientMsgId: string): Promise<Raw> {
-    return this.json('POST', '/messages', { body: { to, type, content, client_msg_id: clientMsgId } })
+  /** to 是对方 user_id，或 `{ groupId }` 发群消息。 */
+  sendMessage(to: ImTarget, type: string, content: Raw, clientMsgId: string): Promise<Raw> {
+    const target = typeof to === 'string' ? { to } : { group_id: to.groupId }
+    return this.json('POST', '/messages', { body: { ...target, type, content, client_msg_id: clientMsgId } })
+  }
+
+  async createGroup(body: { name?: string; avatar_url?: string; members: string[] }): Promise<{ group: ImGroup; skipped: ImGroupSkipped[] }> {
+    const d = await this.json('POST', '/groups', { body })
+    return { group: imGroupFromServer(d.group), skipped: skippedFromServer(d.skipped) }
+  }
+
+  async group(groupId: string): Promise<ImGroup> {
+    return imGroupFromServer(await this.json('GET', groupPath(groupId)))
+  }
+
+  async updateGroup(groupId: string, body: Raw): Promise<ImGroup> {
+    return imGroupFromServer(await this.json('PUT', groupPath(groupId), { body }))
+  }
+
+  dismissGroup(groupId: string): Promise<unknown> {
+    return this.json('DELETE', groupPath(groupId))
+  }
+
+  async groupMembers(groupId: string, cursor?: string | null, limit?: number): Promise<{ items: ImGroupMember[]; nextCursor: string | null }> {
+    const d = await this.json('GET', `${groupPath(groupId)}/members`, { query: { cursor, limit } })
+    return { items: d.items.map(groupMemberFromServer), nextCursor: d.next_cursor || null }
+  }
+
+  async addGroupMembers(groupId: string, userIds: string[]): Promise<{ added: string[]; skipped: ImGroupSkipped[] }> {
+    const d = await this.json('POST', `${groupPath(groupId)}/members`, { body: { user_ids: userIds } })
+    return { added: d.added ?? [], skipped: skippedFromServer(d.skipped) }
+  }
+
+  removeGroupMember(groupId: string, userId: string): Promise<unknown> {
+    return this.json('DELETE', `${groupPath(groupId)}/members/${encodeURIComponent(userId)}`)
+  }
+
+  setGroupMember(groupId: string, userId: string, body: { role?: number; mute_minutes?: number }): Promise<Raw> {
+    return this.json('PUT', `${groupPath(groupId)}/members/${encodeURIComponent(userId)}`, { body })
+  }
+
+  quitGroup(groupId: string): Promise<unknown> {
+    return this.json('POST', `${groupPath(groupId)}/quit`)
+  }
+
+  transferGroup(groupId: string, userId: string): Promise<unknown> {
+    return this.json('POST', `${groupPath(groupId)}/transfer`, { body: { user_id: userId } })
   }
 
   recall(messageId: number): Promise<Raw> {
@@ -253,6 +300,12 @@ function groupFromServer(j: Raw): ImFriendGroup {
 }
 
 /** 小程序没有 URLSearchParams。 */
+const groupPath = (groupId: string) => `/groups/${encodeURIComponent(groupId)}`
+
+function skippedFromServer(list: unknown): ImGroupSkipped[] {
+  return Array.isArray(list) ? list.map((e: Raw) => ({ userId: e.user_id, reason: e.reason })) : []
+}
+
 function queryString(q: Query = {}): string {
   const parts = Object.keys(q)
     .filter(k => q[k] !== null && q[k] !== undefined && q[k] !== '')

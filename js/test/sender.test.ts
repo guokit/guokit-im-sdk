@@ -22,7 +22,7 @@ beforeEach(() => {
   closed = false
   provider = () => token('t')
   api = new ImApi('https://im.test', new TokenManager(() => provider()), p)
-  sync = new Sync(api, store, 'u1', { onNewMessage() {}, onMessageUpdated() {}, onChanged() {}, onError() {}, onTyping() {}, onFriendPush() {} })
+  sync = new Sync(api, store, 'u1', { onNewMessage() {}, onMessageUpdated() {}, onChanged() {}, onError() {}, onTyping() {}, onFriendPush() {}, onGroupTip() {} })
   sender = new Sender(api, store, sync, p, 'u1', {
     onUpdated: m => updated.push(m), onSnapshot() {}, onKickedOut: () => kicked++, onProgress: x => progress.push(x), closed: () => closed,
   })
@@ -135,4 +135,22 @@ test('clientMsgId 形状', () => {
   Object.defineProperty(globalThis, 'crypto', { value: c, configurable: true })
   expect(ids.size).toBe(500)
   for (const id of ids) expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-8[0-9a-f]{3}-[0-9a-f]{12}$/)
+})
+
+test('群消息：带 group_id 与 at、to 为空串，未确认按群查；被禁言是 rejected；单聊带 at 同步抛', async () => {
+  p.routes['POST /messages'] = r => {
+    const b = JSON.parse(r.body!)
+    return ok({ id: 10, conversation_id: 3, seq: 8, from: 'u1', group_id: 'G1', type: b.type, content: b.content, client_msg_id: b.client_msg_id, created_at: at })
+  }
+  const m = await sender.text({ groupId: 'G1' }, '@u2 看下', ['u2'])
+  expect(bodies()[0]).toMatchObject({ group_id: 'G1', type: 'text', content: { text: '@u2 看下', at: ['u2'] } })
+  expect(bodies()[0].to).toBeUndefined()
+  expect(m).toMatchObject({ status: 'sent', to: '', groupId: 'G1', seq: 8 })
+
+  p.routes['POST /messages'] = () => fail('IM_GROUP_MUTED')
+  const r = await sender.text({ groupId: 'G1' }, 'x')
+  expect(r).toMatchObject({ status: 'rejected', groupId: 'G1', errorCode: 'IM_GROUP_MUTED' })
+  expect(store.unconfirmedToGroup('g1').map(x => x.clientMsgId)).toEqual([r.clientMsgId])
+  expect(store.unconfirmed('')).toEqual([])
+  expect(() => sender.text('u2', 'x', ['u3'])).toThrow('at 只能用在群消息里')
 })

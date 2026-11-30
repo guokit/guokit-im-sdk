@@ -62,7 +62,7 @@ if (conv) {
 
 - `on()` 返回取消函数，事件在下一拍投递。不要在 `conversations` 事件里再调 `im.conversations()`，它会触发对账。
 - 消息、会话都是**普通对象**：时间是毫秒时间戳，没有值的是 `null`，可以直接 `setData` 或交给 Vue / React。每次变化给新对象。
-- `conversation.peer` 可能是 `null`（将来没有单一对方的会话），请判空；`type` 将来会增加取值，不认识的消息请兜底显示。
+- `conversation.peer` 群会话为 `null`，请判空，判断是不是群用 `conversation.group !== null`；`type` 将来会增加取值，不认识的消息请兜底显示。
 - 会话列表用 `unread` / `totalUnread` 做角标。**打开聊天页一定要调 `messages()`**：没调过的老会话，离线期间来的消息只更新列表，不发 `newMessage`。第一次和某人聊时会话还不存在，先显示 `pendingTo()`，等 `conversations` 事件里出现这个会话再调 `messages()`。
 
 ### 本地缓存
@@ -107,6 +107,20 @@ await im.deleteFriend('u1002')                         // 单向：对方那边�
 
 另有 `friend(userId)`（只查缓存）、`friendGroups` `createFriendGroup` `updateFriendGroup` `deleteFriendGroup`（变化走 `friendGroupsChanged`，收到后重拉）、`setFriendAddPolicy(0 | 1 | 2)`。会话的 `peer.remark` 是好友备注，有就优先显示。`features()` 的 `friendOnly` 为 true 时站点只允许好友互发，给陌生人发会是 `rejected` + `IM_NOT_FRIEND`，`addPolicy` 是本人的加好友方式。
 
+### 群
+
+需要服务端 ≥ v1.25.0（接入文档 §5.18）。社交小群 ≤500 人，拉人直接进群；新成员看不到进群前的消息，退群后看不到之后的。群会话 `type` 为 `group`、`peer` 为 `null`，`group` 里是群号、群名、人数、我的角色（2 群主 / 1 管理员 / 0 成员）与 `quit`，`atMe` 表示有未读的 @ 我。
+
+```ts
+const { group, skipped } = await im.createGroup({ name: '周末爬山', members: ['u1002', 'u1003'] })
+await im.sendText({ groupId: group.groupId }, '@李四 带水', { at: ['u1002'] })   // '@all' 只有群主、管理员能用
+await im.addGroupMembers(group.groupId, ['u1004'])           // { added, skipped }
+await im.setGroupMember(group.groupId, 'u1002', { role: 1 }) // 设管理员；{ muteMinutes: 10 } 禁言
+im.on('groupChanged', e => console.log(e.action, e.targets)) // 收到群变动消息（type 为 group_tip），本地会话的群信息已更新
+```
+
+另有 `group` `updateGroup`（群名、头像、公告、全员禁言、只有管理员能拉人）`dismissGroup` `groupMembers` `removeGroupMember` `quitGroup` `transferGroup` `conversationWithGroup` `pendingToGroup`。所有 `send*` 的第一个参数都可以传 `{ groupId }`；群消息的 `to` 是空串、`groupId` 是群号。被禁言、不在群、群已解散发出的消息是 `rejected`（`IM_GROUP_MUTED` / `IM_NOT_GROUP_MEMBER` / `IM_GROUP_NOT_FOUND`），不要重发。群变动消息计入未读，按 `content.action` 自己渲染（预览里用的是 user_id）。
+
 ### 其他方法
 
 `pendingTo` `markAllRead` `setPinned` `setMuted` `clearConversation` `deleteConversation` `recall` `sendTyping` `features` `block` `unblock` `blocks` `report` `sendLocation` `sendCustom` `foreground` `logout` `dispose`；工具 `messageCard(m)`（业务卡片）、`csServiceId(userId)`；常量 `reportReasons`（举报原因编码）。完整签名看类型声明。
@@ -130,7 +144,7 @@ await im.deleteFriend('u1002')                         // 单向：对方那边�
 
 - 本地缓存只存最近的一部分（见「本地缓存」），没发成功的附件消息冷启动后会丢；自己实现 `ImPlatform` 时不给 `storage` 就只在内存。
 - 录音、播放、选文件、转码、截封面由你自己做。
-- 没有群聊（服务端没有）。
+- 群里没有对方已读与正在输入（服务端第一期不做）。
 
 ## 排查
 

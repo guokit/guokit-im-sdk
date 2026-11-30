@@ -16,6 +16,8 @@ export interface SyncHooks {
   onTyping(conversationId: number, from: string, ttlMs: number): void
   /** friend_request / friend_changed / friend_groups_changed，由门面交给好友缓存。 */
   onFriendPush(ev: Raw): void
+  /** 新入库的群变动消息（已按它更新过本地会话的群信息）。 */
+  onGroupTip(m: ImMessage): void
 }
 
 const FRIEND_EVENTS = ['friend_request', 'friend_changed', 'friend_groups_changed']
@@ -234,6 +236,45 @@ export class Sync {
     }
   }
 
+  /** 按群变动消息就地更新本地会话的群信息（人数、我的角色、是否已退、群名头像），再通知门面。 */
+  private applyGroupTip(id: number, m: ImMessage): void {
+    const c = this.store.conversation(id)
+    const g = c?.group
+    if (g) {
+      const t = m.content
+      const targets: string[] = Array.isArray(t.targets) ? t.targets : []
+      const me = targets.some(u => u.toLowerCase() === this.me.toLowerCase())
+      const next = { ...g }
+      switch (t.action) {
+        case 'join':
+          next.memberCount += targets.length
+          if (me) next.quit = false
+          break
+        case 'quit':
+        case 'kick':
+          next.memberCount = Math.max(0, next.memberCount - targets.length)
+          if (me) Object.assign(next, { quit: true, role: 0 })
+          break
+        case 'dismiss':
+          Object.assign(next, { quit: true, role: 0, memberCount: 0 })
+          break
+        case 'role':
+          if (me) next.role = t.role === 1 ? 1 : 0
+          break
+        case 'transfer':
+          if (me) next.role = 2
+          else if (next.role === 2) next.role = 0
+          break
+        case 'update':
+          if (typeof t.fields?.name === 'string') next.name = t.fields.name
+          if (typeof t.fields?.avatar_url === 'string') next.avatarUrl = t.fields.avatar_url
+          break
+      }
+      this.store.patchConversation(id, { group: next })
+    }
+    this.hooks.onGroupTip(m)
+  }
+
   /**
    * 服务端消息入库。notify 为 true 时新插入的发 newMessage；不论 notify，本设备未确认的被合并成 sent、
    * 本地消息变成已撤回时发 messageUpdated。离线期间「发了又撤」的不弹新消息，改发 messageUpdated。
@@ -253,6 +294,7 @@ export class Sync {
         const changed = r.inserted ? notify : prev !== null && !prev.isRecalled
         if (changed && r.message.isRecalled) this.hooks.onMessageUpdated(r.message)
       } else if (r.inserted) {
+        if (m.type === 'group_tip') this.applyGroupTip(id, r.message)
         if (notify) this.hooks.onNewMessage(r.message)
       } else if (m.isSelf && prevStatus && prevStatus !== 'sent') {
         this.hooks.onMessageUpdated(r.message)
