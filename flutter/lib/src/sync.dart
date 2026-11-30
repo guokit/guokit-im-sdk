@@ -272,6 +272,7 @@ class ImSync {
         await store.setReadSeq(
           (ev['conversation_id'] as num).toInt(),
           (ev['read_seq'] as num).toInt(),
+          readCseq: (ev['read_cseq'] as num?)?.toInt(), // 老服务端没有
         );
       case 'read_all':
         await store.markAllRead();

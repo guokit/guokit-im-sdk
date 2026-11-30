@@ -219,8 +219,8 @@ class ImApi {
     );
   }
 
-  /// `POST /conversations/{id}/read`：标已读到 [seq]（只进不退）。
-  Future<({int readSeq, int unread})> markRead(
+  /// `POST /conversations/{id}/read`：标已读到 [seq]（只进不退）。`readCseq` 老服务端为 null。
+  Future<({int readSeq, int? readCseq, int unread})> markRead(
     int conversationId,
     int seq,
   ) async {
@@ -233,6 +233,7 @@ class ImApi {
     );
     return (
       readSeq: (d['read_seq'] as num).toInt(),
+      readCseq: (d['read_cseq'] as num?)?.toInt(),
       unread: (d['unread'] as num).toInt(),
     );
   }

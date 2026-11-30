@@ -282,6 +282,84 @@ void main() {
         await s.deleteConversation(7);
         expect(await s.unconfirmedGroupMessages('G1'), isEmpty);
       });
+
+      ImConversation groupConv({int? maxCseq = 1, int? readCseq = 1}) =>
+          ImConversation.fromServer({
+            'conversation_id': 7,
+            'type': 'group',
+            'peer': null,
+            'last_message': null,
+            'max_seq': 2,
+            'read_seq': 2,
+            'max_cseq': maxCseq,
+            'read_cseq': readCseq,
+            'last_msg_at': '2026-11-20 10:00:00',
+            'group': {'group_id': 'G1', 'role': 0},
+          });
+      ImMessage groupMsg(
+        int seq,
+        int? cseq, {
+        String from = 'u2',
+        bool tip = false,
+      }) => _msg(id: 700 + seq, seq: seq, from: from, cid: 'g$seq', conv: 7)
+          .copyWith(
+            to: '',
+            groupId: 'G1',
+            cseq: cseq,
+            type: tip ? 'group_tip' : 'text',
+            content: tip
+                ? {
+                    'action': 'join',
+                    'operator': from,
+                    'targets': ['u3'],
+                  }
+                : {'text': 'g$seq'},
+          );
+
+      test('群变动消息不涨未读，本人发的群变动消息不推进已读', () async {
+        await s.upsertConversations([groupConv()]);
+        await s.upsertMessage(groupMsg(3, 1, tip: true));
+        var c = (await s.getConversation(7))!;
+        expect((c.maxSeq, c.maxCseq, c.unread), (3, 1, 0));
+        await s.upsertMessage(groupMsg(4, 2));
+        expect((await s.getConversation(7))!.unread, 1);
+        expect(await s.totalUnread(), 3 + 1); // 加上 setUp 里单聊的 3 条
+        await s.upsertMessage(groupMsg(5, 2, from: 'u1', tip: true));
+        c = (await s.getConversation(7))!;
+        expect((c.readSeq, c.readCseq, c.unread), (2, 1, 1));
+        await s.upsertMessage(groupMsg(6, 3, from: 'u1'));
+        c = (await s.getConversation(7))!;
+        expect((c.readSeq, c.readCseq, c.unread), (6, 3, 0));
+        await s.upsertMessage(groupMsg(7, 4));
+        await s.setReadSeq(7, 7, readCseq: 4);
+        expect((await s.getConversation(7))!.unread, 0);
+      });
+
+      test('老服务端没有 cseq：退回 seq 差，群变动消息照旧计入', () async {
+        await s.upsertConversations([groupConv(maxCseq: null, readCseq: null)]);
+        await s.upsertMessage(groupMsg(3, null, tip: true));
+        final c = (await s.getConversation(7))!;
+        expect((c.maxCseq, c.readCseq, c.unread), (null, null, 1));
+        expect(await s.totalUnread(), 3 + 1);
+        await s.markAllRead();
+        expect(
+          ((await s.getConversation(7))!.readCseq, await s.totalUnread()),
+          (null, 0),
+        );
+      });
+
+      test('清空推送晚于新消息推送到达，不吞新消息的未读；清到最新则清零', () async {
+        await s.upsertConversations([groupConv(maxCseq: 2, readCseq: 2)]);
+        await s.upsertMessage(groupMsg(1, 1));
+        await s.upsertMessage(groupMsg(2, 2));
+        await s.upsertMessage(groupMsg(3, 3));
+        await s.clearMessages(7, 2);
+        var c = (await s.getConversation(7))!;
+        expect((c.readSeq, c.readCseq, c.unread), (2, 2, 1));
+        await s.clearMessages(7, 3);
+        c = (await s.getConversation(7))!;
+        expect((c.readCseq, c.unread), (3, 0));
+      });
     });
   });
 
@@ -377,6 +455,8 @@ void main() {
     expect((await s.setPeerReadSeq(1, 2))!.peerReadSeq, 2);
     expect((c.group, c.atMe), (null, false));
     expect((await s.messages(1)).single.groupId, null);
+    expect((c.maxCseq, c.readCseq, c.unread), (null, null, 5)); // 旧行按 seq 差
+    expect((await s.messages(1)).single.cseq, null);
     await s.clearMessages(1, 5);
     expect((await s.getConversation(1))!.clearSeq, 5);
   });

@@ -61,6 +61,7 @@ class ImMessage {
     required this.clientMsgId,
     this.conversationId,
     this.seq,
+    this.cseq,
     required this.from,
     required this.to,
     required this.isSelf,
@@ -94,6 +95,7 @@ class ImMessage {
       clientMsgId: json['client_msg_id'] as String,
       conversationId: _intOrNull(json['conversation_id']),
       seq: _intOrNull(json['seq']),
+      cseq: _intOrNull(json['cseq']),
       from: from,
       to: groupId != null ? '' : (isSelf ? (peerId ?? '') : me),
       groupId: groupId,
@@ -115,6 +117,7 @@ class ImMessage {
     clientMsgId: json['client_msg_id'] as String,
     conversationId: _intOrNull(json['conversation_id']),
     seq: _intOrNull(json['seq']),
+    cseq: _intOrNull(json['cseq']),
     from: json['from'] as String,
     to: json['to'] as String,
     isSelf: json['is_self'] as bool,
@@ -143,6 +146,9 @@ class ImMessage {
 
   /// 会话内序号；未确认时为 null。
   final int? seq;
+
+  /// 计数序号：只数正常消息，群变动消息（`group_tip`）不自增，未读按它算。未确认、老服务端为 null。
+  final int? cseq;
 
   final String from;
 
@@ -222,6 +228,7 @@ class ImMessage {
     String? clientMsgId,
     Object? conversationId = _unset,
     Object? seq = _unset,
+    Object? cseq = _unset,
     String? from,
     String? to,
     bool? isSelf,
@@ -242,6 +249,7 @@ class ImMessage {
         ? this.conversationId
         : conversationId as int?,
     seq: identical(seq, _unset) ? this.seq : seq as int?,
+    cseq: identical(cseq, _unset) ? this.cseq : cseq as int?,
     from: from ?? this.from,
     to: to ?? this.to,
     isSelf: isSelf ?? this.isSelf,
@@ -273,6 +281,7 @@ class ImMessage {
     'client_msg_id': clientMsgId,
     'conversation_id': conversationId,
     'seq': seq,
+    'cseq': cseq,
     'from': from,
     'to': to,
     'is_self': isSelf,
@@ -557,8 +566,8 @@ const ImPeer _groupPeer = ImPeer(userId: '', nickname: '', avatarUrl: '');
 
 /// 一个会话（单聊、客服或群）。
 ///
-/// [unread] 是 `maxSeq − readSeq` 的计算属性（服务端口径），不单独存：
-/// 收到 `read` / `read_all` 推送只改 [readSeq]，未读自动跟着变。
+/// [unread] 是计算属性（服务端口径），不单独存：[maxCseq]、[readCseq] 都非 null 时为 `maxCseq − readCseq`
+/// （群变动消息不计），否则为 `maxSeq − readSeq`（老服务端）。收到 `read` / `read_all` 推送只改已读位置，未读自动跟着变。
 class ImConversation {
   const ImConversation({
     required this.id,
@@ -567,6 +576,8 @@ class ImConversation {
     this.lastMessage,
     required this.maxSeq,
     required this.readSeq,
+    this.maxCseq,
+    this.readCseq,
     required this.lastMsgAt,
     this.pinnedAt,
     this.muted = false,
@@ -591,6 +602,8 @@ class ImConversation {
           : ImMessagePreview.fromServer(last as Map),
       maxSeq: _int(json['max_seq']),
       readSeq: _int(json['read_seq']),
+      maxCseq: _intOrNull(json['max_cseq']),
+      readCseq: _intOrNull(json['read_cseq']),
       lastMsgAt: parseCst(json['last_msg_at'] as String),
       pinnedAt: json['pinned_at'] == null
           ? null
@@ -616,6 +629,8 @@ class ImConversation {
       lastMessage: last == null ? null : ImMessagePreview.fromJson(last as Map),
       maxSeq: _int(json['max_seq']),
       readSeq: _int(json['read_seq']),
+      maxCseq: _intOrNull(json['max_cseq']),
+      readCseq: _intOrNull(json['read_cseq']),
       lastMsgAt: _fromMs(json['last_msg_at']),
       pinnedAt: json['pinned_at'] == null ? null : _fromMs(json['pinned_at']),
       muted: (json['muted'] as bool?) ?? false,
@@ -652,6 +667,13 @@ class ImConversation {
   final int maxSeq;
   final int readSeq;
 
+  /// 计数序号（群变动消息不计）的上界与已读位置；老服务端、升级前的本地缓存为 null，此时按 seq 算未读。
+  final int? maxCseq;
+  final int? readCseq;
+
+  /// 按计数序号算未读：[maxCseq]、[readCseq] 都非 null。
+  bool get hasCseq => maxCseq != null && readCseq != null;
+
   /// 最后消息时间（UTC），会话列表里非置顶会话按它倒序。
   final DateTime lastMsgAt;
 
@@ -672,7 +694,11 @@ class ImConversation {
 
   bool get pinned => pinnedAt != null;
 
-  int get unread => maxSeq > readSeq ? maxSeq - readSeq : 0;
+  /// 未读数，群变动消息不计（老服务端计入）。
+  int get unread {
+    final (top, read) = hasCseq ? (maxCseq!, readCseq!) : (maxSeq, readSeq);
+    return top > read ? top - read : 0;
+  }
 
   ImConversation copyWith({
     String? type,
@@ -680,6 +706,8 @@ class ImConversation {
     Object? lastMessage = _unset,
     int? maxSeq,
     int? readSeq,
+    Object? maxCseq = _unset,
+    Object? readCseq = _unset,
     DateTime? lastMsgAt,
     Object? pinnedAt = _unset,
     bool? muted,
@@ -696,6 +724,8 @@ class ImConversation {
         : lastMessage as ImMessagePreview?,
     maxSeq: maxSeq ?? this.maxSeq,
     readSeq: readSeq ?? this.readSeq,
+    maxCseq: identical(maxCseq, _unset) ? this.maxCseq : maxCseq as int?,
+    readCseq: identical(readCseq, _unset) ? this.readCseq : readCseq as int?,
     lastMsgAt: lastMsgAt ?? this.lastMsgAt,
     pinnedAt: identical(pinnedAt, _unset)
         ? this.pinnedAt
@@ -719,6 +749,8 @@ class ImConversation {
     'last_message': lastMessage?.toJson(),
     'max_seq': maxSeq,
     'read_seq': readSeq,
+    'max_cseq': maxCseq,
+    'read_cseq': readCseq,
     'last_msg_at': lastMsgAt.millisecondsSinceEpoch,
     'pinned_at': pinnedAt?.millisecondsSinceEpoch,
     'muted': muted,

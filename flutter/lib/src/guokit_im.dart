@@ -129,7 +129,7 @@ class GuokitIm {
   /// 当前登录用户，未登录为 null。
   String? get currentUserId => _s?.me;
 
-  /// 当前总未读（各非免打扰会话 `maxSeq − readSeq` 之和）。
+  /// 当前总未读（各非免打扰会话 [ImConversation.unread] 之和，群变动消息不计）。
   int get totalUnread => _totalUnread;
 
   ImConnectionState get connectionState => _state;
@@ -510,7 +510,7 @@ class GuokitIm {
     }
     final r = await s.api.markRead(conversationId, conv.maxSeq);
     s.reportedRead[conversationId] = conv.maxSeq;
-    await s.store.setReadSeq(conversationId, r.readSeq);
+    await s.store.setReadSeq(conversationId, r.readSeq, readCseq: r.readCseq);
     await _emitSnapshot(s);
   });
 

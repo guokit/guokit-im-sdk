@@ -121,19 +121,31 @@ class MemoryImStore implements ImStore {
   }
 
   @override
-  Future<ImConversation?> setReadSeq(int conversationId, int readSeq) async {
+  Future<ImConversation?> setReadSeq(
+    int conversationId,
+    int readSeq, {
+    int? readCseq,
+  }) async {
     final d = _d;
     final c = d.conversations[conversationId];
     if (c == null) return null;
-    if (readSeq <= c.readSeq) return c;
-    return d.conversations[conversationId] = c.copyWith(readSeq: readSeq);
+    final cur = c.readCseq;
+    return d.conversations[conversationId] = c.copyWith(
+      readSeq: math.max(c.readSeq, readSeq),
+      readCseq: readCseq == null ? cur : math.max(cur ?? readCseq, readCseq),
+    );
   }
 
   @override
   Future<void> markAllRead() async {
     final d = _d;
     d.conversations.updateAll(
-      (_, c) => c.copyWith(readSeq: math.max(c.readSeq, c.maxSeq)),
+      (_, c) => c.copyWith(
+        readSeq: math.max(c.readSeq, c.maxSeq),
+        readCseq: c.maxCseq == null
+            ? c.readCseq
+            : math.max(c.readCseq ?? c.maxCseq!, c.maxCseq!),
+      ),
     );
   }
 
@@ -148,7 +160,21 @@ class MemoryImStore implements ImStore {
     final d = _d;
     final c = d.conversations[conversationId];
     if (c == null || clearSeq <= c.clearSeq) return;
-    d.conversations[conversationId] = clearedConversation(c, clearSeq);
+    ImMessage? at;
+    for (final m in d.messages.values) {
+      if (m.conversationId == conversationId &&
+          m.seq != null &&
+          m.seq! <= clearSeq &&
+          m.cseq != null &&
+          (at == null || m.seq! > at.seq!)) {
+        at = m;
+      }
+    }
+    d.conversations[conversationId] = clearedConversation(
+      c,
+      clearSeq,
+      cseqAtClear: at?.cseq,
+    );
     d.removeMessages(
       (m) =>
           m.conversationId == conversationId &&

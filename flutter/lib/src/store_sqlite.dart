@@ -27,6 +27,8 @@ CREATE TABLE conversations (
   last_message TEXT,
   max_seq INTEGER NOT NULL DEFAULT 0,
   read_seq INTEGER NOT NULL DEFAULT 0,
+  max_cseq INTEGER,
+  read_cseq INTEGER,
   last_msg_at INTEGER NOT NULL,
   synced_seq INTEGER NOT NULL DEFAULT 0,
   pinned_at INTEGER,
@@ -45,6 +47,7 @@ CREATE TABLE messages (
   client_msg_id TEXT NOT NULL,
   conversation_id INTEGER,
   seq INTEGER,
+  cseq INTEGER,
   from_id TEXT NOT NULL,
   to_id TEXT NOT NULL,
   type TEXT NOT NULL,
@@ -98,6 +101,13 @@ const _upgradeV6 = [
   'ALTER TABLE messages ADD COLUMN group_id TEXT',
 ];
 
+/// v6 → v7（群变动消息不计未读）。可空、无默认：旧行 NULL 即按 seq 差算未读。
+const _upgradeV7 = [
+  'ALTER TABLE conversations ADD COLUMN max_cseq INTEGER',
+  'ALTER TABLE conversations ADD COLUMN read_cseq INTEGER',
+  'ALTER TABLE messages ADD COLUMN cseq INTEGER',
+];
+
 /// 库文件名：userId 里 `[A-Za-z0-9_-]` 以外的字符换成 `_`。
 String sqliteFileName(String userId) =>
     'guokit_im_${userId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_')}.db';
@@ -141,7 +151,7 @@ class SqliteImStore implements ImStore {
     _db = await _factory.openDatabase(
       path,
       options: OpenDatabaseOptions(
-        version: 6,
+        version: 7,
         onCreate: (db, _) async {
           for (final sql in _schema) {
             await db.execute(sql);
@@ -170,6 +180,11 @@ class SqliteImStore implements ImStore {
           }
           if (from < 6) {
             for (final sql in _upgradeV6) {
+              await db.execute(sql);
+            }
+          }
+          if (from < 7) {
+            for (final sql in _upgradeV7) {
               await db.execute(sql);
             }
           }
@@ -218,6 +233,8 @@ class SqliteImStore implements ImStore {
         : jsonEncode(c.lastMessage!.toJson()),
     'max_seq': c.maxSeq,
     'read_seq': c.readSeq,
+    'max_cseq': c.maxCseq,
+    'read_cseq': c.readCseq,
     'last_msg_at': c.lastMsgAt.millisecondsSinceEpoch,
     'pinned_at': c.pinnedAt?.millisecondsSinceEpoch,
     'muted': c.muted ? 1 : 0,
@@ -246,6 +263,8 @@ class SqliteImStore implements ImStore {
           : ImMessagePreview.fromJson(jsonDecode(last) as Map),
       maxSeq: r['max_seq'] as int,
       readSeq: r['read_seq'] as int,
+      maxCseq: r['max_cseq'] as int?,
+      readCseq: r['read_cseq'] as int?,
       lastMsgAt: DateTime.fromMillisecondsSinceEpoch(
         r['last_msg_at'] as int,
         isUtc: true,
@@ -268,6 +287,7 @@ class SqliteImStore implements ImStore {
     'client_msg_id': m.clientMsgId,
     'conversation_id': m.conversationId,
     'seq': m.seq,
+    'cseq': m.cseq,
     'from_id': m.from,
     'to_id': m.to,
     'type': m.type,
@@ -289,6 +309,7 @@ class SqliteImStore implements ImStore {
       clientMsgId: r['client_msg_id'] as String,
       conversationId: r['conversation_id'] as int?,
       seq: r['seq'] as int?,
+      cseq: r['cseq'] as int?,
       from: r['from_id'] as String,
       to: r['to_id'] as String,
       isSelf: r['from_id'] == _userId,
@@ -381,7 +402,11 @@ class SqliteImStore implements ImStore {
   }
 
   @override
-  Future<ImConversation?> setReadSeq(int conversationId, int readSeq) async {
+  Future<ImConversation?> setReadSeq(
+    int conversationId,
+    int readSeq, {
+    int? readCseq,
+  }) async {
     final db = _conn;
     await db.update(
       'conversations',
@@ -389,18 +414,30 @@ class SqliteImStore implements ImStore {
       where: 'id = ? AND read_seq < ?',
       whereArgs: [conversationId, readSeq],
     );
+    if (readCseq != null) {
+      await db.update(
+        'conversations',
+        {'read_cseq': readCseq},
+        where: 'id = ? AND (read_cseq IS NULL OR read_cseq < ?)',
+        whereArgs: [conversationId, readCseq],
+      );
+    }
     return _getConv(db, conversationId);
   }
 
   @override
   Future<void> markAllRead() => _conn.rawUpdate(
-    'UPDATE conversations SET read_seq = max_seq WHERE read_seq < max_seq',
+    'UPDATE conversations SET read_seq = MAX(read_seq, max_seq), '
+    'read_cseq = COALESCE(MAX(max_cseq, COALESCE(read_cseq, max_cseq)), read_cseq)',
   );
 
+  /// 口径同 [ImConversation.unread]：两个 cseq 都有按 cseq 差，否则按 seq 差。
   @override
   Future<int> totalUnread() async {
     final rows = await _conn.rawQuery(
-      'SELECT COALESCE(SUM(max_seq - read_seq), 0) AS n FROM conversations WHERE max_seq > read_seq AND muted = 0',
+      'SELECT COALESCE(SUM(CASE WHEN max_cseq IS NOT NULL AND read_cseq IS NOT NULL '
+      'THEN MAX(max_cseq - read_cseq, 0) ELSE MAX(max_seq - read_seq, 0) END), 0) AS n '
+      'FROM conversations WHERE muted = 0',
     );
     return rows.first['n'] as int;
   }
@@ -410,7 +447,22 @@ class SqliteImStore implements ImStore {
       _conn.transaction((txn) async {
         final c = await _getConv(txn, conversationId);
         if (c == null || clearSeq <= c.clearSeq) return;
-        await _putConv(txn, clearedConversation(c, clearSeq));
+        final at = await txn.query(
+          'messages',
+          columns: ['cseq'],
+          where: 'conversation_id = ? AND seq <= ? AND cseq IS NOT NULL',
+          whereArgs: [conversationId, clearSeq],
+          orderBy: 'seq DESC',
+          limit: 1,
+        );
+        await _putConv(
+          txn,
+          clearedConversation(
+            c,
+            clearSeq,
+            cseqAtClear: at.isEmpty ? null : at.first['cseq'] as int,
+          ),
+        );
         await txn.delete(
           'messages',
           where: 'conversation_id = ? AND seq <= ?',

@@ -46,8 +46,11 @@ class SessionStore implements ImStore {
   Future<List<ImConversation>> listConversations() async =>
       _s.listConversations();
   @override
-  Future<ImConversation?> setReadSeq(int conversationId, int readSeq) async =>
-      _s.setReadSeq(conversationId, readSeq);
+  Future<ImConversation?> setReadSeq(
+    int conversationId,
+    int readSeq, {
+    int? readCseq,
+  }) async => _s.setReadSeq(conversationId, readSeq, readCseq: readCseq);
   @override
   Future<void> markAllRead() async => _s.markAllRead();
   @override

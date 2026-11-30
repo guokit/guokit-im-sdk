@@ -46,6 +46,7 @@ abstract class ImStore {
 
   /// 写入服务端会话列表的一页。已存在的会话按下面规则合并（[mergeConversation]）：
   /// peer / type / 置顶 / 免打扰取服务端；`maxSeq`、`readSeq`、`clearSeq` 取两边较大值（本地可能已被推送推进）；
+  /// `maxCseq`、`readCseq` 服务端为 null 时取 null（列表决定口径），否则取较大值，`readSeq >= maxSeq` 时 `readCseq` 跟到 `maxCseq`；
   /// 服务端 `maxSeq` 不小于本地时 `lastMessage` / `lastMsgAt` 取服务端，清空范围内的预览置 null；
   /// 同一条消息本地预览已是撤回的，不退回旧预览。`peerReadSeq` 两边都有取较大值，服务端没给取 null。
   /// `syncedSeq` 不动，新会话为 0。`clearSeq` 变大时只改这一行，旧消息由调用方先调 [clearMessages] 清掉。
@@ -62,17 +63,24 @@ abstract class ImStore {
   /// 全部会话：置顶在前，按 `pinnedAt` 倒序；其余（及同时置顶的）按 `lastMsgAt` 倒序，再按 id 倒序。
   Future<List<ImConversation>> listConversations();
 
-  /// 已读位置只进不退。返回更新后的会话；会话不存在返回 null。
-  Future<ImConversation?> setReadSeq(int conversationId, int readSeq);
+  /// 已读位置只进不退：`readSeq`、`readCseq` 各自只进不退，[readCseq] 为 null（老服务端）时不动它。
+  /// 返回更新后的会话；会话不存在返回 null。
+  Future<ImConversation?> setReadSeq(
+    int conversationId,
+    int readSeq, {
+    int? readCseq,
+  });
 
-  /// 所有会话 `readSeq = maxSeq`（`read_all` 推送 / 一键清未读）。
+  /// 所有会话 `readSeq = maxSeq`，`maxCseq` 非 null 的 `readCseq = maxCseq`（`read_all` 推送 / 一键清未读）。
   Future<void> markAllRead();
 
-  /// 各**非免打扰**会话 `maxSeq − readSeq`（不小于 0）之和。
+  /// 各**非免打扰**会话 [ImConversation.unread] 之和：`maxCseq`、`readCseq` 都非 null 时按 `maxCseq − readCseq`，
+  /// 否则按 `maxSeq − readSeq`（都不小于 0）。
   Future<int> totalUnread();
 
   /// 清空到 [clearSeq]：删掉该会话本地 `seq <= clearSeq` 的消息，`clearSeq` / `maxSeq` / `readSeq` / `syncedSeq`
-  /// 都不低于它，落在清空范围内的会话预览置 null（规则见 [clearedConversation]）。未确认消息不动。
+  /// 都不低于它，`readCseq` 按 [clearedConversation] 推进（要在删消息之前取本地 `seq <= clearSeq` 最近一条的 `cseq`），
+  /// 落在清空范围内的会话预览置 null。未确认消息不动。
   /// 会话不存在、或 [clearSeq] 不比本地大时什么也不做。须是原子的：清到一半会留下再也没人清的旧消息。
   Future<void> clearMessages(int conversationId, int clearSeq);
 
@@ -116,7 +124,8 @@ abstract class ImStore {
   /// 返回 `inserted: false`。
   ///
   /// 已确认消息入库后的副作用（[bumpConversation]）：
-  /// - 会话存在：`seq > maxSeq` 时推进 `maxSeq` / `lastMessage` / `lastMsgAt`；撤回的正是 `lastMessage` 那条时换预览；本人发的消息把 `readSeq` 推到该条；
+  /// - 会话存在：`seq > maxSeq` 时推进 `maxSeq` / `lastMessage` / `lastMsgAt`，按 cseq 算未读的会话 `cseq > maxCseq` 时推进 `maxCseq`；
+  ///   撤回的正是 `lastMessage` 那条时换预览；本人发的消息把 `readSeq`（及 `readCseq`）推到该条，群变动消息（`group_tip`）除外；
   /// - 会话不存在：按对方 id 建一条占位会话（peer 昵称头像为空串，等下次会话列表对齐），对方 id 为空串时不建；
   /// - `syncedSeq > 0` 且 `seq == syncedSeq + 1` 时推进 `syncedSeq`。
   ///
@@ -197,9 +206,25 @@ ImConversation mergeConversation(
     last = mine; // 撤回不可逆：在途的旧列表不能把原文预览写回来
   }
   final peerRead = incoming.peerReadSeq;
+  final maxSeq = math.max(local.maxSeq, incoming.maxSeq);
+  final readSeq = math.max(local.readSeq, incoming.readSeq);
+  // cseq 口径由列表决定：服务端为 null（老服务端）就取 null；不能把 null 当 0 取较大值
+  final inMax = incoming.maxCseq, inRead = incoming.readCseq;
+  final maxCseq = inMax == null
+      ? null
+      : math.max(local.maxCseq ?? inMax, inMax);
+  var readCseq = inRead == null
+      ? null
+      : math.max(local.readCseq ?? inRead, inRead);
+  // 已读到最新：挡住在途旧列表带来的旧 read_cseq
+  if (readSeq >= maxSeq && maxCseq != null && readCseq != null) {
+    readCseq = math.max(readCseq, maxCseq);
+  }
   return incoming.copyWith(
-    maxSeq: math.max(local.maxSeq, incoming.maxSeq),
-    readSeq: math.max(local.readSeq, incoming.readSeq),
+    maxSeq: maxSeq,
+    readSeq: readSeq,
+    maxCseq: maxCseq,
+    readCseq: readCseq,
     clearSeq: clearSeq,
     // 清空后服务端返回 null，不能退回本地的旧预览。
     lastMessage: last != null && last.seq > clearSeq ? last : null,
@@ -211,12 +236,23 @@ ImConversation mergeConversation(
 }
 
 /// 清空到 [clearSeq] 对会话行的影响，见 [ImStore.clearMessages]。
-ImConversation clearedConversation(ImConversation c, int clearSeq) {
+///
+/// [cseqAtClear] 是本地 `seq <= clearSeq` 最近一条（有 cseq 的）消息的 `cseq`，没有传 null。
+/// `readCseq`：清到最新（`clearSeq >= maxSeq`）推到 `maxCseq`；否则推到 [cseqAtClear]，没有就不动。
+/// 不能一律推到 `maxCseq`：清空推送晚于新消息推送时会吞掉新消息的未读（合并只取较大值，服务端改不回来）。
+ImConversation clearedConversation(
+  ImConversation c,
+  int clearSeq, {
+  int? cseqAtClear,
+}) {
   final last = c.lastMessage;
+  final target = clearSeq >= c.maxSeq ? c.maxCseq : cseqAtClear;
+  final cur = c.readCseq;
   return c.copyWith(
     clearSeq: clearSeq,
     maxSeq: math.max(c.maxSeq, clearSeq),
     readSeq: math.max(c.readSeq, clearSeq),
+    readCseq: target == null ? cur : math.max(cur ?? target, target),
     lastMessage: last != null && last.seq > clearSeq ? last : null,
   );
 }
@@ -300,6 +336,9 @@ ImConversation? bumpConversation(ImConversation? conv, ImMessage m) {
       maxSeq: seq,
       // 别人发来的只算这一条未读；本人发的不计未读。
       readSeq: m.isSelf ? seq : seq - 1,
+      // 单聊、客服的 cseq 等于 seq，两种口径数值相同不跳变；cseq 为 null（老服务端）都设 null。
+      maxCseq: m.cseq,
+      readCseq: m.cseq == null ? null : (m.isSelf ? m.cseq : m.cseq! - 1),
       lastMsgAt: m.createdAt,
     );
   }
@@ -312,7 +351,13 @@ ImConversation? bumpConversation(ImConversation? conv, ImMessage m) {
       c.lastMessage?.type != 'recalled') {
     c = c.copyWith(lastMessage: preview);
   }
-  if (m.isSelf && seq > c.readSeq) c = c.copyWith(readSeq: seq);
+  final cseq = c.hasCseq ? m.cseq : null;
+  if (cseq != null && cseq > c.maxCseq!) c = c.copyWith(maxCseq: cseq);
+  // 本人发的推进已读；群变动消息除外（服务端也不推进操作人的已读）
+  if (m.isSelf && m.type != 'group_tip') {
+    if (seq > c.readSeq) c = c.copyWith(readSeq: seq);
+    if (cseq != null && cseq > c.readCseq!) c = c.copyWith(readCseq: cseq);
+  }
   return c;
 }
 
