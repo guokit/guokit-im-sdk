@@ -220,6 +220,18 @@ export interface ImGroupSkipped {
   reason: string
 }
 
+/** 一条搜索结果：conversation 取本地会话，本地还没有的为 null（用 message.conversationId 自己取）。 */
+export interface ImSearchHit {
+  conversation: ImConversation | null
+  message: ImMessage
+}
+
+/** 搜索一页结果；nextCursor 为 null 表示没有更多。 */
+export interface ImSearchResult {
+  items: ImSearchHit[]
+  nextCursor: string | null
+}
+
 /** 群变动（收到 `group_tip` 消息时发）。action 见接入文档 §5.18，将来可能增加。 */
 export interface ImGroupChange {
   conversationId: number

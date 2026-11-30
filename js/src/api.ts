@@ -112,6 +112,14 @@ export class ImApi {
     return { items: d.items, hasMore: d.has_more }
   }
 
+  /** 搜消息，message 是服务端原始对象。 */
+  async searchMessages(keyword: string, q: { conversationId?: number; cursor?: string | null; limit?: number }): Promise<{ items: { conversation_id: number; message: Raw }[]; nextCursor: string | null }> {
+    const d = await this.json('GET', '/messages/search', {
+      query: { keyword, conversation_id: q.conversationId, cursor: q.cursor, limit: q.limit },
+    })
+    return { items: d.items, nextCursor: d.next_cursor || null }
+  }
+
   recalls(cursor: string | null, limit: number): Promise<CursorPage> {
     return this.page('/recalls', cursor, limit)
   }

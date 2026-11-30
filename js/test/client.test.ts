@@ -176,6 +176,24 @@ test('清空过的会话打开后是空页：断线期间的消息照样补', as
   expect(of('newMessage').map(m => m.seq)).toEqual([6, 7])
 })
 
+test('搜消息：本人发的按本地会话对方推 to，本地没有的会话为 null；结果不进本地消息库；服务端拒绝走 rejects', async () => {
+  await im.login('u1')
+  await flush()
+  const raw = (id: number, conv: number, from: string) => ({
+    id, conversation_id: conv, seq: id, from, type: 'text', content: { text: 'Hello' }, client_msg_id: 'c' + id, created_at: at,
+  })
+  p.routes['GET /messages/search'] = () => ok({
+    items: [{ conversation_id: 1, message: raw(12, 1, 'u1') }, { conversation_id: 9, message: raw(11, 9, 'u3') }], next_cursor: 'aToxMQ',
+  })
+  const r = await im.searchMessages('hello 你', { limit: 2 })
+  expect(r.nextCursor).toBe('aToxMQ')
+  expect(r.items.map(it => [it.conversation?.id ?? null, it.message.id, it.message.to])).toEqual([[1, 12, 'u2'], [null, 11, 'u1']])
+  expect(p.requests[p.requests.length - 1].url).toContain('/messages/search?keyword=hello%20%E4%BD%A0&limit=2')
+  expect((im as any).s.store.messageById(12)).toBeNull()
+  p.routes['GET /messages/search'] = () => fail('VALIDATION', 400)
+  await expect(im.searchMessages(' ')).rejects.toMatchObject({ code: 'VALIDATION' })
+})
+
 test('正在输入：显示后到期收起', async () => {
   await im.login('u1')
   rts[0].hooks.onPublication({ event: 'typing', conversation_id: 1, from: 'u2', expires_in: 0.01 })

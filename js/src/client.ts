@@ -3,11 +3,11 @@ import { Emitter } from './emitter.js'
 import { isKickedOut } from './errors.js'
 import { FriendBook } from './friends.js'
 import {
-  friendRequestFromServer,
+  friendRequestFromServer, messageFromServer,
   type ImAddFriendResult, type ImBlockItem, type ImConnectionState, type ImConversation, type ImCsState, type ImFeatures,
   type ImFriend, type ImFriendAddPolicy, type ImFriendGroup, type ImFriendRequest, type ImGroup, type ImGroupChange,
   type ImGroupMember, type ImGroupRole, type ImGroupSkipped, type ImMessage, type ImReportReason,
-  type ImReportResult, type ImSendProgress, type ImTarget, type ImToken, type ImTyping,
+  type ImReportResult, type ImSearchResult, type ImSendProgress, type ImTarget, type ImToken, type ImTyping,
 } from './models.js'
 import { browserPlatform, isBrowser } from './platform/browser.js'
 import type { ImFile, ImPlatform, NetworkChange } from './platform/types.js'
@@ -321,6 +321,23 @@ export class GuokitIm {
         : now?.peer ? store.unconfirmed(now.peer.userId).sort(byCreated) : []
       if (fetched) this.snapshot(s)
       return [...local, ...pending]
+    })
+  }
+
+  /**
+   * 按关键词搜本人能看到的消息：文字、文件名、位置的地点名与地址、custom 的 desc（接入文档 §5.19）。新的在前；
+   * 传 conversationId 只搜这个会话。翻页把上次的 nextCursor 传回来。撤回的、清空前的不会出现。
+   * **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 messages(id, { before: message })。
+   */
+  searchMessages(keyword: string, opts: { conversationId?: number; cursor?: string | null; limit?: number } = {}): Promise<ImSearchResult> {
+    const s = this.session()
+    return this.run(s, async () => {
+      const r = await s.api.searchMessages(keyword, opts)
+      const items = r.items.map((it) => {
+        const conversation = s.store.conversation(it.conversation_id) ?? null
+        return { conversation, message: messageFromServer(it.message, s.me, conversation?.peer?.userId) }
+      })
+      return { items, nextCursor: r.nextCursor }
     })
   }
 

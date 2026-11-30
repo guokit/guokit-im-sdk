@@ -18,6 +18,8 @@
   <input id="text" placeholder="说点什么，回车发送" style="width: 60%" />
   <input id="file" type="file" />
 </p>
+<p><input id="kw" placeholder="搜聊天记录，回车" style="width: 60%" /></p>
+<div id="hits"></div>
 <div id="log"></div>
 <script src="../../dist/guokit-im.min.js"></script>
 <script>
@@ -83,6 +85,21 @@
     if (e.key !== 'Enter' || !e.target.value) return
     im.sendText(peer, e.target.value)
     e.target.value = ''
+  }
+  $('kw').onkeydown = async e => {
+    if (e.key !== 'Enter' || !e.target.value.trim()) return
+    try {
+      const { items } = await im.searchMessages(e.target.value)
+      $('hits').replaceChildren(...items.map(({ conversation, message: m }) => {
+        const div = document.createElement('div')
+        const who = conversation?.group?.name || conversation?.peer?.nickname || m.from
+        div.textContent = `${who} · ${m.type === 'file' ? m.fileName : m.content.text ?? m.content.name ?? m.content.desc}`
+        return div
+      }))
+      if (!items.length) $('hits').textContent = '没有搜到'
+    } catch (err) {
+      log(err.message)
+    }
   }
   $('file').onchange = e => {
     const f = e.target.files[0]
