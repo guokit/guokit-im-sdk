@@ -16,7 +16,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 ## 先看有没有 SDK
 
 - **Flutter 客户端**：用 `guokit_im`（本仓库 `flutter/`），令牌续期、断线对账、本地缓存、发送重试与去重、附件上传与链接重拉、撤回与已读同步都已包好，下面客户端那半不用自己写。
-- **浏览器、uni-app、微信小程序**：用 `@guokit/im`（本仓库 `js/`，从 GitHub Release 取），能力同上；只有内存缓存。uni-app 传 `platform: uniPlatform(uni)`，微信原生小程序传 `uniPlatform(wx)`，浏览器不传。装法、小程序合法域名、Origin 白名单见 `js/README.md`。
+- **浏览器、uni-app、微信小程序**：用 `@guokit/im`（本仓库 `js/`，从 GitHub Release 取），能力同上；本地缓存默认落盘（IndexedDB / 小程序本地存储），公共电脑退出用 `logout({ clearCache: true })`。uni-app 传 `platform: uniPlatform(uni)`，微信原生小程序传 `uniPlatform(wx)`，浏览器不传。装法、小程序合法域名、Origin 白名单见 `js/README.md`。
 - **PHP 后端**：用 `guokit/im`（本仓库根 `composer.json`，代码在 `php/`），含回调验签。
 - 其他服务端语言与原生 iOS / Android 暂无 SDK，照本 skill 与 references 直接调接口。
 

@@ -11,6 +11,7 @@ import {
 import { browserPlatform, isBrowser } from './platform/browser.js'
 import type { ImFile, ImPlatform, NetworkChange } from './platform/types.js'
 import { CODE_KICKED, CODE_TOKEN_INVALID, createRealtime, webSocketUrl, type Realtime, type RealtimeFactory } from './realtime.js'
+import { Persist } from './persist.js'
 import { Sender } from './sender.js'
 import { Store } from './store.js'
 import { Sync } from './sync.js'
@@ -23,6 +24,11 @@ export interface ImConfig {
   tokenProvider: () => Promise<ImToken> | ImToken
   /** 平台：uni-app 传 `uniPlatform(uni)`，微信原生小程序传 `uniPlatform(wx)`，浏览器不传。 */
   platform?: ImPlatform
+  /**
+   * 本地缓存落盘（浏览器 IndexedDB，uni-app / 小程序本地存储），默认开。冷启动先显示上次的会话与最近消息，
+   * 没发出去的文本类消息变成失败可重发。传 false 只用内存。
+   */
+  cache?: boolean
 }
 
 export interface ImEvents {
@@ -61,6 +67,7 @@ interface Session {
   sync: Sync
   sender: Sender
   friends: FriendBook
+  persist: Persist | null
   rt: Realtime | null
   rtToken: string | null
   kicked: boolean
@@ -116,6 +123,7 @@ export class GuokitIm {
   }
 
   private emit<K extends keyof ImEvents>(s: Session, event: K, payload: ImEvents[K]): void {
+    if (event === 'newMessage' || event === 'messageUpdated') s.persist?.schedule()
     this.emitter.emit(event, payload, () => this.s === s)
   }
 
@@ -135,14 +143,31 @@ export class GuokitIm {
       s.authRetries = 0
     } else {
       s = this.open(userId)
+      if (s.persist) {
+        // 先占住 connecting：读缓存期间再调 login 不会重复连
+        this.setState('connecting')
+        await s.persist.load()
+        if (this.s !== s) return
+        this.snapshot(s, true)
+      }
     }
     await this.connect(s)
   }
 
-  /** 断开并清掉全部本地数据。没发成功的消息随之丢失。 */
-  logout(): void {
+  /**
+   * 断开连接、清令牌。本地缓存默认留着，下次同一用户登录先显示；`clearCache: true` 时删掉该用户的本地缓存
+   * （公共电脑上退出用）。不管哪种，没发出去的图片、语音、文件、视频都会丢。
+   */
+  logout(opts: { clearCache?: boolean } = {}): void {
     const s = this.s
     if (!s) return
+    if (s.persist) {
+      if (opts.clearCache) void s.persist.clear()
+      else {
+        void s.persist.flush()
+        s.persist.close()
+      }
+    }
     this.s = null
     s.offs.forEach(f => f())
     s.typingTimers.forEach(t => clearTimeout(t))
@@ -159,7 +184,7 @@ export class GuokitIm {
     this.setState('disconnected')
   }
 
-  /** 登出并移除全部监听，之后不能再用。 */
+  /** 登出（保留本地缓存）并移除全部监听，之后不能再用。 */
   dispose(): void {
     this.logout()
     this.disposed = true
@@ -198,8 +223,10 @@ export class GuokitIm {
       onConversations: () => this.snapshot(s),
       onError: () => this.kick(s),
     })
+    const storage = this.config.cache === false ? undefined : this.platform.storage
+    const persist = storage ? new Persist(storage, Persist.prefix(this.base, me), store) : null
     const s: Session = {
-      me, store, tokens, api, sync, sender, friends, rt: null, rtToken: null, kicked: false, authRetries: 0,
+      me, store, tokens, api, sync, sender, friends, persist, rt: null, rtToken: null, kicked: false, authRetries: 0,
       reportedRead: new Map(), typingTimers: new Map(), typingSent: new Map(), hiddenAt: null, offs: [],
     }
     this.s = s
@@ -616,6 +643,7 @@ export class GuokitIm {
 
   private snapshot(s: Session, forceTotal = false): void {
     if (this.s !== s) return
+    s.persist?.schedule()
     this.emit(s, 'conversations', s.store.conversations())
     const total = s.store.totalUnread()
     if (forceTotal || total !== this.unread) {
@@ -714,6 +742,7 @@ export class GuokitIm {
   private onVisibility(s: Session, visible: boolean): void {
     if (!visible) {
       s.hiddenAt = Date.now()
+      void s.persist?.flush() // 退后台可能就被杀了，不等防抖
       return
     }
     const away = s.hiddenAt === null ? 0 : Date.now() - s.hiddenAt

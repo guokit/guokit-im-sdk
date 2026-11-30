@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 import { GuokitIm, type ImEvents } from '../src/client.js'
 import { ImKickedOutError } from '../src/errors.js'
 import type { Realtime, RealtimeFactory, RealtimeHooks } from '../src/realtime.js'
-import { fail, FakePlatform, flush, ok, token } from './fakes.js'
+import { fail, FakePlatform, flush, MemoryStorage, ok, token } from './fakes.js'
 
 class FakeRt implements Realtime {
   tokens: string[] = []
@@ -232,4 +232,30 @@ test('好友：调过 friends() 才对账、回写会话备注；friend_changed 
   rts[0].hooks.onConnected()
   await flush()
   expect(im.conversations().length).toBe(1)
+})
+
+test('本地缓存：重新登录先出上次的列表再连；cache:false 不写；clearCache 删光', async () => {
+  const disk = new MemoryStorage()
+  p.storage = disk
+  await im.login('u1')
+  await flush()
+  im.logout()
+  await flush()
+  expect(disk.data.size).toBeGreaterThan(0)
+
+  seen = []
+  p.routes['GET /conversations'] = () => new Promise(() => {}) // 服务端不回：只能来自缓存
+  await im.login('u1')
+  await flush()
+  expect(of('conversations').slice(-1)[0]).toMatchObject([{ id: 1, maxSeq: 3 }])
+  im.logout({ clearCache: true })
+  await flush()
+  expect(disk.data.size).toBe(0)
+
+  const off = new TestIm({ baseUrl: 'https://im.test/', tokenProvider: () => provider(), platform: p, cache: false })
+  await off.login('u1')
+  await flush()
+  off.dispose()
+  await flush()
+  expect(disk.data.size).toBe(0)
 })

@@ -2,6 +2,13 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
+## 未发布
+
+JS 本地缓存落盘，不需要升级服务端。
+
+- **JS**：缓存默认落盘，浏览器用 IndexedDB，uni-app / 小程序用本地存储。冷启动先显示上次的会话与最近消息再对账；没发出去的文本、位置、自定义消息还原成 `failed`，可以重发。列表前 50 个会话各存最近 100 条
+- **JS**：`logout()` 默认保留缓存（以前是全部清掉），新增 `logout({ clearCache: true })`；新增配置 `cache: false` 关掉落盘；`ImPlatform` 新增可选的 `storage`
+
 ## v0.15.0 — 2026-11-27
 
 联系人与好友，**需要服务端 ≥ v1.24.0**（接入文档 §4.12、§5.17、§8.9）。三端都有改动；JS 从 v0.13.0 直接到 v0.15.0，从 Release 取 `guokit-im-0.15.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`。
