@@ -21,11 +21,19 @@ import 'models.dart';
 ///   HTTP 先到、推送后到时推送那次也为 false。补拉 / 翻历史入库的不应发 `onNewMessage`，由调用方自己区分。
 typedef ImUpsertResult = ({ImMessage message, bool inserted});
 
+/// 打开本地库时遗留的 sending 消息改成 failed 用的错误码与说明，与 JS SDK 一致。
+const interruptedCode = 'UNKNOWN';
+const interruptedMessage = '上次退出时没有发完';
+
 abstract class ImStore {
   /// 当前打开的用户；未打开为 null。
   String? get userId;
 
   /// 打开 [userId] 的本地库（已打开别的用户时先关掉）。
+  ///
+  /// 打开时把遗留的 sending 消息改成 failed（`errorCode` 为 `'UNKNOWN'`）：上次被杀进程或登出时
+  /// 还在发的，不知道发没发出去，改成失败才能 resend（clientMsgId 不变，服务端去重；其实已收到的对账时合并成 sent）。
+  /// 自己实现 ImStore 的请照做，否则这些消息会一直显示发送中。
   Future<void> open(String userId);
 
   /// 关闭当前库，数据保留。未打开时什么也不做。

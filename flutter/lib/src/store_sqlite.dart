@@ -159,6 +159,17 @@ class SqliteImStore implements ImStore {
         },
       ),
     );
+    // 先改再记已打开：改失败时 open 抛错，下次登录不会被开头的「已打开」跳过
+    await _db!.update(
+      'messages',
+      {
+        'status': ImMessageStatus.failed.name,
+        'error_code': interruptedCode,
+        'error_message': interruptedMessage,
+      },
+      where: 'status = ?',
+      whereArgs: [ImMessageStatus.sending.name],
+    );
     _userId = userId;
   }
 

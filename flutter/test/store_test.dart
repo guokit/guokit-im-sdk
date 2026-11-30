@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guokit_im/guokit_im.dart';
-import 'package:guokit_im/src/store.dart' show bumpConversation;
+import 'package:guokit_im/src/store.dart' show bumpConversation, interruptedCode;
 import 'package:guokit_im/src/store_sqlite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -94,6 +94,17 @@ void main() {
         // 本人发的消息推进 maxSeq 并把 readSeq 推到该条
         final c = (await s.getConversation(1))!;
         expect((c.maxSeq, c.readSeq, c.lastMessage!.preview), (6, 6, 'hi a'));
+      });
+
+      test('重新打开时遗留的发送中改成失败，可以重发', () async {
+        await s.upsertMessage(_msg(from: 'u1', cid: 'left', conv: null));
+        await s.close();
+        await s.open('u1');
+        final m = (await s.unconfirmedMessages('u2')).single;
+        expect(
+          (m.clientMsgId, m.status, m.errorCode),
+          ('left', ImMessageStatus.failed, interruptedCode),
+        );
       });
 
       test('按 id 去重', () async {

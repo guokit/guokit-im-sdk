@@ -50,8 +50,19 @@ class MemoryImStore implements ImStore {
 
   @override
   Future<void> open(String userId) async {
+    if (_userId == userId) return;
     _userId = userId;
-    _users.putIfAbsent(userId, _Data.new);
+    final d = _users.putIfAbsent(userId, _Data.new);
+    // 切走前还在发的（登出后发送结果不再落库）：改成失败才能重发
+    for (final e in d.messages.entries.toList()) {
+      if (e.value.status == ImMessageStatus.sending) {
+        d.messages[e.key] = e.value.copyWith(
+          status: ImMessageStatus.failed,
+          errorCode: interruptedCode,
+          errorMessage: interruptedMessage,
+        );
+      }
+    }
   }
 
   @override
