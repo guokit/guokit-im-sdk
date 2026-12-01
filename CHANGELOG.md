@@ -2,6 +2,15 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
+## v0.19.0 — 2026-12-01
+
+消息搜索，**需要服务端 ≥ v1.27.0**（接入文档 §5.19）。JS、Flutter 有改动，PHP 无代码改动；JS 从 Release 取 `guokit-im-0.19.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`，Flutter 改用 `ref: v0.19.0`。
+
+- **JS**：新增 `searchMessages(keyword, { conversationId?, cursor?, limit? })`，返回 `{ items: [{ conversation, message }], nextCursor }`；`conversation` 取本地会话（没有为 `null`），结果不写进本地缓存；类型 `ImSearchHit`、`ImSearchResult`。浏览器示例加搜索框
+- **Flutter**：新增 `searchMessages(keyword, {conversationId, cursor, limit = 20})`，返回 `ImSearchResult`（`items` 为 `ImSearchHit(conversation, message)`，`nextCursor` 为 null 表示没有更多），结果不写进本地库；不改 `ImStore`，本地库版本不变
+- **PHP**：无改动（接入方后端已有 `history`、`exportMessages`）
+- 文档：接入文档、OpenAPI、`llms-full.txt` 同步；两端 README 补搜消息用法，Skill 客户端参考加「消息搜索」与易错点 21，`llms.txt` 能力清单加消息搜索
+
 ## v0.18.0 — 2026-12-01
 
 群变动消息不计未读，**配合服务端 ≥ v1.26.0**（接入文档 §5.2、§5.18、§7「未读」）；连老服务端时自动退回原口径。JS、Flutter 有改动，PHP 只透传、不用改；JS 从 Release 取 `guokit-im-0.18.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`，Flutter 改用 `ref: v0.18.0`。
