@@ -2,6 +2,14 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit/im`）共用仓库版本号。
 
+## v0.20.0 — 2026-12-04
+
+离线推送，**需要服务端 ≥ v1.29.0**（接入文档 §5.20）。只有 Flutter 有代码改动；JS 不重发，仍用 v0.19.0 的文件；PHP 无改动。Flutter 改用 `ref: v0.20.0`。
+
+- **Flutter**：新增 `registerPushDevice({deviceId, platform, appVersion})` / `unregisterPushDevice()`：App 自己集成阿里云推送插件，把 deviceId 交给 SDK，之后每次登录连上后自动登记、`logout` 时自动解绑（不等待、不换令牌；断网没解绑掉的下次登记前补发）。新增 `ImPushPayload.tryParse` 解析通知参数
+- **行为变化**：新增 `ImConfig.disconnectInBackground`，**默认开**——App 切到后台（`paused`）即断开长连接、回前台自动重连并对账，所以站点开了内置推送时切后台立刻按离线推送。`user_state` 下线回调仍要断开 30 秒后才发，短暂切后台不会多出下线回调。不想要的传 `false`，并照旧在回前台时调 `login`
+- 文档：接入文档、OpenAPI、`llms-full.txt` 同步；Flutter README 加接入示例（`aliyun_push`、`push_default` 通道、点通知进会话），JS README 写明不支持；Skill 加易错点 22 与客户端参考「离线推送设备」，`llms.txt` 能力清单加内置离线推送
+
 ## v0.19.0 — 2026-12-01
 
 消息搜索，**需要服务端 ≥ v1.27.0**（接入文档 §5.19）。JS、Flutter 有改动，PHP 无代码改动；JS 从 Release 取 `guokit-im-0.19.0.tgz`、`guokit-im.esm.js`、`guokit-im.min.js`，Flutter 改用 `ref: v0.19.0`。
