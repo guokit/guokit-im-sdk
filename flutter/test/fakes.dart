@@ -26,8 +26,12 @@ class FakeRealtime implements ImRealtime {
     );
   }
 
+  int disconnects = 0;
   @override
-  Future<void> disconnect() async {}
+  Future<void> disconnect() async {
+    disconnects++;
+    emit(const ImRealtimeDisconnected(0, 'disconnect'));
+  }
   bool closed = false;
   Duration closeDelay = Duration.zero;
   @override

@@ -5,7 +5,7 @@ guokit IM 的 Flutter 客户端：替你处理令牌续期、断线对账补拉�
 
 - iOS / Android：本地缓存用 SQLite（每个用户一个库文件）。
 - Web：只做内存缓存，能收发，刷新页面后从服务端重拉。
-- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0。
+- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；离线推送需要 ≥ v1.29.0。
 
 ## 安装
 
@@ -94,6 +94,9 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `groupMembers(id, {cursor, limit})` / `addGroupMembers(id, userIds)` / `removeGroupMember(id, userId)` | 成员列表 / 拉人（直接进群）/ 移出 |
 | `setGroupMember(id, userId, {role, muteMinutes})` / `quitGroup(id)` / `transferGroup(id, userId)` | 设管理员（0 / 1）或禁言（分钟，0 解除）/ 退群（群主要先转让）/ 转让群主 |
 | `conversationWithGroup(groupId)` / `pendingToGroup(groupId)` | 只查本地的群会话 / 发到群里的未确认消息 |
+| `registerPushDevice({deviceId, platform, appVersion})` / `unregisterPushDevice()` | 把阿里云推送的 deviceId 交给 SDK：登录前后都能调，每次登录连上后自动登记、`logout` 时自动解绑（断网没解绑掉的下次登记前补发）；`unregisterPushDevice` 用于用户在 App 里关掉通知。见下方「离线推送怎么接」 |
+| `ImPushPayload.tryParse(extras)` | 解析通知参数（会话号、`type`、`peer`、`groupId`），不是 IM 的通知返回 null |
+| `ImConfig(disconnectInBackground: true)` | 默认 App 切后台断开长连接、回前台自动重连并对账，切后台即按离线推送；只对 iOS / Android 生效 |
 | `imageUrl(msg)` / `voiceUrl(msg)` / `fileUrl(msg)` / `videoUrl(msg)` / `videoCoverUrl(msg)` | 返回可用的图片 / 语音 / 文件下载 / 视频 / 视频封面地址；上传的链接约 24 小时过期，SDK 会在快过期时重拉 |
 
 **发送结果**（`ImMessage.status` 与 `errorCode`）：
@@ -127,7 +130,7 @@ IM 不提供查他人资料的接口，资料归你的业务系统，聊天页�
 - 取令牌失败（`tokenProvider` 抛了 `ImKickedOutException` 以外的异常，比如冷启动没网）；
 - 连续换令牌后服务端仍判定令牌无效。
 
-这时 `onConnectionChanged` 会停在 disconnected，但不会收到 `onKickedOut`。请在网络恢复或 App 回到前台时再调一次 `login(userId)`，已登录同一用户时它只做重连。期间发出的消息会标 `failed`（`NETWORK`），可以重发。
+这时 `onConnectionChanged` 会停在 disconnected，但不会收到 `onKickedOut`。请在网络恢复时再调一次 `login(userId)`，已登录同一用户时它只做重连。App 回到前台时 SDK 会自己重连（`disconnectInBackground` 默认开，换令牌的重试次数也重新算），不用再调；关掉了这个开关的，仍在回前台时调一次 `login`。期间发出的消息会标 `failed`（`NETWORK`），可以重发。
 
 **置顶、免打扰、清空、删除会话怎么用？**
 都只影响本人，对方不知道；在一台设备上改，其他设备通过推送和对账同步。需要 IM 服务端支持会话设置接口，旧版服务端上调这四个方法会抛 `ImApiException`。
@@ -211,3 +214,40 @@ await im.sendCustom('@cs', {
 - 对账翻会话列表时只比较 `max_seq`。离线期间在别的设备上标了已读、又不在列表首页的老会话，要等它下次来新消息时未读数才会对齐。离线期间对方读到的位置（`peerReadSeq`）同理。
 - 已删除的会话（或全新的会话）收到新消息时，SDK 会拉一次会话列表首页取对方资料（首页 = 全部置顶 + 最新的一页非置顶，刚来消息的会话必在其中）。如果这次请求失败，会先显示成昵称和头像为空、未免打扰的占位会话，下次对账时补全。
 - 桌面端（macOS / Windows / Linux）没有内置 SQLite 初始化，需要自己通过 `ImConfig(store: …)` 注入存储。自己实现 `ImStore` 的，升到 0.5.0 及以上要补 `clearMessages`、`deleteConversation`、`changesCursor`、`setChangesCursor`，并照接口注释更新合并、排序、总未读规则；升到 0.6.0 及以上、按列存消息的要多存 `senderRole`（用 `toJson` / `fromJson` 的不用改）；升到 0.8.0 及以上要补 `recallsCursor`、`setRecallsCursor`、`setPeerReadSeq`，按列存会话的要多存 `peerReadSeq`（可空），并照接口注释加「撤回不可逆」「撤回换预览」的合并规则；升到 0.17.0 及以上要补 `conversationByGroup`、`unconfirmedGroupMessages`，按列存的会话要多存 `group`、`atMe`，消息多存 `groupId`，`conversationByPeer('')` 返回 null，`unconfirmedMessages` 不含群消息；升到 0.18.0 及以上 `setReadSeq` 多一个可选命名参数 `readCseq`（两个已读位置各自只进不退，为 null 时不动），按列存的会话要多存 `maxCseq`、`readCseq`（可空），消息多存 `cseq`（可空），`totalUnread` 改按 `ImConversation.unread` 的口径，`markAllRead` 同时把 `readCseq` 推到 `maxCseq`，`clearMessages` 先取本地 `seq <= clearSeq` 最近一条的 `cseq` 再传给 `clearedConversation`。
+
+**离线推送（手机通知栏）怎么接？**
+站点在「IM 设置」打开「内置离线推送」后（需服务端 ≥ v1.29.0），用户不在线时由 IM 服务端经阿里云移动推送发到手机，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 通道，规则见接入文档 §5.20。SDK 不依赖阿里云插件：App 自己集成 [`aliyun_push`](https://pub.dev/packages/aliyun_push)，把 deviceId 交给 SDK 即可。
+
+```dart
+import 'dart:io';
+import 'package:aliyun_push/aliyun_push.dart';
+
+final push = AliyunPush();
+
+Future<void> startPush() async {
+  final res = await push.initPush(appKey: '<EMAS AppKey>', appSecret: '<EMAS AppSecret>');
+  if ('${res['code']}' != kAliyunPushSuccessCode) return;
+  if (Platform.isAndroid) {
+    // IM 通知走 push_default 通道，必须先建
+    await push.createAndroidChannel('push_default', '聊天消息', 3, '新消息提醒');
+  }
+  push.addMessageReceiver(
+    onNotification: (_) async {},
+    onNotificationOpened: (msg) async {
+      final p = ImPushPayload.tryParse(msg);   // 整条消息或 extras 都能传
+      if (p == null) return;                   // 不是 IM 的通知，走你自己的逻辑
+      // p.conversationId / p.type / p.peer / p.groupId → 打开对应聊天页
+    },
+  );
+  final id = await push.getDeviceId();
+  if (id.isNotEmpty) {
+    await im.registerPushDevice(deviceId: id, platform: Platform.isIOS ? 'ios' : 'android');
+  }
+}
+```
+
+- 调一次 `registerPushDevice` 就够：SDK 记住设备号，每次登录连上后登记、登出解绑。登出时用当时缓存的令牌另发请求、不等待，接入方后端已作废登录态也不会误判成被踢；断网没解绑掉的，下次登记前先补发，旧令牌失效就放弃（被封禁、踢下线、注销时服务端已删设备）。`dispose()` 不解绑
+- 群推送不带 iOS 角标，App 回前台时用 `totalUnread` 重设；单聊与客服推送带接收方总未读
+- 切后台断开后服务端立刻按离线推送；`user_state` 下线回调仍要断开 30 秒后才发，短暂切后台不会多出下线回调。Android 打开选图片、拍照等外部页面也会断开再重连
+- 工程配置（照阿里云文档）：iOS 在 `Podfile` 顶部加 `source 'https://github.com/aliyun/aliyun-specs.git'` 与 CocoaPods 官方源，Xcode 打开 Push Notifications 能力，在阿里云上传 APNs 证书；Android 13+ 要申请 `POST_NOTIFICATIONS` 运行时权限（没授权静默收不到）。`aliyun_push` 1.2.0 的 Android 工程写死 compileSdk 31，新版 AGP 下编译失败，要在宿主 `android/build.gradle.kts` 用 `subprojects { afterEvaluate { … compileSdkVersion(36) } }` 统一抬高（排在 `evaluationDependsOn(":app")` 之前）
+- **安卓厂商通道未经真机验证**：要在 EMAS 控制台填各厂商的 AppId / AppKey 并按阿里云文档配置辅助通道；OPPO、vivo、华为的即时通讯类消息分类与小米的通知类别要在各厂商后台单独申请，否则按营销消息限量下发

@@ -1366,6 +1366,53 @@ paths:
         '403': { $ref: '#/components/responses/LicenseError' }
         '500': { $ref: '#/components/responses/Internal' }
 
+  /api/im/v1/devices:
+    post:
+      tags: [客户端]
+      operationId: registerPushDevice
+      summary: 登记离线推送设备
+      description: |
+        把 App 拿到的阿里云移动推送 deviceId 登记到令牌用户名下，IM 设置开了「内置离线推送」后，用户不在线时按它推通知。
+        同一设备换人登录改归属到新用户；每人最多 10 台，超过删最久没登记的；重复登记刷新登记时间。
+        `platform` 只认 `android` / `ios`，`device_id` 必填且 ≤128，否则 400 `VALIDATION`；访客与微信渠道用户回 400。
+        没开内置推送时照常登记，以后开了不用重新登录。封禁、踢下线、注销时服务端删该用户全部设备。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, device_id]
+              properties:
+                platform: { type: string, enum: [android, ios] }
+                device_id: { type: string, maxLength: 128, description: 阿里云移动推送 deviceId }
+                app_version: { type: string, maxLength: 32 }
+      responses:
+        '200': { $ref: '#/components/responses/OkEmpty' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/devices/{device_id}:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: { type: string, maxLength: 128 }
+    delete:
+      tags: [客户端]
+      operationId: unregisterPushDevice
+      summary: 解绑离线推送设备
+      description: 只删令牌用户名下的这台设备；不是本人的也返回成功。退出登录时调。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmpty' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
   /api/im/v1/reports:
     post:
       tags: [客户端]

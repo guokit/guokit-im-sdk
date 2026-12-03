@@ -243,3 +243,13 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 - 口径同拉消息：清空 / 删除前的、进群前与退群后的搜不到，撤回的不出现；不返回总数，`next_cursor` 为空即没有更多
 - **结果不要写进本地消息缓存**：中间缺着的消息会让「本地补拉到哪」的判断出错；跳上下文用 `before_seq` / `after_seq` 以命中那条的 `seq` 为界拉
 - 单独限速 10 秒 20 次，做「边输边搜」要自己防抖
+
+## 12. 离线推送设备
+
+需要服务端 ≥ v1.29.0，接入文档 §5.20。站点开了「内置离线推送」后由服务端经阿里云推，App 只负责登记设备与点通知跳转。
+
+- 登记：`POST /devices {platform: android|ios, device_id, app_version}`，重复登记安全（按设备号 upsert，换人登录改归属）；每次登录连上后登记一次。Flutter SDK：调一次 `registerPushDevice`，之后自动登记与解绑
+- 解绑：登出时 `DELETE /devices/{device_id}`，**用当时的令牌另发、不等待、不换令牌**（登出时接入方后端多半已作废登录态，换令牌会误判被踢）。没发出去的记下来，**下次登记之前**先补发，顺序反了会把同一账号刚登记的设备删掉；旧令牌 401 就放弃。被封禁、踢下线、注销时服务端已删设备
+- 在线口径：有任一条长连接就不推。Flutter SDK 默认切后台断开（`disconnectInBackground`），JS SDK 不断开，网页、小程序开着时手机收不到
+- 通知参数：`im=1`、`conversation_id`、`conv_type`（c2c / group / service）、`peer` 或 `group_id`，值都是字符串；Flutter 用 `ImPushPayload.tryParse`。阿里云插件在不同平台给 Map 或 JSON 字符串，两种都要接
+- Android 建 `push_default` 通道；群推送不带 iOS 角标，App 回前台用总未读重设

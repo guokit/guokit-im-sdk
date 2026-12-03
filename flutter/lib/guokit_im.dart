@@ -4,6 +4,7 @@ library;
 export 'src/errors.dart';
 export 'src/guokit_im.dart' show GuokitIm, ImConfig;
 export 'src/models.dart';
+export 'src/push.dart' show ImPushPayload;
 export 'src/realtime.dart'
     show
         ImRealtime,

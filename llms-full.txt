@@ -4,8 +4,8 @@
 
 # IM 接入文档
 
-本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义七种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调。
-撤回、对方已读、文件与视频消息要站点在「IM 设置」打开才可用（默认关闭）。
+本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义七种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调；内置离线推送（阿里云移动推送，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 厂商通道，第一期只支持 Flutter App，§5.20）。
+撤回、对方已读、文件与视频消息、内置离线推送要站点在「IM 设置」打开才可用（默认关闭）。
 
 下文 `https://im.example.com` 代表你的 IM 服务域名，换成实际地址。
 
@@ -375,6 +375,8 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 | PUT / DELETE | `/groups/{group_id}/members/{user_id}` | 设管理员与禁言 / 移出 |
 | POST | `/groups/{group_id}/quit` | 退群 |
 | POST | `/groups/{group_id}/transfer` | 转让群主 |
+| POST | `/devices` | 登记离线推送设备（§5.20） |
+| DELETE | `/devices/{device_id}` | 解绑离线推送设备 |
 
 ### 5.1 发消息 `POST /messages`
 
@@ -845,6 +847,58 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 - 结果是搜索快照，**不要写进本地消息缓存**：中间缺着的消息会让「本地已经补拉到哪」的判断出错。
 - 网页访客与微信用户恒返回空列表。单独限速（§9），超出回 `IM_RATE_LIMITED`。
 
+### 5.20 离线推送设备
+
+站点在「IM 设置」打开「内置离线推送」后（默认关，并要先在「系统 → App 推送」配好阿里云移动推送），用户不在线时由 IM 服务端直接经阿里云推到手机通知栏，接入方不用再按 after_send 自推。**已经按 after_send 自推的接入方不要打开**，否则一条消息会弹两次。
+
+App 集成阿里云推送插件拿到 deviceId 后登记到当前用户名下：
+
+```json
+POST /devices
+{ "platform": "android", "device_id": "阿里云 deviceId", "app_version": "1.2.0" }
+```
+
+| 字段 | 说明 |
+|---|---|
+| `platform` | 必填，`android` 或 `ios`，其他回 400 `VALIDATION` |
+| `device_id` | 必填，≤128 字符 |
+| `app_version` | 可选，≤32 字符，只做排查用 |
+
+- 重复登记只刷新时间；同一台设备换人登录，归属改到最后登记的人。每人最多 10 台，超过删最久没登记的；180 天没登记过的自动清掉。
+- 登出时 `DELETE /devices/{device_id}`：只删自己名下的，不是自己的也回成功。被封禁、踢下线、注销时服务端会删掉该用户的全部设备（这时令牌已失效，App 发不出解绑）。
+- 没开内置推送时也可以登记：以后打开了不用用户重新登录。网页访客与微信用户登记回 400 `VALIDATION`（他们没有 App）。
+- **Flutter SDK 已封装**（0.20.0，§11）：`registerPushDevice` 登记一次即可，SDK 在每次登录连上后自动登记、登出时自动解绑，断网没解绑掉的下次补发。
+
+**推什么**
+
+| 场景 | 推给谁 | 标题 | 正文 |
+|---|---|---|---|
+| 单聊 | 接收方不在线、没开免打扰 | 接收方给发送方设的好友备注 → 发送方昵称 → user_id | 会话预览（同 §8.2 的口径） |
+| 客服 → 用户 | 同单聊（提示语、评价邀请、工单进展也推） | 客服名称，没设为「平台客服」 | 会话预览 |
+| 群聊 | 不在线的成员，去掉发送者；开了免打扰且没被 @ 的不推，@所有人时免打扰的也推 | 群名，没有为「群聊」 | `昵称：预览`；被 @ 的加前缀 `[有人@我] ` |
+
+- 用户 → 客服、发给访客与微信用户的不推；群变动消息、撤回不推。
+- 「通知不显示正文」打开后（默认关），正文换成「发来一条消息」（群为「昵称：发来一条消息」），消息内容不经过推送通道。
+- **同一人同一会话 5 秒内只推一条**，被合并的不补推（打开 App 会补拉到）；被 @ 的不受限。
+- iOS 角标：单聊与客服推送带接收方的总未读（同 §5.5）；**群推送不带角标**，App 回前台时用 `GET /unread` 重设。
+- 推送失败隔 2 秒重试一次，仍失败就放弃；IM 服务重启会丢掉还没发出的通知。消息本身不受影响，上线后照常补拉。
+
+**在线口径**：同 after_send 的 `to_online`——用户有任一条长连接就算在线、不推。网页或小程序开着也算在线。Flutter SDK 默认在 App 切到后台时断开长连接（`ImConfig.disconnectInBackground`），所以切后台立刻按离线推；JS SDK 切后台不断开，仍算在线。
+
+**点通知进会话**：通知附带的参数（值都是字符串）
+
+| 键 | 说明 |
+|---|---|
+| `im` | 恒为 `"1"`，用来区分 IM 通知与你自家的其他推送 |
+| `conversation_id` | 会话号 |
+| `conv_type` | `c2c` / `group` / `service`，同会话列表的 `type` |
+| `peer` | 单聊与客服：对方 user_id（客服为 `@cs` 或 `@cs:<主体标识>`） |
+| `group_id` | 群聊：群号 |
+
+Flutter SDK 用 `ImPushPayload.tryParse(extras)` 解析，不是 IM 的通知返回 null。
+
+**App 侧要做的**：Android 建一个 id 为 `push_default` 的通知通道（IM 通知走这个通道）；iOS 开 Push Notifications 能力并在阿里云上传推送证书。OPPO、vivo、华为的即时通讯类消息分类与小米的通知类别要在各厂商后台单独申请，不申请会被当成营销消息限量下发。
+
 ## 6. 长连接
 
 - 地址：`wss://im.example.com/api/im/v1/connect/websocket`
@@ -1007,7 +1061,7 @@ Future<void> pullConvChanges(ImStore store, ImApi api) async {
 
 ## 8. 回调
 
-在「IM 设置」配置：回调地址（http/https，建议 https）、回调密钥（≤128 字符，**务必设置**）、是否开启发送前回调、发送前回调失败策略（放行 / 拒绝，默认放行）、是否推送用户上下线（默认关闭，见 §8.4）、是否识别微信用户（默认关闭，见 §8.6）、是否推送用户举报（默认关闭，见 §8.8）、是否推送好友变化（默认关闭，见 §8.9）、是否推送群变化（默认关闭，见 §8.10）。
+在「IM 设置」配置：回调地址（http/https，建议 https）、回调密钥（≤128 字符，**务必设置**）、是否开启发送前回调、发送前回调失败策略（放行 / 拒绝，默认放行）、是否推送用户上下线（默认关闭，见 §8.4）、是否识别微信用户（默认关闭，见 §8.6）、是否推送用户举报（默认关闭，见 §8.8）、是否推送好友变化（默认关闭，见 §8.9）、是否推送群变化（默认关闭，见 §8.10）。同一页还有「内置离线推送」与「通知不显示正文」两个开关（默认关闭，见 §5.20），与回调互不依赖。
 
 所有回调都是 `POST`，`Content-Type: application/json`，请求头：
 
@@ -1063,6 +1117,8 @@ Future<void> pullConvChanges(ImStore store, ImApi api) async {
   不带 `to`、`to_online`、`to_source`、`to_unread_total`、`to_muted`。`offline_user_ids` 是发送时不在线的在群成员（去掉发送者；对该群开了免打扰且没被 @ 的不列），按它推离线即可；在线判断同 `to_online`。`at` 是过滤后的 @ 对象（含 `@all`），没有为空数组。群变动消息不产生 after_send。
 
 **离线推送建议**：`to_source` 为 `app`、`to_online === false` 且 `to_muted` 不为 `true` 时由接入方向厂商通道（APNs、FCM、各手机厂商）发通知，文字可用会话预览口径（text 取前 50 字、image「[图片]」、voice「[语音]」、file「[文件] 文件名」、video「[视频]」、location「[位置]」、custom 取 `desc`），iOS 的 badge 与 Android 厂商角标可直接用 `to_unread_total`。`to_online` 为 true 但 App 已退到后台时系统可能挂起连接，如需更稳可在 App 端结合前后台状态补本地通知。
+
+**站点开了内置离线推送（§5.20）时不要再自推**，否则同一条消息会弹两次；after_send 照常投递，审核、归档等其他用途不受影响。
 
 ### 8.3 验签（PHP）
 
@@ -1140,7 +1196,7 @@ Laravel 中用 `$request->getContent()` 取原始请求体、`$request->header(.
 | `service` | 客服（`@cs` 与 `@cs:<主体标识>`） | `from_source` / `to_source` |
 
 - 访客与微信用户只能与客服往来（访客能找开放了访客的客服主体，微信用户只有 `@cs`）：普通用户、服务端代发都不能给他们发消息，也不能给他们签令牌、封禁或解封（§4.4 的 `PATCH`），一律回 `IM_USER_NOT_FOUND`；§4.1、§4.2 导入撞上他们的 user_id 时不改资料（仍回成功；已注销的 user_id 单个导入则回 `IM_USER_NOT_FOUND`，见 §4.11）。要封禁、注销在 IM 后台操作。
-- 他们的消息照常走 before_send、after_send（访客还有上下线），内容审核、归档可沿用同一套逻辑；**不要给他们发离线推送**（没有设备；微信的回复由站点发回微信），也不要拿他们的 user_id 去自己的用户表里查。想让坐席知道微信用户是你的哪个会员，实现 §8.6。
+- 他们的消息照常走 before_send、after_send（访客还有上下线），内容审核、归档可沿用同一套逻辑；**不要给他们发离线推送**（没有设备；微信的回复由站点发回微信；内置离线推送也不推他们），也不要拿他们的 user_id 去自己的用户表里查。想让坐席知道微信用户是你的哪个会员，实现 §8.6。
 - 站点没开放网页客服时不会出现 `visitor`，没接微信渠道时不会出现 `wechat`。字段缺省（旧版本服务端）按 `app` 处理；将来可能增加取值，不认识的按「不是自己的用户」处理。
 
 ### 8.6 resolve_user（同步）：微信用户是哪个会员
@@ -1235,6 +1291,8 @@ Laravel 中用 `$request->getContent()` 取原始请求体、`$request->header(.
 | resolve_user | 超时 3 秒，不重试；同一微信用户 10 分钟内只问一次 |
 | after_send / message_recalled / user_state / cs_session / report / friend_changed / group_changed | 写入即投递，另有每分钟一轮兜底（每轮最多 100 条）；单次超时 5 秒；共 3 次（间隔约 1、5 分钟） |
 | 查询在线状态 | 每次 1–100 个 user_id |
+| 离线推送设备 | 每人最多 10 台，超出删最久没登记的；180 天没登记的自动清理 |
+| 内置离线推送 | 同一人同一会话 5 秒内只推一条（被 @ 的不受限）；失败重试 1 次，不落库 |
 | 下线判定 | 连接全部断开 30 秒后仍未重连才算下线并推 user_state |
 | Origin 白名单 | 最多 20 个 |
 | 消息保留 | 默认永久保留；运营方可在「IM 设置」配保留天数（最少 180 天），到期的消息、撤回记录每天凌晨删除。超期的消息补拉不到，会话列表的 `last_message` 可能为 null（会话仍在，未读按已删部分清零）。只清聊天记录，图片和文件不删；撤回的原文在保留期内只在 IM 后台可查 |
@@ -1354,6 +1412,8 @@ if (($d['to_source'] ?? 'app') === 'app' && !str_starts_with($d['to'], '@cs') &&
     queueOfflinePush($d['to'], $d['message']);
 }
 ```
+
+站点开了内置离线推送（§5.20）时，客服 → 用户方向由 IM 服务端推，不要再按上面自推；用户 → 客服方向内置推送也不推。
 
 平台客服发出的消息**不经过 before_send**（坐席是站点自己人），所以 before_send 里只会看到用户发给 `@cs` 的方向。其他客服主体的坐席是你方员工，他们的回复经过（§10.11）。
 
@@ -1569,7 +1629,7 @@ curl -X PUT https://im.example.com/api/imcs/v1/server/services/shop_1001 \
 | agents_online | 此刻在线的坐席数 | — |
 | agent_online | 该员工是否在线 | — |
 
-建议：`agent_external_id` 非空且 `agent_online` 为 `false` 时推那名员工；为空且 `agents_online` 为 `0` 时推该主体的全部员工。极少数查询失败的情况下后三项缺省，按 `0`、空串、`false` 处理。主体发给用户的消息，离线推送与普通客服消息相同。`after_send` 在分配之前产生：新接待的第一条还没有接待人。要知道后来分给了谁、有没有人回，用下面的回调，或隔一会儿查 `GET /services/{sid}/sessions`。
+建议：`agent_external_id` 非空且 `agent_online` 为 `false` 时推那名员工；为空且 `agents_online` 为 `0` 时推该主体的全部员工。极少数查询失败的情况下后三项缺省，按 `0`、空串、`false` 处理。主体发给用户的消息，离线推送与普通客服消息相同（开了内置离线推送时由 IM 服务端推，§5.20）。**内置离线推送不推员工手机**，员工侧仍按本节自推。`after_send` 在分配之前产生：新接待的第一条还没有接待人。要知道后来分给了谁、有没有人回，用下面的回调，或隔一会儿查 `GET /services/{sid}/sessions`。
 
 #### 坐席消息的审核与撤回（v1.21.0）
 
@@ -1600,7 +1660,7 @@ curl -X PUT https://im.example.com/api/imcs/v1/server/services/shop_1001 \
 
 公开仓库 <https://github.com/guokit/guokit-im-sdk> 提供 SDK、机器可读的接口规范与 AI 接入材料：
 
-- **Flutter 客户端 SDK** `guokit_im`（`flutter/`）：令牌续期、断线对账补拉、本地消息缓存（iOS / Android 用 SQLite，Web 用内存）、发送重试与去重、图片上传与链接过期重拉，本文 §6、§7 的规则它都已实现。0.5.0 起提供会话设置 `setPinned` / `setMuted` / `clearConversation` / `deleteConversation`，并自动处理 `conversation_changed` 推送与 `/conversations/changes` 补齐（§5.10、§5.11 的本地处理规则不用自己写）。0.7.0 起提供留言 `leaveCs` 与 `ImCsState.canLeave`（§10.9）。0.8.0 起提供撤回 `recall`、语音 `sendVoice` / `voiceUrl`、对方已读 `peerReadSeq`、正在输入 `sendTyping` / `onTyping`，并自动处理 `message_recalled` 推送与 `/recalls` 补齐（§5.12–§5.15）。0.9.0 起提供文件与视频 `sendFile` / `sendVideo`（按路径发时边读边传）、`fileUrl` / `videoUrl` / `videoCoverUrl` 与上传进度 `onSendProgress`（§5.1、§5.6，需要服务端 v1.19.0）；选文件、压缩转码、截封面、播放、下载由 App 自己做。0.10.0 起提供客服主体 `csUserId` / `ImConversation.serviceId` 与 `csState(serviceId: …)`（§10.11，需要服务端 v1.20.0）。0.11.0 Flutter 无改动，PHP 补齐客服主体的对账接口。0.19.0 起提供消息搜索 `searchMessages`（§5.19，需要服务端 v1.27.0），结果不写进本地缓存。
+- **Flutter 客户端 SDK** `guokit_im`（`flutter/`）：令牌续期、断线对账补拉、本地消息缓存（iOS / Android 用 SQLite，Web 用内存）、发送重试与去重、图片上传与链接过期重拉，本文 §6、§7 的规则它都已实现。0.5.0 起提供会话设置 `setPinned` / `setMuted` / `clearConversation` / `deleteConversation`，并自动处理 `conversation_changed` 推送与 `/conversations/changes` 补齐（§5.10、§5.11 的本地处理规则不用自己写）。0.7.0 起提供留言 `leaveCs` 与 `ImCsState.canLeave`（§10.9）。0.8.0 起提供撤回 `recall`、语音 `sendVoice` / `voiceUrl`、对方已读 `peerReadSeq`、正在输入 `sendTyping` / `onTyping`，并自动处理 `message_recalled` 推送与 `/recalls` 补齐（§5.12–§5.15）。0.9.0 起提供文件与视频 `sendFile` / `sendVideo`（按路径发时边读边传）、`fileUrl` / `videoUrl` / `videoCoverUrl` 与上传进度 `onSendProgress`（§5.1、§5.6，需要服务端 v1.19.0）；选文件、压缩转码、截封面、播放、下载由 App 自己做。0.10.0 起提供客服主体 `csUserId` / `ImConversation.serviceId` 与 `csState(serviceId: …)`（§10.11，需要服务端 v1.20.0）。0.11.0 Flutter 无改动，PHP 补齐客服主体的对账接口。0.19.0 起提供消息搜索 `searchMessages`（§5.19，需要服务端 v1.27.0），结果不写进本地缓存。0.20.0 起提供离线推送设备 `registerPushDevice` / `unregisterPushDevice`（连上后自动登记、登出自动解绑并补发）、通知参数解析 `ImPushPayload.tryParse` 与切后台断开 `ImConfig.disconnectInBackground`（默认开，§5.20，需要服务端 v1.29.0）；阿里云推送插件由 App 自己集成，接入示例见 `flutter/README.md`。
 - **JS 客户端 SDK** `@guokit/im`（`js/`，0.12.0 起）：浏览器、uni-app（微信小程序 / H5 / App）、微信原生小程序共用，能力与 Flutter SDK 对齐，本文 §6、§7 的规则都已实现；本地缓存默认落盘（浏览器 IndexedDB，uni-app / 小程序本地存储），公共电脑退出用 `logout({ clearCache: true })`。0.19.0 起提供消息搜索 `searchMessages`（§5.19，需要服务端 v1.27.0）。先从 GitHub Release 分发，装法、小程序与浏览器要配的项见 `js/README.md`。
 - **PHP 服务端 SDK** `guokit/im`（根目录 `composer.json`，代码在 `php/`）：本文 §4 的全部服务端接口与 §8 回调验签，PHP ≥ 8.0。
 - Flutter 与 PHP 先以 git 依赖分发，安装方式见仓库 README。
@@ -2979,6 +3039,53 @@ paths:
       responses:
         '200': { $ref: '#/components/responses/OkEmpty' }
         '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/devices:
+    post:
+      tags: [客户端]
+      operationId: registerPushDevice
+      summary: 登记离线推送设备
+      description: |
+        把 App 拿到的阿里云移动推送 deviceId 登记到令牌用户名下，IM 设置开了「内置离线推送」后，用户不在线时按它推通知。
+        同一设备换人登录改归属到新用户；每人最多 10 台，超过删最久没登记的；重复登记刷新登记时间。
+        `platform` 只认 `android` / `ios`，`device_id` 必填且 ≤128，否则 400 `VALIDATION`；访客与微信渠道用户回 400。
+        没开内置推送时照常登记，以后开了不用重新登录。封禁、踢下线、注销时服务端删该用户全部设备。
+      security: [{ UserToken: [] }]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [platform, device_id]
+              properties:
+                platform: { type: string, enum: [android, ios] }
+                device_id: { type: string, maxLength: 128, description: 阿里云移动推送 deviceId }
+                app_version: { type: string, maxLength: 32 }
+      responses:
+        '200': { $ref: '#/components/responses/OkEmpty' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/devices/{device_id}:
+    parameters:
+      - name: device_id
+        in: path
+        required: true
+        schema: { type: string, maxLength: 128 }
+    delete:
+      tags: [客户端]
+      operationId: unregisterPushDevice
+      summary: 解绑离线推送设备
+      description: 只删令牌用户名下的这台设备；不是本人的也返回成功。退出登录时调。
+      security: [{ UserToken: [] }]
+      responses:
+        '200': { $ref: '#/components/responses/OkEmpty' }
         '401': { $ref: '#/components/responses/TokenInvalid' }
         '403': { $ref: '#/components/responses/LicenseError' }
         '500': { $ref: '#/components/responses/Internal' }

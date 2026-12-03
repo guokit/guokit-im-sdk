@@ -6,12 +6,15 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:flutter/widgets.dart'
+    show AppLifecycleState, WidgetsBinding, WidgetsBindingObserver;
 import 'package:http/http.dart' as http;
 
 import 'api.dart';
 import 'errors.dart';
 import 'friends.dart';
 import 'models.dart';
+import 'push.dart';
 import 'realtime.dart';
 import 'store.dart';
 import 'store_factory.dart';
@@ -28,6 +31,7 @@ class ImConfig {
     this.store,
     this.httpClient,
     this.realtimeFactory,
+    this.disconnectInBackground = true,
   });
 
   /// IM 服务地址，如 `https://im.example.com`。长连接地址由它推导（https → wss）。
@@ -44,6 +48,19 @@ class ImConfig {
 
   /// 长连接实现（测试注入），默认 centrifuge。
   final ImRealtimeFactory? realtimeFactory;
+
+  /// App 切到后台（`paused`）时断开长连接、回前台重连并对账。默认开：连接还活着时服务端
+  /// 按在线算，既不发离线推送、用户也看不到消息。只对 iOS / Android 生效（接入文档 §5.20）。
+  final bool disconnectInBackground;
+}
+
+/// 前后台切换的监听，一次登录一个。
+class _Lifecycle with WidgetsBindingObserver {
+  _Lifecycle(this.onChange);
+  final void Function(AppLifecycleState) onChange;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => onChange(state);
 }
 
 /// 一次登录的全部状态，登出整套作废：换号后旧账号的在途请求、回调都落不到新账号上。
@@ -66,6 +83,13 @@ class _Session {
   StreamSubscription<ImRealtimeEvent>? rtSub;
   String? rtToken;
   bool kicked = false;
+
+  /// 本次登录已登记过推送设备（每次登录连上后登记一次，失败下次连上再试）。
+  bool pushRegistered = false;
+
+  /// App 在后台：在途的连接、换令牌回来后都不再连。
+  bool background = false;
+  _Lifecycle? lifecycle;
 
   /// 连续 3500 换令牌重连的次数，连上后清零；到上限就停（防止 provider 一直给坏令牌时死循环）。
   int authRetries = 0;
@@ -123,6 +147,23 @@ class GuokitIm {
   String? _closing;
 
   static const int _maxAuthRetries = 2;
+
+  /// 推送设备，登出后仍保留：下次登录连上后自动登记。
+  ({String deviceId, String platform, String? appVersion})? _pushDevice;
+
+  /// 登出时没解绑掉的设备（内存一份，io 平台另落盘一份）。
+  PendingUnbind? _pending;
+  bool _pendingLoaded = false;
+
+  /// 登出时发出的解绑还没回来：下次登记前要等它，否则同一账号重登时它晚到会删掉刚登记的设备。
+  Future<void>? _unbinding;
+
+  /// 补发解绑用的接口层：不挂在任何一次登录上，登出时不作废。
+  late final ImApi _detachedApi = ImApi(
+    baseUrl: config.baseUrl,
+    tokens: TokenManager(() => throw StateError('补发解绑不换令牌')),
+    client: _client,
+  );
 
   // ---------------- 状态与事件 ----------------
 
@@ -282,6 +323,7 @@ class GuokitIm {
         if (_live(s)) _sendProgress.add(p);
       },
     );
+    _watchLifecycle(s);
     return s;
   }
 
@@ -289,11 +331,17 @@ class GuokitIm {
   /// 还没返回的调用抛 [StateError]，还在发的消息以 failed / `UNKNOWN` 完成、不发事件。
   ///
   /// 还没完成的 [login] 一并取消，那次调用正常返回但不会登录上。
-  Future<void> logout({bool clearCache = false}) {
+  Future<void> logout({bool clearCache = false}) =>
+      _logout(clearCache: clearCache, unbindPush: true);
+
+  Future<void> _logout({required bool clearCache, required bool unbindPush}) {
     _gen++;
     _loggingIn = null;
     final s = _s;
-    if (s != null) return _close(s, clearCache: clearCache);
+    if (s != null) {
+      if (unbindPush) _unbindOnLogout(s);
+      return _close(s, clearCache: clearCache);
+    }
     // 上一次登出还在收尾（或收尾失败）：等它，要清缓存的接着清。
     final left = _closing;
     if (!clearCache || left == null) return _serial(() async {});
@@ -307,6 +355,7 @@ class GuokitIm {
   Future<void> _close(_Session s, {required bool clearCache}) {
     _s = null;
     _closing = s.me;
+    _unwatchLifecycle(s);
     s.sync.close();
     s.friends.close();
     s.api.invalidate();
@@ -352,9 +401,9 @@ class GuokitIm {
     } catch (_) {}
   }
 
-  /// 登出并关闭全部事件流与 HTTP 客户端，之后不能再用。
+  /// 登出并关闭全部事件流与 HTTP 客户端，之后不能再用。不解绑推送设备：销毁实例不等于用户登出。
   Future<void> dispose() async {
-    await logout();
+    await _logout(clearCache: false, unbindPush: false);
     if (config.httpClient == null) _client.close();
     for (final c in [
       _newMessage,
@@ -372,6 +421,155 @@ class GuokitIm {
     ]) {
       await c.close();
     }
+  }
+
+  // ---------------- 离线推送 ----------------
+
+  /// 把阿里云推送的 deviceId 交给 SDK（接入文档 §5.20）。SDK 记住它，在每次登录连上后自动登记、
+  /// [logout] 时自动解绑；没登录时只记不发。[platform] 为 `android` 或 `ios`。
+  ///
+  /// 已登录且已连上时立刻登记，接口失败照常抛出（下次连上会自动重试）。
+  Future<void> registerPushDevice({
+    required String deviceId,
+    required String platform,
+    String? appVersion,
+  }) async {
+    final id = deviceId.trim();
+    if (id.isEmpty || id.length > 128) {
+      throw ArgumentError.value(deviceId, 'deviceId', '必填，最长 128');
+    }
+    if (platform != 'android' && platform != 'ios') {
+      throw ArgumentError.value(platform, 'platform', '只能是 android 或 ios');
+    }
+    _pushDevice = (deviceId: id, platform: platform, appVersion: appVersion);
+    final s = _s;
+    if (s == null || s.kicked || _state != ImConnectionState.connected) return;
+    await _registerPush(s, rethrowErrors: true);
+  }
+
+  /// 解绑并忘掉推送设备（用户在 App 里关掉通知时用）。登出不用调，[logout] 会自动解绑。
+  Future<void> unregisterPushDevice() async {
+    final dev = _pushDevice;
+    _pushDevice = null;
+    final s = _s;
+    if (dev == null || s == null || s.kicked) return;
+    s.pushRegistered = false;
+    await _call((s) => s.api.unregisterDevice(dev.deviceId));
+  }
+
+  Future<void> _registerPush(_Session s, {bool rethrowErrors = false}) async {
+    final dev = _pushDevice;
+    if (dev == null || !_live(s) || s.kicked) return;
+    s.pushRegistered = true;
+    try {
+      // 先补上次登出没解绑掉的：顺序不能反，同一账号重登后再拿旧令牌去删会删掉刚登记的设备。
+      await _flushPendingUnbind();
+      if (!_live(s) || s.kicked || !identical(_pushDevice, dev)) return;
+      await s.api.registerDevice(
+        platform: dev.platform,
+        deviceId: dev.deviceId,
+        appVersion: dev.appVersion,
+      );
+    } catch (e) {
+      if (_live(s)) s.pushRegistered = false;
+      if (e is ImKickedOutException) _kick(s);
+      if (rethrowErrors) rethrow;
+    }
+  }
+
+  /// 登出时解绑：同步取缓存的令牌另发一个请求，**不等待**——中间插 await，A 登出途中 B 登入
+  /// 会把 B 的会话一起关掉。被踢的跳过（服务端已删设备），没取到过令牌的发不了。
+  void _unbindOnLogout(_Session s) {
+    final dev = _pushDevice;
+    final token = s.tokens.cached?.token;
+    if (dev == null || s.kicked || token == null || token.isEmpty) return;
+    final p = (deviceId: dev.deviceId, token: token);
+    _pending = p;
+    _pendingLoaded = true;
+    final prev = _unbinding ?? Future<void>.value();
+    late final Future<void> f;
+    f = prev.then((_) async {
+      await writePendingUnbind(p);
+      await _sendPendingUnbind(p);
+    }).whenComplete(() {
+      if (identical(_unbinding, f)) _unbinding = null;
+    });
+    _unbinding = f;
+    unawaited(f);
+  }
+
+  /// 等在途的登出解绑，再补发还记着的那条。
+  Future<void> _flushPendingUnbind() async {
+    final inflight = _unbinding;
+    if (inflight != null) await inflight;
+    if (!_pendingLoaded) {
+      _pendingLoaded = true;
+      _pending ??= await readPendingUnbind();
+    }
+    final p = _pending;
+    if (p != null) await _sendPendingUnbind(p);
+  }
+
+  /// 发一次解绑。成功或旧令牌已失效（401）就删记录；断网、超时、服务端出错留着下次再补。
+  Future<void> _sendPendingUnbind(PendingUnbind p) async {
+    var done = false;
+    try {
+      await _detachedApi.unregisterDeviceWith(p.token, p.deviceId);
+      done = true;
+    } on ImApiException catch (e) {
+      done = e.httpStatus == 401;
+    } catch (_) {}
+    if (done && identical(_pending, p)) {
+      _pending = null;
+      await writePendingUnbind(null);
+    }
+  }
+
+  // ---------------- 前后台 ----------------
+
+  void _watchLifecycle(_Session s) {
+    if (!config.disconnectInBackground) return;
+    try {
+      final binding = WidgetsBinding.instance;
+      final l = _Lifecycle((st) => _onLifecycle(s, st));
+      binding.addObserver(l);
+      s.lifecycle = l;
+      s.background = binding.lifecycleState == AppLifecycleState.paused;
+    } catch (_) {
+      // 没有 binding（纯 Dart 测试、后台 isolate）：不跟前后台。
+    }
+  }
+
+  void _unwatchLifecycle(_Session s) {
+    final l = s.lifecycle;
+    s.lifecycle = null;
+    if (l == null) return;
+    try {
+      WidgetsBinding.instance.removeObserver(l);
+    } catch (_) {}
+  }
+
+  /// 只认 `paused`：Web 与桌面不会进这个状态，不断开。Android 打开选文件等外部页面也会断开再重连。
+  void _onLifecycle(_Session s, AppLifecycleState st) {
+    if (!_live(s)) return;
+    if (st == AppLifecycleState.paused) {
+      if (s.background) return;
+      s.background = true;
+      final rt = s.rt;
+      if (rt != null) unawaited(rt.disconnect().catchError((Object _) {}));
+      _setState(ImConnectionState.disconnected);
+    } else if (st == AppLifecycleState.resumed && s.background) {
+      s.background = false;
+      if (s.kicked) return; // 被踢的不再连，否则状态卡在 connecting
+      s.authRetries = 0;
+      unawaited(_connect(s));
+    }
+  }
+
+  @visibleForTesting
+  void debugLifecycle(AppLifecycleState st) {
+    final s = _s;
+    if (s != null) _onLifecycle(s, st);
   }
 
   // ---------------- 会话与消息 ----------------
@@ -1141,7 +1339,7 @@ class GuokitIm {
   }
 
   Future<void> _connect(_Session s) async {
-    if (!_live(s)) return;
+    if (!_live(s) || s.background) return;
     _setState(ImConnectionState.connecting);
     final String token;
     try {
@@ -1154,6 +1352,10 @@ class GuokitIm {
       return;
     }
     if (!_live(s) || s.kicked) return;
+    if (s.background) {
+      _setState(ImConnectionState.disconnected);
+      return;
+    }
     var rt = s.rt;
     if (rt == null) {
       final factory = config.realtimeFactory ?? CentrifugeRealtime.new;
@@ -1181,6 +1383,9 @@ class GuokitIm {
           _setState(ImConnectionState.connected);
           unawaited(s.sync.reconcile());
           if (s.friends.used) unawaited(s.friends.reconcile());
+          if (!s.pushRegistered && _pushDevice != null) {
+            unawaited(_registerPush(s));
+          }
         case ImRealtimeDisconnected(:final code):
           if (code == 3503) {
             _kick(s);
@@ -1214,6 +1419,10 @@ class GuokitIm {
       final t = await s.tokens.refresh(stale: s.rtToken);
       final rt = s.rt;
       if (!_live(s) || s.kicked || rt == null) return;
+      if (s.background) {
+        _setState(ImConnectionState.disconnected);
+        return;
+      }
       s.rtToken = t;
       rt.setToken(t);
       await rt.connect();

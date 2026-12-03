@@ -157,6 +157,7 @@ const more = nextCursor ? await im.searchMessages('周五', { conversationId: co
 - 本地缓存只存最近的一部分（见「本地缓存」），没发成功的附件消息冷启动后会丢；自己实现 `ImPlatform` 时不给 `storage` 就只在内存。
 - 录音、播放、选文件、转码、截封面由你自己做。
 - 群里没有对方已读与正在输入（服务端第一期不做）。
+- 不支持服务端的内置离线推送（接入文档 §5.20，第一期只有 Flutter App）：小程序与网页没有厂商通道；uni-app App 端切后台不断开长连接，连接还在时服务端按在线算、不推。
 
 ## 排查
 

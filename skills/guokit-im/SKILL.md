@@ -60,6 +60,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 19. **对方已读只由 `POST /conversations/{id}/read` 推进**，一键清未读、清空、发消息都不算；打开会话时不要因为本地未读是 0 就不调。
 20. **文件与视频默认关闭**：`GET /me` 的 `features.file_max_mb` / `video_max_mb` 为 0 就不要显示入口，发之前按它在本地判断大小。文件的扩展名要和内容对得上（对照表见接入文档 §5.6）；视频只收 mp4 / mov，先转成 H.264 的 MP4，放不了的给下载。没有封面就不要带 `cover_attachment_id`。
 21. **搜索结果不要写进本地消息缓存**（`GET /messages/search` / `searchMessages`）：它是跳着的快照，混进本地会让「补拉到哪」的判断以为中间已经有了；撤回的、清空前的本来就搜不到，不用自己再滤。
+22. **内置离线推送与自推只能选一个**：站点开了「内置离线推送」（接入文档 §5.20）时，接入方后端不要再按 after_send 推，否则一条消息弹两次。App 登记阿里云 deviceId（`POST /devices`，Flutter SDK 是 `registerPushDevice`），登出解绑不能等它返回、也不能走 401 换令牌；Android 要建 `push_default` 通知通道；群推送不带角标，回前台用总未读重设。
 
 ## 选型提示
 

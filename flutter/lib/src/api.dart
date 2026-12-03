@@ -659,6 +659,40 @@ class ImApi {
     return d['ticket_no'] as String;
   }
 
+  /// `POST /devices`：登记离线推送设备（接入文档 §5.20）。
+  Future<void> registerDevice({
+    required String platform,
+    required String deviceId,
+    String? appVersion,
+  }) => _json(
+    'POST',
+    '/devices',
+    body: {
+      'platform': platform,
+      'device_id': deviceId,
+      if (appVersion != null && appVersion.isNotEmpty)
+        'app_version': appVersion,
+    },
+  );
+
+  /// `DELETE /devices/{device_id}`：解绑本人名下的设备。
+  Future<void> unregisterDevice(String deviceId) =>
+      _json('DELETE', '/devices/${Uri.encodeComponent(deviceId)}');
+
+  /// 用给定令牌解绑，**不换令牌重试**：登出与补发用，这时接入方后端多半已作废登录态，
+  /// 再调 provider 会误判成被踢。
+  Future<void> unregisterDeviceWith(
+    String token,
+    String deviceId, {
+    Duration timeout = const Duration(seconds: 6),
+  }) async {
+    final r = http.Request(
+      'DELETE',
+      _uri('/devices/${Uri.encodeComponent(deviceId)}'),
+    )..headers['Authorization'] = 'Bearer $token';
+    await _once(r, timeout);
+  }
+
   bool _invalid = false;
 
   /// 登出时调：在途请求的结果作废，不再换令牌重试——否则会拿新账号的令牌重发旧账号的请求。
