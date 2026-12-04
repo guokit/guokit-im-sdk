@@ -140,7 +140,7 @@ if let p = ImPushPayload.tryParse(userInfo) {
 - `onXxx` 改为 `xxxStream`（`AsyncStream`）
 - 按字节发送的 `sendXxxBytes` 改为 `Data` 重载（`sendImage(to:data:)`）
 - 时长用秒（`TimeInterval`）
-- 方法都是 `async`（登录、发送、拉取都要 `await`，`login` 与 `logout` 还会 `throws`）
+- 方法基本都是 `async throws`，调用写 `try await`；`friends()`、`friend(_:)` 是同步 `throws`，但 `GuokitIM` 是 actor，外部调用照样要 `await`
 - 模型是 `Sendable` 的 `struct`，加 `Equatable`
 
 ## 示例 App

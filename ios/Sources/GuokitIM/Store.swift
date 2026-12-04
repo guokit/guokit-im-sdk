@@ -173,8 +173,17 @@ extension ImStore {
         try await setReadSeq(conversationId, readSeq: readSeq, readCseq: nil)
     }
 
-    public func messages(_ conversationId: Int, beforeSeq: Int? = nil, limit: Int = 30) async throws -> [ImMessage] {
-        try await messages(conversationId, beforeSeq: beforeSeq, limit: limit)
+    // 签名与协议要求不同：同签名的扩展会变成默认实现，自定义存储漏写时自调自无限递归。
+    public func messages(_ conversationId: Int) async throws -> [ImMessage] {
+        try await messages(conversationId, beforeSeq: nil, limit: 30)
+    }
+
+    public func messages(_ conversationId: Int, beforeSeq: Int?) async throws -> [ImMessage] {
+        try await messages(conversationId, beforeSeq: beforeSeq, limit: 30)
+    }
+
+    public func messages(_ conversationId: Int, limit: Int) async throws -> [ImMessage] {
+        try await messages(conversationId, beforeSeq: nil, limit: limit)
     }
 }
 

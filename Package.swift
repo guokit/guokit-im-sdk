@@ -11,7 +11,7 @@ let package = Package(
         .library(name: "GuokitIM", targets: ["GuokitIM"]),
     ],
     dependencies: [
-        .package(url: "https://github.com/centrifugal/centrifuge-swift", from: "0.11.0"),
+        .package(url: "https://github.com/centrifugal/centrifuge-swift", .upToNextMinor(from: "0.11.0")),
     ],
     targets: [
         .target(
