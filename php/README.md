@@ -4,20 +4,9 @@
 
 ## 安装
 
-仓库尚未发布到 Packagist，用 VCS 方式引入。在你项目的 `composer.json` 里加：
-
-```json
-{
-  "repositories": [
-    { "type": "vcs", "url": "https://github.com/guokit/guokit-im-sdk" }
-  ],
-  "require": {
-    "guokit/im": "^0.16"
-  }
-}
+```bash
+composer require guokit/im
 ```
-
-然后 `composer update guokit/im`。
 
 ## 快速上手
 

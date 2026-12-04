@@ -15,7 +15,7 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 
 ## SDK
 
-三个 SDK 共用仓库版本号，当前 `v0.20.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（`guokit_im`），JS 发 npm（`@guokit-dev/im`），PHP 先以 git 依赖分发；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
+三个 SDK 共用仓库版本号，当前 `v0.20.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（`guokit_im`），JS 发 npm（`@guokit-dev/im`），PHP 发 Packagist（`guokit/im`）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
 
 ```yaml
 # Flutter：pubspec.yaml
@@ -23,10 +23,9 @@ dependencies:
   guokit_im: ^0.20.0
 ```
 
-```json
-// PHP：composer.json
-"repositories": [{ "type": "vcs", "url": "https://github.com/guokit/guokit-im-sdk" }],
-"require": { "guokit/im": "^0.16" }
+```bash
+# PHP
+composer require guokit/im
 ```
 
 ```php
