@@ -8,7 +8,6 @@
 // - Dart 的 `unawaited(im.login(..))` / `unawaited(im.logout())` 改成 `startLogin` / `startLogout`：只做同步前缀并返回任务，
 //   与 Dart「调用当下就执行到第一个 await」一致；`Task { await im.login(..) }` 做不到这一点（何时上 actor 不确定）。
 // - Dart 断言 `await im.login(...)` 一返回就已连上；这里长连接事件由另一个任务投递，先 `pump()` 再断言。
-// - 「没登录时拉黑抛 StateError」：拉黑属片 9，换成同样走 `_call` 的 `features()`。
 // - Dart 断网用 `http.ClientException`，这里抛 `URLError`。
 import XCTest
 @testable import GuokitIM
@@ -357,7 +356,7 @@ final class SwitchTests: XCTestCase {
     }
 
     func testConcurrentLoginSameUserOneConnectionNotLoggedInThrowsState() async throws {
-        await facadeThrows(ImStateError.self) { try await self.im.features() }
+        await facadeThrows(ImStateError.self) { try await self.im.block("u2") }
         async let x: Void = im.login("A")
         async let y: Void = im.login("A")
         _ = try await (x, y)

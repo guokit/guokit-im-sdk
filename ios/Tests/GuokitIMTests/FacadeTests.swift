@@ -3,7 +3,8 @@
 // 门面 GuokitIM：MemoryImStore + FakeRealtime + URLProtocol 拦 HTTP。替身与辅助都带 Facade / facade 前缀。
 //
 // 与 Dart 的不可直译处：
-// - 不翻的用例：客服（rateCs / leaveCs）、举报（report）属片 9；「好友：调过 friends() 才对账…」也属片 9（好友簿未做）。
+// - 客服（rateCs / leaveCs）、举报（report）、好友这四条用例片 9 补上：登录后先 settle 再记请求数——Dart 在断言之间没有 await，
+//   这里有，登录触发的对账请求可能正好落在中间。
 // - Dart 的 `settle()`（pumpEventQueue ×3 + idle）改成「睡 20ms + 等门面内部任务与同步队列排空」×3：
 //   URLProtocol 与事件流投递都是真并发，没有可泵的事件队列。
 // - Dart 的 `listen` 改成订阅 `xxxStream` 的收集任务（`facadeCollect`）；断言前都先 settle，收集任务追上。
@@ -150,6 +151,11 @@ func facadeThrows<E: Error>(
 
 private func facadeJSON(_ v: Any) -> Data { try! JSONSerialization.data(withJSONObject: v) }
 
+/// 请求体按 JSON 对象解出来比较。
+private func facadeObject(_ d: Data) -> NSDictionary? {
+    (try? JSONSerialization.jsonObject(with: d)) as? NSDictionary
+}
+
 private func facadeMsg(_ conv: Int, _ seq: Int) -> [String: Any] {
     ["id": conv * 100 + seq, "conversation_id": conv, "seq": seq, "from": "u9", "type": "text",
      "content": ["text": "s\(seq)"], "client_msg_id": "c\(conv)-\(seq)", "created_at": "2026-11-20 10:00:00"]
@@ -187,6 +193,9 @@ private final class FacadeServer: @unchecked Sendable {
     private var _changed: [Int: [String: Any]] = [:]
     private var _recalled: [[String: Any]] = []
     private var _gate: FacadeGate<Void>?
+    private var _friendsServer = true
+    private var _leaveBody = Data()
+    private var _reportBody = Data()
 
     var requests: [String] { locked { _requests } }
     var recalled: [[String: Any]] {
@@ -198,6 +207,12 @@ private final class FacadeServer: @unchecked Sendable {
         set { locked { _gate = newValue } }
     }
     func setMax(_ conv: Int, _ seq: Int) { locked { _serverMax[conv] = seq } }
+    var friendsServer: Bool {
+        get { locked { _friendsServer } }
+        set { locked { _friendsServer = newValue } }
+    }
+    var leaveBody: Data { locked { _leaveBody } }
+    var reportBody: Data { locked { _reportBody } }
 
     private func settingsOfLocked(_ id: Int) -> [String: Any] {
         if let s = _changed[id] { return s }
@@ -244,7 +259,15 @@ private final class FacadeServer: @unchecked Sendable {
         let pathConv = convIndex.flatMap { $0 + 1 < parts.count ? Int(parts[$0 + 1]) : nil }
 
         let data: Any
-        if path.hasSuffix("/messages/search") {
+        if path.hasSuffix("/friends") {
+            if !friendsServer { return (404, Data("not found".utf8)) }
+            data = ["items": [["user_id": "u9", "nickname": "九", "remark": "老九", "group_ids": [3], "mutual": true,
+                               "created_at": "2026-11-27 10:00:00"]],
+                    "next_cursor": ""]
+        } else if path.hasSuffix("/leave") {
+            locked { _leaveBody = body }
+            data = ["ticket_no": "T1"]
+        } else if path.hasSuffix("/messages/search") {
             if (q["keyword"] ?? "").trimmingCharacters(in: .whitespaces).isEmpty {
                 return (400, facadeJSON(["code": "VALIDATION", "message": "keyword 必填", "data": [String: Any]()]))
             }
@@ -252,6 +275,9 @@ private final class FacadeServer: @unchecked Sendable {
             mine["from"] = "u1"
             data = ["items": [["conversation_id": 1, "message": mine], ["conversation_id": 7, "message": facadeMsg(7, 3)]],
                     "next_cursor": "aToxMQ"]
+        } else if path.hasSuffix("/reports") {
+            locked { _reportBody = body }
+            data = ["report_id": 9, "duplicated": false]
         } else if let conv = pathConv, path.hasSuffix("/conversations/\(conv)/messages") {
             let (floor, end): (Int, Int) = locked {
                 let f = max(clearOfLocked(conv), Int(q["after_seq"] ?? "0") ?? 0)
@@ -648,6 +674,78 @@ final class FacadeTests: XCTestCase {
         state = await im.connectionState
         XCTAssertEqual(providerCalls.value, 4)
         XCTAssertEqual(state, .connected)
+    }
+
+    func testRateCsOutOfRangeOrLongCommentThrowsArgumentNoRequest() async throws {
+        try await im.login("u1")
+        await settle()
+        let before = requests.count
+        await facadeThrows(ImArgumentError.self) { try await self.im.rateCs(1, 6) }
+        await facadeThrows(ImArgumentError.self) {
+            try await self.im.rateCs(1, 5, comment: String(repeating: "字", count: 201))
+        }
+        XCTAssertEqual(requests.count, before)
+    }
+
+    func testReportSubmitsAndReturnsIdOmittedOptionalsNotSent() async throws {
+        try await im.login("u1")
+        let r = try await im.report("u2", "harass", detail: "骚扰", messageIds: [11, 12], block: true)
+        XCTAssertEqual(r.reportId, 9)
+        XCTAssertEqual(r.duplicated, false)
+        XCTAssertEqual(facadeObject(server.reportBody), [
+            "target": "u2", "reason": "harass", "detail": "骚扰", "message_ids": [11, 12], "block": true,
+        ] as NSDictionary)
+        _ = try await im.report("u3", "ad")
+        XCTAssertEqual(facadeObject(server.reportBody), ["target": "u3", "reason": "ad"] as NSDictionary)
+    }
+
+    func testLeaveCsTrimsSubmitsReturnsTicketInvalidThrowsArgumentNoRequest() async throws {
+        try await im.login("u1")
+        let ticket = try await im.leaveCs(name: " 张三 ", phone: " 138 0000 0000 ")
+        XCTAssertEqual(ticket, "T1")
+        XCTAssertEqual(facadeObject(server.leaveBody), [
+            "contact_name": "张三", "contact_phone": "138 0000 0000",
+        ] as NSDictionary)
+        await settle()
+        let before = requests.count
+        await facadeThrows(ImArgumentError.self) { try await self.im.leaveCs(name: "张三", phone: " ") }
+        await facadeThrows(ImArgumentError.self) { try await self.im.leaveCs(phone: "12a45") }
+        await facadeThrows(ImArgumentError.self) { try await self.im.leaveCs(phone: "1234") }
+        await facadeThrows(ImArgumentError.self) {
+            try await self.im.leaveCs(name: String(repeating: "字", count: 51), phone: "13800000000")
+        }
+        await facadeThrows(ImArgumentError.self) {
+            try await self.im.leaveCs(email: String(repeating: "a", count: 120) + "@b.cn")
+        }
+        XCTAssertEqual(requests.count, before)
+    }
+
+    func testFriendsReconcileOnlyAfterFriendsCalledRemovedClearsRemarkOldServerNoFriendsOk() async throws {
+        let snaps = facadeCollect(im.friendsChangedStream)
+        try await im.login("u1")
+        await settle()
+        XCTAssertTrue(requests.filter { $0.contains("/friends") }.isEmpty)
+        let first = try await im.friends()
+        XCTAssertTrue(first.isEmpty)
+        await settle()
+        let f = try await im.friend("u9")
+        XCTAssertEqual(f?.remark, "老九")
+        let c1 = try await im.conversations()
+        XCTAssertEqual(c1.first?.peer.remark, "老九")
+        XCTAssertEqual(snaps.value.last?.map(\.userId), ["u9"])
+
+        rt.emit(facadePub(["event": "friend_changed", "action": "removed", "friend": ["user_id": "u9"]]))
+        await settle()
+        let gone = try await im.friend("u9")
+        XCTAssertNil(gone)
+        let c2 = try await im.conversations()
+        XCTAssertEqual(c2.first?.peer.remark, "")
+
+        server.friendsServer = false
+        rt.emit(.connected)
+        await settle()
+        let c3 = try await im.conversations()
+        XCTAssertFalse(c3.isEmpty)
     }
 
     // 片 7 留下的建议：同一条消息发送成功后推送再到，本地只存一条（走真 ImSync）。

@@ -4,6 +4,7 @@
 // 与 Dart 的不可直译处：
 // - Dart 的在途 `Future` 改用 `Task`；「完成后清空在途标记」用自增序号代替 `identical` 判断。
 // - Dart 的 `whenComplete` 回写缓存改成任务体里回到 actor 写：写回发生在等待方拿到结果之前，与 Dart 一致。
+// - Dart 门面登出时同步读 `cached`；actor 属性要 await，另给一个锁保护的同步副本 `cachedNow`（门面登出解绑推送用）。
 import Foundation
 
 /// 接入方取令牌的回调：从自家后端拿一个 IM 用户令牌。
@@ -21,7 +22,12 @@ actor TokenManager {
     /// 距过期不足这么久就视为过期，主动换新，少吃一次 401。
     static let expiryMargin: TimeInterval = 60
 
-    private var token: ImToken?
+    private var token: ImToken? {
+        didSet { mirror.set(token) }
+    }
+
+    /// `token` 的同步副本，给不能 await 的地方读。
+    private let mirror = TokenMirror()
     private var inflight: Task<ImToken, Error>?
     /// 在途任务的序号：完成时只清掉自己那一个在途标记（对应 Dart 的 `identical(_inflight, created)`）。
     private var inflightSeq = 0
@@ -31,6 +37,9 @@ actor TokenManager {
 
     /// 当前缓存的令牌（可能已过期），没有为 nil。只读，不触发获取。
     var cached: ImToken? { token }
+
+    /// 同 `cached`，不用 await（门面登出时同步取缓存令牌另发解绑，中间不能插 await）。
+    nonisolated var cachedNow: ImToken? { mirror.get() }
 
     /// 取可用令牌：有换新在途就等它；缓存为空或快过期就换新；否则直接返回缓存。
     func current() async throws -> String {
@@ -89,5 +98,23 @@ actor TokenManager {
     private func finish(seq: Int, gen: Int, token nt: ImToken?) {
         if let nt = nt, gen == generation { token = nt }
         if seq == inflightSeq { inflight = nil }
+    }
+}
+
+/// 令牌缓存的同步副本。
+private final class TokenMirror: @unchecked Sendable {
+    private let lock = NSLock()
+    private var token: ImToken?
+
+    func set(_ t: ImToken?) {
+        lock.lock()
+        token = t
+        lock.unlock()
+    }
+
+    func get() -> ImToken? {
+        lock.lock()
+        defer { lock.unlock() }
+        return token
     }
 }

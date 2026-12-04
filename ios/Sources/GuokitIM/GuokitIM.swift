@@ -25,6 +25,13 @@
 // - Dart 的 `StateError` / `ArgumentError` 改成 `ImStateError` / `ImArgumentError`。
 // - 带文件的发送：Dart 的路径版收 `String`，这里收 `URL`（须是本地文件地址），内部取 `path` 交给发送层。
 //   Dart 的 `Duration` 改成 `TimeInterval`（秒）、`Uint8List` 改成 `Data`、`Map<String, dynamic>` 改成 `[String: JSONValue]`。
+// - Dart 返回 record 的方法（`friendRequests`、`addFriend`、`createGroup`、`blocks`、`report` 等）这里返回带标签的元组，标签同 Dart 字段名。
+// - Dart 同步的 `friends()` / `friend()` / `setFriendAddPolicy` / `setGroupMember` / `rateCs` / `leaveCs` 的参数校验：
+//   这里都是 actor 方法（外部要 await），校验仍在发请求、核登录之前，抛 `ImArgumentError`。
+// - 登出解绑推送：Dart 同步读 `tokens.cached`；`TokenManager` 是 actor，这里读它的同步副本 `cachedNow`，
+//   照样在登出的同步前缀里取到令牌、另起任务解绑，不插 await。
+// - 推送登记：Dart `_registerPush` 同步执行到第一个 await（先置 `pushRegistered`）；这里拆成同步前缀 + 返回的任务，口径相同。
+// - 「未解绑记录」文件的目录可注入（内部 init，测试用），默认 `Application Support`，见 Push.swift。
 import Foundation
 #if canImport(UIKit)
 import UIKit
@@ -95,7 +102,10 @@ final class ImSession: @unchecked Sendable {
     var rtToken: String?
     var kicked = false
 
-    // TODO(片 9)：好友簿 `friends`、推送登记标记 `pushRegistered`。
+    var friends: FriendBook!
+
+    /// 本次登录已登记过推送设备（每次登录连上后登记一次，失败下次连上再试）。
+    var pushRegistered = false
 
     /// App 在后台：在途的连接、换令牌回来后都不再连。
     var background = false
@@ -135,9 +145,24 @@ final class ImSession: @unchecked Sendable {
 /// guokit IM 客户端门面。方法名与 Flutter `GuokitIm` 一一对应。
 public actor GuokitIM {
     public init(config: ImConfig) {
+        self.init(config: config, pushPending: PushPendingFile())
+    }
+
+    /// 测试用：「未解绑记录」放到指定目录。
+    init(config: ImConfig, pushPendingDirectory: @escaping @Sendable () throws -> URL) {
+        self.init(config: config, pushPending: PushPendingFile(directory: pushPendingDirectory))
+    }
+
+    private init(config: ImConfig, pushPending: PushPendingFile) {
         self.config = config
         store = config.store ?? createDefaultStore()
-        client = config.httpClient ?? URLSession(configuration: .ephemeral)
+        let client = config.httpClient ?? URLSession(configuration: .ephemeral)
+        self.client = client
+        self.pushPending = pushPending
+        detachedApi = ImApi(
+            baseURL: config.baseURL,
+            tokens: TokenManager({ throw ImStateError("补发解绑不换令牌") }),
+            session: client)
     }
 
     public nonisolated let config: ImConfig
@@ -184,8 +209,20 @@ public actor GuokitIM {
     private var spawnSeq: UInt64 = 0
     private var typingSeq: UInt64 = 0
 
-    // TODO(片 9)：推送设备 `_pushDevice`、未解绑记录 `_pending` / `_pendingLoaded`、在途解绑 `_unbinding`、
-    // 补发解绑用的 `_detachedApi`（不挂在任何一次登录上）。
+    /// 推送设备，登出后仍保留：下次登录连上后自动登记。
+    private var pushDevice: ImPushDevice?
+
+    /// 登出时没解绑掉的设备（内存一份，另落盘一份）。
+    private var pending: PendingUnbind?
+    private var pendingLoaded = false
+    private let pushPending: PushPendingFile
+
+    /// 登出时发出的解绑还没回来：下次登记前要等它，否则同一账号重登时它晚到会删掉刚登记的设备。
+    private var unbinding: (id: UInt64, task: Task<Void, Never>)?
+    private var unbindSeq: UInt64 = 0
+
+    /// 补发解绑用的接口层：不挂在任何一次登录上，登出时不作废。
+    private let detachedApi: ImApi
 
     // MARK: - 状态与事件
 
@@ -233,12 +270,14 @@ public actor GuokitIM {
     /// 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。
     public nonisolated var groupChangedStream: AsyncStream<ImGroupChange> { groupChanged.stream() }
 
-    /// 内部任务与同步队列都排空时返回（测试用，对应 Dart 的 `idle`）。
+    /// 内部任务、在途解绑、同步队列与好友队列都排空时返回（测试用，对应 Dart 的 `idle`）。
     func idle() async {
         while true {
             for t in Array(spawned.values) { await t.value }
+            await unbinding?.task.value
             await current?.sync.idle()
-            if spawned.isEmpty { return }
+            await current?.friends.idle()
+            if spawned.isEmpty && unbinding == nil { return }
         }
     }
 
@@ -341,12 +380,33 @@ public actor GuokitIM {
             onTyping: { [weak self, weak s] id, from, ttl in
                 guard let self, let s else { return }
                 await self.showTyping(s, id, from, ttl)
+            },
+            onFriendPush: { [weak self, weak s] ev in
+                guard let self, let s else { return }
+                await self.onFriendPush(s, ev)
+            },
+            onGroupTip: { [weak self, weak s] m in
+                guard let self, let s else { return }
+                await self.groupTip(s, m)
             }
-            // TODO(片 9)：onFriendPush 交给好友簿与 friendRequest / friendGroupsChanged；
-            // onGroupTip 发 groupChanged（ImGroupChange：action / operator / targets 取自 content）。
         )
         let sync = s.sync!
-        // TODO(片 9)：好友簿 FriendBook（onFriends → friendsChanged、onConversations → 快照、onKickedOut → kick）。
+        s.friends = FriendBook(
+            api: s.api,
+            store: s.store,
+            onFriends: { [weak self, weak s] list in
+                guard let self, let s else { return }
+                await self.friendsSnapshot(s, list)
+            },
+            onConversations: { [weak self, weak s] in
+                guard let self, let s else { return }
+                await self.emitSnapshot(s)
+            },
+            onKickedOut: { [weak self, weak s] in
+                guard let self, let s else { return }
+                await self.kick(s)
+            }
+        )
         s.sender = ImSender(
             api: s.api,
             store: s.store,
@@ -389,7 +449,7 @@ public actor GuokitIM {
         gen += 1
         loggingIn = nil
         if let s = current {
-            // TODO(片 9)：unbindPush 为 true 时 `_unbindOnLogout(s)`（同步取缓存令牌另发解绑、不等待）。
+            if unbindPush { unbindOnLogout(s) }
             return close(s, clearCache: clearCache)
         }
         // 上一次登出还在收尾（或收尾失败）：等它，要清缓存的接着清。
@@ -407,7 +467,7 @@ public actor GuokitIM {
         closing = s.me
         unwatchLifecycle(s)
         s.sync.close()
-        // TODO(片 9)：s.friends.close()
+        s.friends.close()
         s.api.invalidate()
         s.store.invalidate()
         let tokens = s.tokens
@@ -474,8 +534,93 @@ public actor GuokitIM {
 
     // MARK: - 离线推送
 
-    // TODO(片 9)：registerPushDevice(deviceId:platform:appVersion:)、unregisterPushDevice()、
-    // _registerPush / _unbindOnLogout / _flushPendingUnbind / _sendPendingUnbind。
+    /// 把阿里云推送的 deviceId 交给 SDK（接入文档 §5.20）。SDK 记住它，在每次登录连上后自动登记、
+    /// `logout` 时自动解绑；没登录时只记不发。`platform` 为 `android` 或 `ios`。
+    ///
+    /// 已登录且已连上时立刻登记，接口失败照常抛出（下次连上会自动重试）。
+    public func registerPushDevice(deviceId: String, platform: String, appVersion: String? = nil) async throws {
+        let id = deviceId.trimmingCharacters(in: .whitespacesAndNewlines)
+        if id.isEmpty || id.utf16.count > 128 {
+            throw ImArgumentError("deviceId 必填，最长 128：\(deviceId)")
+        }
+        if platform != "android" && platform != "ios" {
+            throw ImArgumentError("platform 只能是 android 或 ios：\(platform)")
+        }
+        pushDevice = ImPushDevice(deviceId: id, platform: platform, appVersion: appVersion)
+        guard let s = current, !s.kicked, state == .connected else { return }
+        try await registerPush(s, rethrowErrors: true)?.value
+    }
+
+    /// 解绑并忘掉推送设备（用户在 App 里关掉通知时用）。登出不用调，`logout` 会自动解绑。
+    public func unregisterPushDevice() async throws {
+        let dev = pushDevice
+        pushDevice = nil
+        guard let dev, let s = current, !s.kicked else { return }
+        s.pushRegistered = false
+        try await call { s in try await s.api.unregisterDevice(dev.deviceId) }
+    }
+
+    /// 同步前缀（核设备与会话、置 `pushRegistered`）在调用当下完成，其余放进返回的任务；没得登记返回 nil。
+    private func registerPush(_ s: ImSession, rethrowErrors: Bool = false) -> Task<Void, Error>? {
+        guard let dev = pushDevice, live(s), !s.kicked else { return nil }
+        s.pushRegistered = true
+        return Task { [self] in
+            do {
+                // 先补上次登出没解绑掉的：顺序不能反，同一账号重登后再拿旧令牌去删会删掉刚登记的设备。
+                await flushPendingUnbind()
+                guard live(s), !s.kicked, pushDevice === dev else { return }
+                try await s.api.registerDevice(platform: dev.platform, deviceId: dev.deviceId, appVersion: dev.appVersion)
+            } catch {
+                if live(s) { s.pushRegistered = false }
+                if error is ImKickedOutError { kick(s) }
+                if rethrowErrors { throw error }
+            }
+        }
+    }
+
+    /// 登出时解绑：同步取缓存的令牌另发一个请求，**不等待**——中间插 await，A 登出途中 B 登入
+    /// 会把 B 的会话一起关掉。被踢的跳过（服务端已删设备），没取到过令牌的发不了。
+    private func unbindOnLogout(_ s: ImSession) {
+        guard let dev = pushDevice, !s.kicked, let token = s.tokens.cachedNow?.token, !token.isEmpty else { return }
+        let p = PendingUnbind(deviceId: dev.deviceId, token: token)
+        pending = p
+        pendingLoaded = true
+        let prev = unbinding?.task
+        unbindSeq += 1
+        let id = unbindSeq
+        let t = Task { [self] in
+            await prev?.value
+            pushPending.write(p)
+            await sendPendingUnbind(p)
+            if unbinding?.id == id { unbinding = nil }
+        }
+        unbinding = (id, t)
+    }
+
+    /// 等在途的登出解绑，再补发还记着的那条。
+    private func flushPendingUnbind() async {
+        if let inflight = unbinding?.task { await inflight.value }
+        if !pendingLoaded {
+            pendingLoaded = true
+            if pending == nil { pending = pushPending.read() }
+        }
+        if let p = pending { await sendPendingUnbind(p) }
+    }
+
+    /// 发一次解绑。成功或旧令牌已失效（401）就删记录；断网、超时、服务端出错留着下次再补。
+    private func sendPendingUnbind(_ p: PendingUnbind) async {
+        var done = false
+        do {
+            try await detachedApi.unregisterDeviceWith(p.token, p.deviceId)
+            done = true
+        } catch let e as ImApiError {
+            done = e.httpStatus == 401
+        } catch {}
+        if done && pending === p {
+            pending = nil
+            pushPending.write(nil)
+        }
+    }
 
     // MARK: - 前后台
 
@@ -741,21 +886,318 @@ public actor GuokitIM {
         }
     }
 
-    // TODO(片 9)：block / unblock / blocks、report / reportReasons。
+    public func block(_ userId: String) async throws {
+        try await call { s in try await s.api.block(userId) }
+    }
+
+    public func unblock(_ userId: String) async throws {
+        try await call { s in try await s.api.unblock(userId) }
+    }
+
+    public func blocks(offset: Int? = nil, limit: Int? = nil) async throws -> (items: [ImBlockItem], hasMore: Bool) {
+        try await call { s in try await s.api.blocks(offset: offset, limit: limit) }
+    }
+
+    /// 举报用户（接入文档 §5.16）。`reason` 取 `reportReasons` 之一；`messageIds` 是对方发的消息 id
+    /// （最多 10 条，同一会话），作证据存快照；`block` 为 true 时同时拉黑。
+    /// 对同一个人已有待处理的举报时返回原单（duplicated 为 true）。每人每天最多新建 20 张，超出是 IM_RATE_LIMITED。
+    public func report(
+        _ target: String, _ reason: String, detail: String? = nil, messageIds: [Int]? = nil, block: Bool = false
+    ) async throws -> (reportId: Int, duplicated: Bool) {
+        try await call { s in
+            try await s.api.report(target, reason, detail: detail, messageIds: messageIds, block: block)
+        }
+    }
 
     // MARK: - 好友
 
-    // TODO(片 9)：friends() / friend(_:) / friendRequests / addFriend / acceptFriend / rejectFriend / deleteFriend /
-    // setFriend / friendGroups / createFriendGroup / updateFriendGroup / deleteFriendGroup / setFriendAddPolicy、_onFriendPush。
+    //
+    // 好友只缓存在内存：冷启动为空，调过 friends() 后每次连上全量重拉一次（最多 6 个请求）。
+
+    /// 先返回内存快照（按 userId 升序），同时在后台全量对账（结果经 `friendsChangedStream` 推出）。
+    public func friends() throws -> [ImFriend] {
+        let s = try session()
+        s.friends.used = true
+        s.friends.reconcile()
+        return s.friends.snapshot()
+    }
+
+    /// 只查内存缓存。
+    public func friend(_ userId: String) throws -> ImFriend? {
+        try session().friends.get(userId)
+    }
+
+    /// `box`：`in` 收到的（默认）、`out` 发出的；按最近更新时间倒序。待处理超过 30 天为 expired。
+    public func friendRequests(box: String = "in", cursor: String? = nil, limit: Int? = nil) async throws
+        -> (items: [ImFriendRequest], nextCursor: String?)
+    {
+        try await call { s in try await s.api.friendRequests(box, cursor: cursor, limit: limit) }
+    }
+
+    /// 加好友。status 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。
+    /// 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 `ImApiError`。
+    public func addFriend(_ target: String, message: String? = nil) async throws -> (status: String, requestId: Int?) {
+        try await call { s in
+            let r = try await s.api.addFriend(target, message: message)
+            if r.status == "friend" && s.friends.used {
+                s.friends.reconcile()  // 推送会到，这里兜底
+            }
+            return r
+        }
+    }
+
+    /// 同意申请，返回新好友。
+    public func acceptFriend(_ requestId: Int) async throws -> ImFriend {
+        try await call { s in
+            let f = try await s.api.acceptFriend(requestId)
+            await s.friends.apply("added", f).value
+            return f
+        }
+    }
+
+    /// 拒绝申请，不通知对方。
+    public func rejectFriend(_ requestId: Int) async throws {
+        try await call { s in try await s.api.rejectFriend(requestId) }
+    }
+
+    /// 删除好友，只删我这一侧（对方列表里我还在）。
+    public func deleteFriend(_ target: String) async throws {
+        try await call { s in
+            try await s.api.deleteFriend(target)
+            await s.friends.apply("removed", s.friends.get(target) ?? ImFriend(userId: target)).value
+        }
+    }
+
+    /// 改备注与分组：不传不改，`remark` 传空串清空，`groupIds` 传空数组移出全部分组。
+    public func setFriend(_ target: String, remark: String? = nil, groupIds: [Int]? = nil) async throws -> ImFriend {
+        try await call { s in
+            let f = try await s.api.setFriend(target, remark: remark, groupIds: groupIds)
+            await s.friends.apply("updated", f).value
+            return f
+        }
+    }
+
+    public func friendGroups() async throws -> [ImFriendGroup] {
+        try await call { s in try await s.api.friendGroups() }
+    }
+
+    public func createFriendGroup(_ name: String) async throws -> ImFriendGroup {
+        try await call { s in try await s.api.createFriendGroup(name) }
+    }
+
+    public func updateFriendGroup(_ id: Int, name: String? = nil, sort: Int? = nil) async throws -> ImFriendGroup {
+        try await call { s in try await s.api.updateFriendGroup(id, name: name, sort: sort) }
+    }
+
+    /// 删分组，好友不删；好友项里残留的这个 id 下次对账时去掉。
+    public func deleteFriendGroup(_ id: Int) async throws {
+        try await call { s in
+            try await s.api.deleteFriendGroup(id)
+            if s.friends.used { s.friends.reconcile() }
+        }
+    }
+
+    /// 加好友方式：0 需要验证、1 任何人直接加、2 不允许任何人加。
+    public func setFriendAddPolicy(_ policy: Int) async throws {
+        if policy < 0 || policy > 2 {
+            throw ImArgumentError("policy 只能是 0、1、2：\(policy)")
+        }
+        try await call { s in try await s.api.setFriendAddPolicy(policy) }
+    }
+
+    private func onFriendPush(_ s: ImSession, _ ev: [String: JSONValue]) {
+        guard live(s) else { return }
+        // 推送处理不能抛出去：字段类型不对的直接忽略。
+        switch ev["event"]?.stringValue {
+        case "friend_request":
+            if case .object(let r)? = ev["request"], let req = try? ImFriendRequest.fromServer(JSONValue.anyObject(r)) {
+                friendRequest.emit(req)
+            }
+        case "friend_changed":
+            let action: String
+            switch ev["action"] {
+            case nil, .null?: action = ""
+            case .string(let a)?: action = a
+            default: return
+            }
+            if case .object(let f)? = ev["friend"], let fr = try? ImFriend.fromServer(JSONValue.anyObject(f)) {
+                s.friends.apply(action, fr)
+            }
+        case "friend_groups_changed":
+            friendGroupsChanged.emit(())
+        default:
+            break
+        }
+    }
+
+    private func friendsSnapshot(_ s: ImSession, _ list: [ImFriend]) {
+        if live(s) { friendsChanged.emit(list) }
+    }
 
     // MARK: - 群
 
-    // TODO(片 9)：createGroup / group / updateGroup / dismissGroup / groupMembers / addGroupMembers / removeGroupMember /
-    // setGroupMember / quitGroup / transferGroup。
+    //
+    // 群资料与成员不缓存，每次调接口。群变动走 `groupChangedStream`（本地会话的群信息已就地更新）。需要 IM 服务端 v1.25.0 及以上。
+
+    /// 建群：`members` 不含自己，≤50。跳过的人在 skipped 里（not_found / disabled / blocked / not_friend）。
+    public func createGroup(name: String? = nil, avatarUrl: String? = nil, members: [String]) async throws
+        -> (group: ImGroup, skipped: [ImGroupSkipped])
+    {
+        try await call { s in
+            let r = try await s.api.createGroup(name: name, avatarUrl: avatarUrl, members: members)
+            s.sync.reconcile()
+            return r
+        }
+    }
+
+    /// 群资料与我的角色；已退群也能看。
+    public func group(_ groupId: String) async throws -> ImGroup {
+        try await call { s in try await s.api.group(groupId) }
+    }
+
+    /// 改群资料与公告（群主、管理员），只改传了的。
+    public func updateGroup(
+        _ groupId: String, name: String? = nil, avatarUrl: String? = nil, notice: String? = nil,
+        muteAll: Bool? = nil, inviteAdminOnly: Bool? = nil
+    ) async throws -> ImGroup {
+        var body: [String: JSONValue] = [:]
+        if let name { body["name"] = .string(name) }
+        if let avatarUrl { body["avatar_url"] = .string(avatarUrl) }
+        if let notice { body["notice"] = .string(notice) }
+        if let muteAll { body["mute_all"] = .bool(muteAll) }
+        if let inviteAdminOnly { body["invite_admin_only"] = .bool(inviteAdminOnly) }
+        return try await call { s in try await s.api.updateGroup(groupId, body) }
+    }
+
+    /// 解散（群主）。
+    public func dismissGroup(_ groupId: String) async throws {
+        try await call { s in try await s.api.dismissGroup(groupId) }
+    }
+
+    /// 在群成员，按进群先后翻页。
+    public func groupMembers(_ groupId: String, cursor: String? = nil, limit: Int? = nil) async throws
+        -> (items: [ImGroupMember], nextCursor: String?)
+    {
+        try await call { s in try await s.api.groupMembers(groupId, cursor: cursor, limit: limit) }
+    }
+
+    /// 拉人，≤50，直接进群。超人数上限抛 `ImApiError`（`IM_GROUP_FULL`）。
+    public func addGroupMembers(_ groupId: String, _ userIds: [String]) async throws
+        -> (added: [String], skipped: [ImGroupSkipped])
+    {
+        try await call { s in try await s.api.addGroupMembers(groupId, userIds) }
+    }
+
+    /// 移出：群主能移出任何人，管理员只能移出成员。
+    public func removeGroupMember(_ groupId: String, _ userId: String) async throws {
+        try await call { s in try await s.api.removeGroupMember(groupId, userId) }
+    }
+
+    /// 设管理员（`role` 0 / 1，只有群主）或禁言（`muteMinutes` 0 解除，最多 43200）。
+    public func setGroupMember(_ groupId: String, _ userId: String, role: Int? = nil, muteMinutes: Int? = nil)
+        async throws
+    {
+        if let role, role != 0 && role != 1 {
+            throw ImArgumentError("role 只能是 0 或 1，转让群主用 transferGroup：\(role)")
+        }
+        try await call { s in try await s.api.setGroupMember(groupId, userId, role: role, muteMinutes: muteMinutes) }
+    }
+
+    /// 退群；群主要先转让（只剩自己时等于解散）。
+    public func quitGroup(_ groupId: String) async throws {
+        try await call { s in try await s.api.quitGroup(groupId) }
+    }
+
+    /// 转让群主，原群主变成员。
+    public func transferGroup(_ groupId: String, _ userId: String) async throws {
+        try await call { s in try await s.api.transferGroup(groupId, userId) }
+    }
+
+    private func groupTip(_ s: ImSession, _ m: ImMessage) {
+        guard live(s) else { return }
+        let t = m.content
+        func text(_ v: JSONValue?) -> String {
+            guard let v, !v.isNull else { return "" }
+            return SJ.dartString(v)
+        }
+        groupChanged.emit(ImGroupChange(
+            conversationId: m.conversationId!,
+            groupId: m.groupId ?? "",
+            action: text(t["action"]),
+            operator: text(t["operator"]),
+            targets: (t["targets"]?.arrayValue ?? []).map(SJ.dartString),
+            message: m))
+    }
 
     // MARK: - 客服
 
-    // TODO(片 9)：csState / handoffCs / rateCs / leaveCs。
+    /// 当前客服接待状态，用于客服会话页顶部的「排队中，前面还有 N 位」状态条。
+    /// 服务端不推送，建议进入客服会话、收到客服新消息时各刷新一次。站点没装客服时抛 `ImApiError`。
+    ///
+    /// `serviceId` 是客服主体标识（`conversation.serviceId`），不传或空串是平台客服；
+    /// 其他主体需要 IM 服务端 v1.20.0，旧服务端会忽略它、给平台客服的状态。
+    public func csState(serviceId: String? = nil) async throws -> ImCsState {
+        try await call { s in try await s.api.csState(serviceId: serviceId) }
+    }
+
+    /// 转人工（只有平台客服支持），返回转完的状态（排队中或坐席接待中）；当前没有机器人接待时什么都不做，返回当前状态。
+    /// 需要 IM 服务端 v1.12.0 及以上，旧服务端上抛 `ImApiError`。
+    public func handoffCs() async throws -> ImCsState {
+        try await call { s in try await s.api.csHandoff() }
+    }
+
+    /// 评价一次已结束的接待。`sessionId` 取评价邀请消息（`custom`，`content["data"]["kind"] == "imcs_rating"`）
+    /// 里的 `content["data"]["session_id"]`；`rating` 为 1–5、`comment` 去首尾空白后 ≤200 字，不满足抛 `ImArgumentError`。
+    /// 重复评价、评别人的或未结束的接待抛 `ImApiError`（`VALIDATION`「无法评价」），可把卡片置为已评价。
+    /// 评语长度在这里先拦：服务端超长同样回 `VALIDATION`，不拦的话接入方会把没存上的评价当成已评价。
+    public func rateCs(_ sessionId: Int, _ rating: Int, comment: String? = nil) async throws {
+        if rating < 1 || rating > 5 {
+            throw ImArgumentError("评分须为 1–5：\(rating)")
+        }
+        if let comment, comment.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.count > 200 {
+            throw ImArgumentError("评语不能超过 200 字")
+        }
+        try await call { s in try await s.api.csRate(sessionId, rating, comment: comment) }
+    }
+
+    /// 没有坐席在时留联系方式（只有平台客服支持），把这次排队立刻转成留言，返回单号。`ImCsState.canLeave` 为 true 时再给用户表单；
+    /// 留言内容不用另填，就是用户这次在会话里说的话。
+    ///
+    /// `phone` 与 `email` 至少填一项，都去首尾空白：称呼 ≤50 字，电话为 5–30 位数字、`+`、`-`、空格，
+    /// 邮箱 ≤120 字节；不满足抛 `ImArgumentError`，邮箱格式由服务端校验。
+    ///
+    /// 成功后这次排队结束（状态变 `.none`），会收到一条带单号的系统消息，请再取一次 `csState`。
+    /// 已经转成留言的再调，只更新那张单的联系方式。
+    ///
+    /// 抛 `ImApiError`：`VALIDATION`（有坐席在、还没说过话、留言已处理完、格式不对；没装工单或没开留言时
+    /// `httpStatus` 为 404），直接显示 `message`；`IM_RATE_LIMITED` 是每小时 5 次，**不要按
+    /// `isTemporary` 自动重试**；其余的提示稍后再试。需要 IM 服务端 v1.13.0 及以上。
+    public func leaveCs(name: String? = nil, phone: String? = nil, email: String? = nil) async throws -> String {
+        let ws = CharacterSet.whitespacesAndNewlines
+        let n = name?.trimmingCharacters(in: ws) ?? ""
+        let p = phone?.trimmingCharacters(in: ws) ?? ""
+        let e = email?.trimmingCharacters(in: ws) ?? ""
+        if p.isEmpty && e.isEmpty {
+            throw ImArgumentError("电话与邮箱至少填一项")
+        }
+        if n.unicodeScalars.count > 50 {
+            throw ImArgumentError("称呼不能超过 50 字")
+        }
+        if !p.isEmpty && !Self.isLeavePhone(p) {
+            throw ImArgumentError("电话须为 5–30 位数字、+、-、空格")
+        }
+        if e.utf8.count > 120 {
+            throw ImArgumentError("邮箱不能超过 120 字节")
+        }
+        return try await call { s in try await s.api.csLeave(name: n, phone: p, email: e) }
+    }
+
+    /// `^[0-9+\- ]{5,30}$`
+    private static func isLeavePhone(_ p: String) -> Bool {
+        let chars = Array(p.unicodeScalars)
+        guard (5...30).contains(chars.count) else { return false }
+        return chars.allSatisfy { ("0"..."9").contains($0) || $0 == "+" || $0 == "-" || $0 == " " }
+    }
 
     // MARK: - 发送
     //
@@ -1017,7 +1459,10 @@ public actor GuokitIM {
             s.authRetries = 0
             setState(.connected)
             s.sync.reconcile()
-            // TODO(片 9)：好友簿用过时对账；有推送设备且本次登录还没登记时登记。
+            if s.friends.used { s.friends.reconcile() }
+            if !s.pushRegistered && pushDevice != nil, let t = registerPush(s) {
+                spawn { _ = try? await t.value }
+            }
         case .disconnected(let code, _):
             if code == 3503 {
                 kick(s)

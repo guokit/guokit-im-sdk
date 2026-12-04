@@ -434,7 +434,7 @@ final class ImSync: @unchecked Sendable {
 }
 
 /// 读推送 / 接口原始对象的字段，对应 Dart 的 `as` 强转：类型不对就抛 `ImParseError`。
-private enum SJ {
+enum SJ {
     static func fail(_ key: String, _ want: String) -> ImParseError { ImParseError("字段 \(key) 应为 \(want)") }
 
     /// `(m[k] as num).toInt()`
