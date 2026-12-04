@@ -1,6 +1,14 @@
 # CHANGELOG
 
-三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit-dev/im`）共用仓库版本号。
+四个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、PHP `guokit/im`、JS `@guokit-dev/im`）共用仓库版本号。
+
+## v0.21.0 — 2026-12-05
+
+iOS 原生 Swift SDK 首发。**需要服务端 ≥ v1.8.0**，各功能的服务端版本要求同 Flutter。JS、Flutter、PHP 本版无改动、不重发。
+
+- **iOS**：新增 `GuokitIM`，用 Swift Package Manager 安装（`.package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.21.0")`，product `GuokitIM`），iOS 15+、Xcode 16+。能力对齐 Flutter v0.20.0：令牌续期、断线对账补拉、SQLite 本地缓存、失败手动重发与去重、图片 / 语音 / 文件 / 视频、撤回、对方已读、正在输入、消息搜索、好友、群聊、平台客服、离线推送设备登记与 `ImPushPayload.tryParse`、切后台断开 `disconnectInBackground`（默认开）。命名差异：`onXxx` 改为 `xxxStream`（`AsyncStream`），字节版发送改为 `Data` 重载，时长用秒，方法为 `async`
+- **示例 App**：`ios/Example`（SwiftUI）：登录、会话列表、单聊、撤回、失败重发、已读与连接状态
+- 文档：新增 `ios/README.md`；根 README、接入文档 §11、`llms.txt`、`llms-full.txt` 同步，能力清单里的离线推送改为 Flutter 与 iOS 原生 App
 
 ## v0.20.1 — 2026-12-04
 

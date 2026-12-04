@@ -7,6 +7,7 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 | 内容 | 位置 |
 |---|---|
 | Flutter 客户端 SDK `guokit_im`（iOS / Android 本地缓存，Web 内存缓存） | [flutter/](flutter/README.md) |
+| iOS 原生客户端 SDK `GuokitIM`（Swift，SPM，iOS 15+） | [ios/](ios/README.md) |
 | JS 客户端 SDK `@guokit-dev/im`（浏览器、uni-app、微信小程序） | [js/](js/README.md) |
 | PHP 服务端 SDK `guokit/im`（PHP ≥ 8.0） | [php/](php/README.md) |
 | 接入文档（人读） | [docs/IM接入文档.md](docs/IM接入文档.md) |
@@ -15,12 +16,17 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 
 ## SDK
 
-三个 SDK 共用仓库版本号，当前 `v0.20.1`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（`guokit_im`），JS 发 npm（`@guokit-dev/im`），PHP 发 Packagist（`guokit/im`）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
+四个 SDK 共用仓库版本号，当前 `v0.21.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（`guokit_im`），iOS 原生 SDK 走 Swift Package Manager（推 tag 即发布），JS 发 npm（`@guokit-dev/im`），PHP 发 Packagist（`guokit/im`）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
 
 ```yaml
 # Flutter：pubspec.yaml
 dependencies:
   guokit_im: ^0.20.0
+```
+
+```swift
+// iOS 原生：Package.swift
+.package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.21.0")   // product: GuokitIM
 ```
 
 ```bash
@@ -38,6 +44,12 @@ $im->upsertUser('u1001', '张三');
 final im = GuokitIm(ImConfig(baseUrl: 'https://im.example.com', tokenProvider: fetchImTokenFromYourBackend));
 await im.login('u1001');
 await im.sendText('u1002', '你好');
+```
+
+```swift
+let im = GuokitIM(config: ImConfig(baseURL: URL(string: "https://im.example.com")!, tokenProvider: fetchImTokenFromYourBackend))
+try await im.login("u1001")
+try await im.sendText(to: "u1002", text: "你好")
 ```
 
 ```ts
@@ -74,7 +86,7 @@ await im.sendText('u1002', '你好')
    # {"code":0,"message":"ok","data":{"token":"…","expires_at":"2026-11-27 10:00:00"}}
    ```
 
-4. **客户端连长连接**（Flutter / Web 用官方 `centrifuge` SDK，令牌作为 `token`），每次连上都按会话 `max_seq` 对账补拉。
+4. **客户端连长连接**（Flutter / Web 用官方 `centrifuge` SDK，iOS 用 `centrifuge-swift`，令牌作为 `token`），每次连上都按会话 `max_seq` 对账补拉。
 5. **发一条消息**：
 
    ```bash
