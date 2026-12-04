@@ -1,4 +1,4 @@
-# @guokit/im · JS 客户端 SDK
+# @guokit-dev/im · JS 客户端 SDK
 
 guokit IM 的客户端 SDK，一套代码用在浏览器、uni-app（微信小程序 / H5 / App）、微信原生小程序。令牌续期、断线重连与对账补拉、消息去重、发送重试、附件上传与链接续期、撤回与已读同步都已包好；界面由你自己写。
 
@@ -15,11 +15,11 @@ guokit IM 的客户端 SDK，一套代码用在浏览器、uni-app（微信小�
 
 ## 安装
 
-还没发 npm，从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取：
+npm 装：`npm i @guokit-dev/im`。HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取：
 
 | 工程 | 用哪个 |
 |---|---|
-| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i https://github.com/guokit/guokit-im-sdk/releases/download/v0.19.0/guokit-im-0.19.0.tgz`，然后 `import { GuokitIm } from '@guokit/im'` |
+| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境仍可用 Releases 里的 `guokit-im-0.19.0.tgz` |
 | HBuilderX、不用 npm 的 uni-app Vue3 | 把 `guokit-im.esm.js` 放进工程，`import { GuokitIm, uniPlatform } from '@/libs/guokit-im.esm.js'` |
 | 微信原生小程序、webpack 工程 | 把 `guokit-im.min.js` 放进工程，`const { GuokitIm, uniPlatform } = require('./guokit-im.min.js')` |
 | 浏览器 `<script>` | `guokit-im.min.js`，得到全局 `GuokitIm`（`new GuokitIm.GuokitIm({…})`） |
@@ -29,7 +29,7 @@ uni-app Vue3 工程的源码目录里**不要用** `guokit-im.min.js`：Vite 把
 ## 上手
 
 ```ts
-import { GuokitIm, ImKickedOutError, uniPlatform } from '@guokit/im'
+import { GuokitIm, ImKickedOutError, uniPlatform } from '@guokit-dev/im'
 
 const im = new GuokitIm({
   baseUrl: 'https://im.example.com',

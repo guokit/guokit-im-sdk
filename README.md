@@ -7,7 +7,7 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 | 内容 | 位置 |
 |---|---|
 | Flutter 客户端 SDK `guokit_im`（iOS / Android 本地缓存，Web 内存缓存） | [flutter/](flutter/README.md) |
-| JS 客户端 SDK `@guokit/im`（浏览器、uni-app、微信小程序） | [js/](js/README.md) |
+| JS 客户端 SDK `@guokit-dev/im`（浏览器、uni-app、微信小程序） | [js/](js/README.md) |
 | PHP 服务端 SDK `guokit/im`（PHP ≥ 8.0） | [php/](php/README.md) |
 | 接入文档（人读） | [docs/IM接入文档.md](docs/IM接入文档.md) |
 | OpenAPI 3.1 规范（可导入 Postman / Apifox） | [spec/openapi.yaml](spec/openapi.yaml) |
