@@ -2,6 +2,13 @@
 
 三个 SDK（Flutter `guokit_im`、PHP `guokit/im`、JS `@guokit-dev/im`）共用仓库版本号。
 
+## v0.20.1 — 2026-12-04
+
+JS 补丁版，代码无改动；首次由 GitHub Actions 经 npm Trusted Publishing 发布（OIDC，带 provenance）。Flutter、PHP 无改动、不重发，Flutter 仍用 pub.dev 的 `guokit_im` 0.20.0。
+
+- **JS**：`@guokit-dev/im@0.20.1`，npm 包页 README 换成 npm 安装口径；Releases 的离线包改为 `guokit-dev-im-0.20.1.tgz`，包名与 import 名一致（0.19.0 的 tgz 是改名前打的，装后要按 `@guokit/im` import）
+- 发布：新增 `.github/workflows/npm-publish.yml`，推 `v*` tag 自动发 npm，`js/package.json` 的版本已在 npm 上就跳过
+
 ## v0.20.0 — 2026-12-04
 
 离线推送，**需要服务端 ≥ v1.29.0**（接入文档 §5.20）。只有 Flutter 有代码改动；JS 不重发，仍用 v0.19.0 的文件；PHP 无改动。Flutter 首发 pub.dev（`guokit_im: ^0.20.0`），也可继续用 git `ref: v0.20.0`。
