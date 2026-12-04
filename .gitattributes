@@ -8,3 +8,6 @@
 /llms-full.txt export-ignore
 /php/tests export-ignore
 /php/phpunit.xml export-ignore
+/ios export-ignore
+/Package.swift export-ignore
+/Package.resolved export-ignore

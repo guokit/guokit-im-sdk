@@ -17,3 +17,9 @@ js/LICENSE
 js/example/uni/libs/
 js/example/uni/dist/
 js/example/uni/package-lock.json
+
+# iOS（SPM）
+.build/
+.swiftpm/
+ios/Example/**/xcuserdata/
+/Package.resolved
