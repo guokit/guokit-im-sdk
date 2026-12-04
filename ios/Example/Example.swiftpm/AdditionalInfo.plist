@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!--
+	只为示例：本机联调的 IM 服务是 http（如 http://127.0.0.1:8080、http://192.168.x.x:8080）。
+	NSAllowsLocalNetworking 放行 localhost 与 .local；局域网 IP 不在它的范围内，所以示例另开了 NSAllowsArbitraryLoads。
+	正式 App 连 https 的 IM 服务，两项都不要加。
+	-->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+	<!-- 真机连同一局域网的 Mac 时，系统会弹「本地网络」授权，需要这条说明。 -->
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>示例 App 连接局域网内的 IM 开发服务</string>
+</dict>
+</plist>

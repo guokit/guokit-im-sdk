@@ -22,4 +22,5 @@ js/example/uni/package-lock.json
 .build/
 .swiftpm/
 ios/Example/**/xcuserdata/
+ios/Example/**/Package.resolved
 /Package.resolved
