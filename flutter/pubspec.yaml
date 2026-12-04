@@ -3,7 +3,6 @@ description: guokit IM（果壳软件即时通讯）Flutter 客户端 SDK：令�
 version: 0.20.0
 homepage: https://github.com/guokit/guokit-im-sdk
 repository: https://github.com/guokit/guokit-im-sdk
-publish_to: none
 
 environment:
   sdk: '>=3.10.3 <4.0.0'
