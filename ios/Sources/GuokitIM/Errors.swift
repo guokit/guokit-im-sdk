@@ -45,3 +45,26 @@ public struct ImKickedOutError: Error, Sendable, Equatable, CustomStringConverti
     public init(_ message: String = "用户已被封禁或已登出") { self.message = message }
     public var description: String { "ImKickedOutError: \(message)" }
 }
+
+/// 参数用错（编程错误）。对应 Dart 的 `ArgumentError`。
+public struct ImArgumentError: Error, Sendable, Equatable, CustomStringConvertible {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var description: String { "ImArgumentError: \(message)" }
+}
+
+/// 调用时机不对（编程错误）：未登录、已登出、本地存储未打开等。对应 Dart 的 `StateError`。
+///
+/// 登出后还没返回的调用抛 `.loggedOut`；存储没 `open` 就读写抛 `.notOpen`。
+public struct ImStateError: Error, Sendable, Equatable, CustomStringConvertible {
+    public let message: String
+    public init(_ message: String) { self.message = message }
+    public var description: String { "ImStateError: \(message)" }
+
+    /// 本地存储还没 `open`。
+    public static let notOpen = ImStateError("ImStore 未打开")
+    /// 这次登录已登出，旧账号的迟到调用一律拒绝。
+    public static let loggedOut = ImStateError("已登出")
+    /// 还没登录。
+    public static let notLoggedIn = ImStateError("GuokitIM 未登录")
+}

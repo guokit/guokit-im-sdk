@@ -439,7 +439,7 @@ final class StoreRulesTests: XCTestCase {
         do {
             _ = try await ss.totalUnread()
             XCTFail("登出后应抛错")
-        } catch let e as ImStoreError {
+        } catch let e as ImStateError {
             XCTAssertEqual(e, .loggedOut)
         }
     }

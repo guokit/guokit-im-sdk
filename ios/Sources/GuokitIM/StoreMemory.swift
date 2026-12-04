@@ -46,7 +46,7 @@ public actor MemoryImStore: ImStore {
     public var userId: String? { currentUser }
 
     private func data() throws -> MemData {
-        guard let u = currentUser else { throw ImStoreError.notOpen }
+        guard let u = currentUser else { throw ImStateError.notOpen }
         return users[u]!
     }
 

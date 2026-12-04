@@ -133,9 +133,9 @@ private func senderThrowsArgument<T>(
 ) async {
     do {
         _ = try await f()
-        XCTFail("应抛 ImApiArgumentError", file: file, line: line)
+        XCTFail("应抛 ImArgumentError", file: file, line: line)
     } catch {
-        XCTAssertTrue(error is ImApiArgumentError, "实际 \(error)", file: file, line: line)
+        XCTAssertTrue(error is ImArgumentError, "实际 \(error)", file: file, line: line)
     }
 }
 

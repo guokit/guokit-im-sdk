@@ -152,7 +152,7 @@ actor SqliteImStore: ImStore {
     var userId: String? { currentUser }
 
     private func conn() throws -> SQLiteDB {
-        guard let db else { throw ImStoreError.notOpen }
+        guard let db else { throw ImStateError.notOpen }
         return db
     }
 

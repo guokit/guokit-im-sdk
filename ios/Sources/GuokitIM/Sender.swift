@@ -2,7 +2,7 @@
 // 发送（spec §3.5）：文本、图片、语音、文件与视频（路径 / 字节）、位置、自定义、重发，以及上传的附件链接重拉。
 //
 // 由门面在登录时构造，一次登录一个实例。所有 `send*` / `resend` 都在终态（sent / failed / rejected）
-// 完成，**发送失败不抛错误**，看返回消息的 `status` 与 `errorCode`。只有参数用错才抛（`ImApiArgumentError`）。
+// 完成，**发送失败不抛错误**，看返回消息的 `status` 与 `errorCode`。只有参数用错才抛（`ImArgumentError`）。
 //
 // 除服务端错误码外，SDK 自己会写的 `errorCode`：
 // - `NETWORK`：超时、断网（可重发）；`BAD_RESPONSE`：响应不是合法响应包；
@@ -16,7 +16,7 @@
 //   门面传 `{ try await sync.ingest($0, $1, notify: false) }`，免得发送层与同步层（片 6）互相绑定签名。
 // - 回调：`onUpdated` / `onSnapshot` / `onKickedOut` 改成 `async`（门面是 actor，要 await 才能进它的隔离域；
 //   发送器逐个 await，事件顺序与 Dart 一致）。`onProgress` 保持同步，因为它在上传任务里被调（对应 Dart 的同步回调）。
-// - Dart 的 `ArgumentError` 用 `ImApiArgumentError`；Dart 在 Web 上抛的 `UnsupportedError` 在 iOS 上不会发生（恒能按路径读文件），不翻。
+// - Dart 的 `ArgumentError` 用 `ImArgumentError`；Dart 在 Web 上抛的 `UnsupportedError` 在 iOS 上不会发生（恒能按路径读文件），不翻。
 // - 时长参数 Dart 是 `Duration`，这里是 `TimeInterval`（秒，与 `ImMessage.voiceDuration` 一致）；取整口径照 Dart（先截到毫秒再四舍五入到秒）。
 // - 默认取图片宽高：Dart 用 `dart:ui` 解第一帧，这里用 ImageIO 读第一帧的像素宽高，EXIF 方向为 5–8（旋转 90°）时宽高互换，
 //   与 Flutter 解码后应用方向的结果一致。
@@ -126,7 +126,7 @@ actor ImSender {
     /// `at` 只在群里有效：被 @ 的 user_id，`@all` 为 @所有人（群主、管理员才能用）。
     func sendText(_ to: String, _ text: String, groupId: String? = nil, at: [String]? = nil) async throws -> ImMessage {
         if let at, !at.isEmpty, groupId == nil {
-            throw ImApiArgumentError("at 只能用在群消息里")
+            throw ImArgumentError("at 只能用在群消息里")
         }
         var content: [String: JSONValue] = ["text": .string(text)]
         if let at, !at.isEmpty { content["at"] = .array(at.map { .string($0) }) }
@@ -226,7 +226,7 @@ actor ImSender {
 
     private static func videoContent(_ d: TimeInterval, _ w: Int, _ h: Int) throws -> [String: JSONValue] {
         if w < 1 || w > 20000 || h < 1 || h > 20000 {
-            throw ImApiArgumentError("视频宽高须为 1–20000（当前 \(w)×\(h)）")
+            throw ImArgumentError("视频宽高须为 1–20000（当前 \(w)×\(h)）")
         }
         return [
             "duration": .number(Double(try seconds(d, 3600, "视频"))),
@@ -235,13 +235,13 @@ actor ImSender {
         ]
     }
 
-    /// 时长取整秒；不足 1 秒算 1 秒，超过 `max` 秒抛 `ImApiArgumentError`。
+    /// 时长取整秒；不足 1 秒算 1 秒，超过 `max` 秒抛 `ImArgumentError`。
     private static func seconds(_ d: TimeInterval, _ max: Int, _ what: String) throws -> Int {
         // 对应 Dart `(d.inMilliseconds / 1000).round()`：先截到毫秒，再四舍五入（.5 远离零）
         let ms = d.isFinite ? (d * 1000).rounded(.towardZero) : d
         let s = ms.isFinite ? Int((ms / 1000).rounded()) : Int.max
         if !(d > 0) || s > max {
-            throw ImApiArgumentError("\(what)时长须在 \(max) 秒以内")
+            throw ImArgumentError("\(what)时长须在 \(max) 秒以内")
         }
         return s < 1 ? 1 : s
     }
@@ -250,7 +250,7 @@ actor ImSender {
     func resend(_ failed: ImMessage) async throws -> ImMessage {
         // isSelf 是这条消息所属账号的，换号后还要核是不是当前账号的
         if failed.status != .failed || failed.from != me {
-            throw ImApiArgumentError("只能重发本人的 failed 消息（当前 \(failed.status.rawValue)）")
+            throw ImArgumentError("只能重发本人的 failed 消息（当前 \(failed.status.rawValue)）")
         }
         let current = try await store.getMessageByClientMsgId(me, clientMsgId: failed.clientMsgId) ?? failed
         if current.status == .sent { return current }
@@ -325,7 +325,7 @@ actor ImSender {
     ) async throws -> ImMessage {
         // 群消息 to 恒为空串；单聊 to 必填
         if groupId.map({ $0.isEmpty }) ?? to.isEmpty {
-            throw ImApiArgumentError("to 与 groupId 必须且只能给一个（发群消息时 to 传空串）")
+            throw ImArgumentError("to 与 groupId 必须且只能给一个（发群消息时 to 传空串）")
         }
         let conversationId: Int?
         if let groupId {

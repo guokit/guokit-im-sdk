@@ -320,9 +320,9 @@ final class ApiTests: XCTestCase {
         api.invalidate()
         do {
             _ = try await api.unread()
-            XCTFail("登出后应抛 ImApiStateError")
+            XCTFail("登出后应抛 ImStateError")
         } catch {
-            XCTAssertTrue(error is ImApiStateError)
+            XCTAssertTrue(error is ImStateError)
         }
     }
 

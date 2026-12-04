@@ -7,14 +7,14 @@
 // 约定：
 // - 「已确认消息」= 有 `conversationId` 与 `seq` 的消息（服务端接收过）；
 //   「未确认消息」= 本设备发出、`seq` 为空的 sending / failed / rejected 消息。
-// - 除 `open` / `deleteAll` 外，所有方法都要求已 open，否则抛 `ImStoreError.notOpen`。
+// - 除 `open` / `deleteAll` 外，所有方法都要求已 open，否则抛 `ImStateError.notOpen`。
 //
 // 与 Dart 的不可直译处：
 // - Dart 的 `abstract class` 改成 `protocol ImStore: Sendable`，方法一律 `async throws`（实现可以是 actor）；
 //   同步 getter `userId` 改成 `get async throws`。
 // - Dart 的命名可选参数默认值（`messages(limit: 30)`、`setReadSeq(readCseq:)`）由协议扩展补上。
 // - Dart 的 record `ImUpsertResult` 改成结构体。
-// - Dart 抛的 `StateError` / `UnsupportedError` 改成 `ImStoreError`。
+// - Dart 抛的 `StateError` / `UnsupportedError` 改成 `ImStateError`（Errors.swift）。
 // - Dart 按平台条件导入选默认存储（`store_factory*.dart`）；iOS 只有 SQLite 一种，见文末 `createDefaultStore()`。
 import Foundation
 
@@ -32,18 +32,6 @@ public struct ImUpsertResult: Sendable, Equatable {
         self.message = message
         self.inserted = inserted
     }
-}
-
-/// 存储层的状态错误。对应 Dart 的 `StateError`（未打开、已登出）与 `UnsupportedError`。
-public struct ImStoreError: Error, Sendable, Equatable, CustomStringConvertible {
-    public let message: String
-    public init(_ message: String) { self.message = message }
-    public var description: String { "ImStoreError: \(message)" }
-
-    /// 调用时还没 `open`。
-    public static let notOpen = ImStoreError("ImStore 未打开")
-    /// 这次登录已登出，旧账号的迟到读写一律拒绝。
-    public static let loggedOut = ImStoreError("已登出")
 }
 
 /// 打开本地库时遗留的 sending 消息改成 failed 用的错误码与说明，与 JS SDK 一致。

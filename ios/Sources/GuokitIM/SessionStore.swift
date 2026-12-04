@@ -1,6 +1,6 @@
 // 对应 Dart：flutter/lib/src/session_store.dart
 //
-// 一次登录看到的存储：登出后任何读写都抛 `ImStoreError.loggedOut`，换号后旧账号的迟到结果写不进新账号的库。
+// 一次登录看到的存储：登出后任何读写都抛 `ImStateError.loggedOut`，换号后旧账号的迟到结果写不进新账号的库。
 //
 // 只包一层，不改 `ImStore` 接口：底层存储跨登录共用，各实现都在调用那一刻就取定当前用户的库，
 // 所以调用前核一次就够。
@@ -28,7 +28,7 @@ final class SessionStore: ImStore, @unchecked Sendable {
     private func s() throws -> any ImStore {
         lock.lock()
         defer { lock.unlock() }
-        if closed { throw ImStoreError.loggedOut }
+        if closed { throw ImStateError.loggedOut }
         return inner
     }
 
@@ -37,9 +37,9 @@ final class SessionStore: ImStore, @unchecked Sendable {
     }
 
     // 打开、关闭、删库归门面管。
-    func open(_ userId: String) async throws { throw ImStoreError("SessionStore 不支持 open") }
-    func close() async throws { throw ImStoreError("SessionStore 不支持 close") }
-    func deleteAll(_ userId: String) async throws { throw ImStoreError("SessionStore 不支持 deleteAll") }
+    func open(_ userId: String) async throws { throw ImStateError("SessionStore 不支持 open") }
+    func close() async throws { throw ImStateError("SessionStore 不支持 close") }
+    func deleteAll(_ userId: String) async throws { throw ImStateError("SessionStore 不支持 deleteAll") }
 
     func upsertConversations(_ list: [ImConversation]) async throws {
         try await s().upsertConversations(list)

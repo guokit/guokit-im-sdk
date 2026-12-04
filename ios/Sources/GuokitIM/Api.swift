@@ -13,7 +13,7 @@
 // - 超时：Dart 是「不再等、底层请求不中断」；这里超时会取消底层请求。对调用方都是抛 `NETWORK`。
 // - 上传：Dart 的 `Stream<List<int>>` 改成 `AsyncThrowingStream<Data, Error>`；multipart 请求体经
 //   bound stream 对边读边写给 `URLSession`，进度按「文件字节已交给系统」报（与 Dart 一样只算文件部分，换令牌重发时从头计）。
-// - Dart 的 `StateError('已登出')` 改成 `ImApiStateError`，`ArgumentError` 改成 `ImApiArgumentError`。
+// - Dart 的 `StateError('已登出')` 改成 `ImStateError.loggedOut`，`ArgumentError` 改成 `ImArgumentError`（都在 Errors.swift）。
 import Foundation
 
 /// 服务端原始对象。
@@ -43,20 +43,6 @@ struct ImUploadBody: Sendable {
         }
         return ImUploadBody(length: data.count, stream: stream)
     }
-}
-
-/// 登出后（`ImApi.invalidate()`）还在用这个实例。对应 Dart 的 `StateError('已登出')`。
-struct ImApiStateError: Error, Sendable, Equatable, CustomStringConvertible {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var description: String { "StateError: \(message)" }
-}
-
-/// 参数用错。对应 Dart 的 `ArgumentError`。
-struct ImApiArgumentError: Error, Sendable, Equatable, CustomStringConvertible {
-    let message: String
-    init(_ message: String) { self.message = message }
-    var description: String { "ArgumentError: \(message)" }
 }
 
 final class ImApi: @unchecked Sendable {
@@ -212,7 +198,7 @@ final class ImApi: @unchecked Sendable {
         async throws -> (items: [ImRawMap], hasMore: Bool)
     {
         if afterSeq != nil && beforeSeq != nil {
-            throw ImApiArgumentError("afterSeq 与 beforeSeq 只能传一个")
+            throw ImArgumentError("afterSeq 与 beforeSeq 只能传一个")
         }
         var q: [(String, String)] = []
         if let a = afterSeq { q.append(("after_seq", "\(a)")) }
@@ -491,7 +477,7 @@ final class ImApi: @unchecked Sendable {
     private var invalid = false
 
     /// 登出时调：在途请求的结果作废，不再换令牌重试——否则会拿新账号的令牌重发旧账号的请求。
-    /// 之后这个实例上的调用都抛 `ImApiStateError`。
+    /// 之后这个实例上的调用都抛 `ImStateError`。
     func invalidate() {
         lock.lock()
         invalid = true
@@ -502,10 +488,10 @@ final class ImApi: @unchecked Sendable {
         lock.lock()
         let v = invalid
         lock.unlock()
-        if v { throw ImApiStateError("已登出") }
+        if v { throw ImStateError.loggedOut }
     }
 
-    /// 取令牌或等响应，期间登出了的（不论成败）统一抛 `ImApiStateError`。
+    /// 取令牌或等响应，期间登出了的（不论成败）统一抛 `ImStateError`。
     private func alive<T>(_ f: () async throws -> T) async throws -> T {
         try check()
         let r: Result<T, Error>
@@ -526,7 +512,7 @@ final class ImApi: @unchecked Sendable {
         if !query.isEmpty {
             s += "?" + query.map { Self.encQuery($0.0) + "=" + Self.encQuery($0.1) }.joined(separator: "&")
         }
-        guard let u = URL(string: s) else { throw ImApiArgumentError("非法地址：\(s)") }
+        guard let u = URL(string: s) else { throw ImArgumentError("非法地址：\(s)") }
         return u
     }
 
