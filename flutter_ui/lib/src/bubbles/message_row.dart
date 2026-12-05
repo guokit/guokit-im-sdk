@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
@@ -41,6 +42,9 @@ class ImMessageRow extends StatelessWidget {
     this.onImageTap,
     this.onVideoTap,
     this.onVoiceTap,
+    this.localBytes,
+    this.progress,
+    this.playing = false,
   });
 
   final ImMessage message;
@@ -59,6 +63,9 @@ class ImMessageRow extends StatelessWidget {
   final void Function(ImMessage message)? onImageTap;
   final void Function(ImMessage message)? onVideoTap;
   final void Function(ImMessage message)? onVoiceTap;
+  final Uint8List? localBytes;
+  final double? progress;
+  final bool playing;
 
   @override
   Widget build(BuildContext context) {
@@ -95,9 +102,9 @@ class ImMessageRow extends StatelessWidget {
             onTap: () {
               if (rejected) {
                 final msg = m.errorMessage;
-                ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-                  SnackBar(content: Text(msg == null || msg.isEmpty ? s.sendRejected : msg)),
-                );
+                ScaffoldMessenger.maybeOf(
+                  context,
+                )?.showSnackBar(SnackBar(content: Text(msg == null || msg.isEmpty ? s.sendRejected : msg)));
               } else {
                 onResend?.call(m);
               }
@@ -111,7 +118,15 @@ class ImMessageRow extends StatelessWidget {
 
     final content = GestureDetector(
       onLongPress: onLongPress == null ? null : () => onLongPress!(m),
-      child: ImMessageContent(message: m, onImageTap: onImageTap, onVideoTap: onVideoTap, onVoiceTap: onVoiceTap),
+      child: ImMessageContent(
+        message: m,
+        onImageTap: onImageTap,
+        onVideoTap: onVideoTap,
+        onVoiceTap: onVoiceTap,
+        localBytes: localBytes,
+        progress: progress,
+        playing: playing,
+      ),
     );
 
     final column = Column(

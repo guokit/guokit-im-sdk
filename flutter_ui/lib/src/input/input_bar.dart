@@ -5,6 +5,7 @@ import '../scope.dart';
 import 'emoji_panel.dart';
 import 'mention.dart';
 import 'mention_picker.dart';
+import 'voice_button.dart';
 
 /// 输入栏：多行文字框（最多 5 行自动增高）、emoji 面板、有字时「+」换成「发送」；群里输入「@」选成员。
 class ImInputBar extends StatefulWidget {
@@ -16,6 +17,7 @@ class ImInputBar extends StatefulWidget {
     this.members,
     this.canAtAll = false,
     this.morePanel,
+    this.onVoice,
   });
 
   /// 发文字；[at] 是群里 @ 的 userId（`@all` 为所有人），单聊为空。
@@ -34,6 +36,9 @@ class ImInputBar extends StatefulWidget {
   /// 「+」面板；为 null 时不显示「+」，空输入时发送键置灰。
   final Widget? morePanel;
 
+  /// 录好一段语音；为 null 时不显示语音切换（Web 上就是这样）。
+  final Future<void> Function(String path, Duration duration)? onVoice;
+
   @override
   State<ImInputBar> createState() => _ImInputBarState();
 }
@@ -46,6 +51,7 @@ class _ImInputBarState extends State<ImInputBar> {
   final _mentions = MentionEditing();
   String _last = '';
   _Panel _panel = _Panel.none;
+  bool _voice = false;
 
   @override
   void initState() {
@@ -80,10 +86,7 @@ class _ImInputBarState extends State<ImInputBar> {
     setState(() {});
     widget.onChanged?.call();
     final sel = _text.selection.baseOffset;
-    if (widget.members != null &&
-        _text.text.length > old.length &&
-        sel > 0 &&
-        _text.text[sel - 1] == '@') {
+    if (widget.members != null && _text.text.length > old.length && sel > 0 && _text.text[sel - 1] == '@') {
       _pickMention(sel - 1);
     }
   }
@@ -105,7 +108,12 @@ class _ImInputBarState extends State<ImInputBar> {
     final text = v.text;
     final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: text.length);
     final next = text.replaceRange(sel.start, sel.end, s);
-    _set(TextEditingValue(text: next, selection: TextSelection.collapsed(offset: sel.start + s.length)));
+    _set(
+      TextEditingValue(
+        text: next,
+        selection: TextSelection.collapsed(offset: sel.start + s.length),
+      ),
+    );
   }
 
   void _backspace() {
@@ -113,10 +121,12 @@ class _ImInputBarState extends State<ImInputBar> {
     final text = v.text;
     final sel = v.selection.isValid ? v.selection : TextSelection.collapsed(offset: text.length);
     if (!sel.isCollapsed) {
-      _set(TextEditingValue(
-        text: text.replaceRange(sel.start, sel.end, ''),
-        selection: TextSelection.collapsed(offset: sel.start),
-      ));
+      _set(
+        TextEditingValue(
+          text: text.replaceRange(sel.start, sel.end, ''),
+          selection: TextSelection.collapsed(offset: sel.start),
+        ),
+      );
       return;
     }
     if (sel.start == 0) return;
@@ -172,60 +182,92 @@ class _ImInputBarState extends State<ImInputBar> {
       );
     }
 
-    final showMore = widget.morePanel != null && !hasText;
+    final showMore = widget.morePanel != null && (!hasText || _voice);
+    final onVoice = widget.onVoice;
     return Material(
       color: scheme.surfaceContainer,
       child: SafeArea(
         top: false,
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
-            child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-              Expanded(
-                child: TextField(
-                  key: const Key('im-input'),
-                  controller: _text,
-                  focusNode: _focus,
-                  minLines: 1,
-                  maxLines: 5,
-                  textInputAction: TextInputAction.newline,
-                  onChanged: _onChanged,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    filled: true,
-                    fillColor: scheme.surface,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                    border: OutlineInputBorder(borderRadius: BorderRadius.circular(8), borderSide: BorderSide.none),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  if (onVoice != null)
+                    IconButton(
+                      key: const Key('im-voice-toggle'),
+                      tooltip: _voice ? s.keyboard : s.voiceInput,
+                      icon: Icon(_voice ? Icons.keyboard_outlined : Icons.mic_none),
+                      onPressed: () {
+                        setState(() {
+                          _voice = !_voice;
+                          _panel = _Panel.none;
+                        });
+                        if (_voice) {
+                          _focus.unfocus();
+                        } else {
+                          _focus.requestFocus();
+                        }
+                      },
+                    ),
+                  Expanded(
+                    child: _voice && onVoice != null
+                        ? ImVoiceButton(onRecorded: onVoice)
+                        : TextField(
+                            key: const Key('im-input'),
+                            controller: _text,
+                            focusNode: _focus,
+                            minLines: 1,
+                            maxLines: 5,
+                            textInputAction: TextInputAction.newline,
+                            onChanged: _onChanged,
+                            decoration: InputDecoration(
+                              isDense: true,
+                              filled: true,
+                              fillColor: scheme.surface,
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              border: OutlineInputBorder(
+                                borderRadius: BorderRadius.circular(8),
+                                borderSide: BorderSide.none,
+                              ),
+                            ),
+                          ),
                   ),
-                ),
-              ),
-              IconButton(
-                key: const Key('im-emoji'),
-                tooltip: _panel == _Panel.emoji ? s.keyboard : s.emoji,
-                icon: Icon(_panel == _Panel.emoji ? Icons.keyboard_outlined : Icons.emoji_emotions_outlined),
-                onPressed: () => _toggle(_Panel.emoji),
-              ),
-              if (showMore)
-                IconButton(
-                  key: const Key('im-more'),
-                  tooltip: s.more,
-                  icon: const Icon(Icons.add_circle_outline),
-                  onPressed: () => _toggle(_Panel.more),
-                )
-              else
-                SizedBox(
-                  height: 40,
-                  child: FilledButton(
-                    key: const Key('im-send'),
-                    onPressed: hasText ? _send : null,
-                    child: Text(s.send),
+                  IconButton(
+                    key: const Key('im-emoji'),
+                    tooltip: _panel == _Panel.emoji ? s.keyboard : s.emoji,
+                    icon: Icon(_panel == _Panel.emoji ? Icons.keyboard_outlined : Icons.emoji_emotions_outlined),
+                    onPressed: () {
+                      if (_voice) setState(() => _voice = false);
+                      _toggle(_Panel.emoji);
+                    },
                   ),
-                ),
-            ]),
-          ),
-          if (_panel == _Panel.emoji) ImEmojiPanel(onPick: _insert, onBackspace: _backspace),
-          if (_panel == _Panel.more && widget.morePanel != null) widget.morePanel!,
-        ]),
+                  if (showMore)
+                    IconButton(
+                      key: const Key('im-more'),
+                      tooltip: s.more,
+                      icon: const Icon(Icons.add_circle_outline),
+                      onPressed: () => _toggle(_Panel.more),
+                    )
+                  else
+                    SizedBox(
+                      height: 40,
+                      child: FilledButton(
+                        key: const Key('im-send'),
+                        onPressed: hasText ? _send : null,
+                        child: Text(s.send),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            if (_panel == _Panel.emoji) ImEmojiPanel(onPick: _insert, onBackspace: _backspace),
+            if (_panel == _Panel.more && widget.morePanel != null) widget.morePanel!,
+          ],
+        ),
       ),
     );
   }

@@ -52,9 +52,7 @@ class ImAvatar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final radius = shape == ImAvatarShape.circle
-        ? BorderRadius.circular(size / 2)
-        : BorderRadius.circular(size / 4);
+    final radius = shape == ImAvatarShape.circle ? BorderRadius.circular(size / 2) : BorderRadius.circular(size / 4);
     final placeholder = Container(
       width: size,
       height: size,
@@ -62,17 +60,14 @@ class ImAvatar extends StatelessWidget {
       color: colorFor(id),
       child: Text(
         initialOf(name, id),
-        style: TextStyle(
-          color: Colors.white,
-          fontSize: size * 0.42,
-          fontWeight: FontWeight.w600,
-        ),
+        style: TextStyle(color: Colors.white, fontSize: size * 0.42, fontWeight: FontWeight.w600),
       ),
     );
     Widget child = url.isEmpty
         ? placeholder
         : Image.network(
             url,
+            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
             width: size,
             height: size,
             fit: BoxFit.cover,

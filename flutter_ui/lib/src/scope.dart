@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
 import 'callbacks.dart';
+import 'more_item.dart';
 import 'strings.dart';
 import 'theme.dart';
 
@@ -19,6 +20,7 @@ class GuokitImUi extends StatefulWidget {
     this.strings = const ImUiStrings(),
     this.callbacks = const ImUiCallbacks(),
     this.messageBuilders = const {},
+    this.morePanelItems = const [],
     this.myNickname = '',
     this.myAvatarUrl = '',
   });
@@ -33,6 +35,9 @@ class GuokitImUi extends StatefulWidget {
 
   /// 按消息 `type` 覆盖气泡内容；builder 返回 null 时走默认渲染。
   final Map<String, ImMessageBuilder> messageBuilders;
+
+  /// 「+」面板里接在内置项（相册、拍摄、文件）后面的宿主扩展项。
+  final List<ImMoreItem> morePanelItems;
 
   /// 本人昵称与头像，聊天页里本人头像用（SDK 不提供本人资料，群聊里优先用群成员资料）。
   final String myNickname;
@@ -71,6 +76,7 @@ class ImUiScopeData {
     required this.strings,
     required this.callbacks,
     this.messageBuilders = const {},
+    this.morePanelItems = const [],
     this.myNickname = '',
     this.myAvatarUrl = '',
   });
@@ -80,14 +86,14 @@ class ImUiScopeData {
   final ImUiStrings strings;
   final ImUiCallbacks callbacks;
   final Map<String, ImMessageBuilder> messageBuilders;
+  final List<ImMoreItem> morePanelItems;
   final String myNickname;
   final String myAvatarUrl;
 }
 
 /// 组件内部用：把当前的 [GuokitImUi] 带进新路由。宿主把 `GuokitImUi` 放在某个页面子树里时，
 /// `Navigator.push` 出去的页面不在它下面，靠这个补上。
-Widget carryImUi(BuildContext context, Widget child) =>
-    _ImUiInherited(data: GuokitImUi.of(context), child: child);
+Widget carryImUi(BuildContext context, Widget child) => _ImUiInherited(data: GuokitImUi.of(context), child: child);
 
 class _GuokitImUiState extends State<GuokitImUi> {
   StreamSubscription<void>? _kicked;
@@ -125,6 +131,7 @@ class _GuokitImUiState extends State<GuokitImUi> {
       strings: widget.strings,
       callbacks: widget.callbacks,
       messageBuilders: widget.messageBuilders,
+      morePanelItems: widget.morePanelItems,
       myNickname: widget.myNickname,
       myAvatarUrl: widget.myAvatarUrl,
     ),
@@ -144,6 +151,7 @@ class _ImUiInherited extends InheritedWidget {
       old.data.strings != data.strings ||
       old.data.callbacks != data.callbacks ||
       old.data.messageBuilders != data.messageBuilders ||
+      old.data.morePanelItems != data.morePanelItems ||
       old.data.myNickname != data.myNickname ||
       old.data.myAvatarUrl != data.myAvatarUrl;
 }

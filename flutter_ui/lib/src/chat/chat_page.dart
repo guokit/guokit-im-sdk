@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
@@ -10,7 +11,12 @@ import '../scope.dart';
 import '../strings.dart';
 import '../util/time_format.dart';
 import '../input/input_bar.dart';
+import '../input/more_panel.dart';
+import '../util/platform.dart';
+import '../viewer/image_viewer.dart';
+import '../viewer/video_page.dart';
 import 'chat_controller.dart';
+import 'media_actions.dart';
 import 'member_cache.dart';
 
 /// 聊天页：单聊、群聊、客服会话共用。
@@ -43,6 +49,9 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   GroupMemberCache? _members;
   StreamSubscription<ImMessage>? _newSub;
   final _scroll = ScrollController();
+  AudioPlayer? _player;
+  String? _playing;
+  StreamSubscription<void>? _playDone;
 
   @override
   void initState() {
@@ -110,6 +119,8 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _playDone?.cancel();
+    _player?.dispose();
     _dropController();
     _scroll.dispose();
     super.dispose();
@@ -130,12 +141,93 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     }
   }
 
+  /// 媒体发送：选、发，结果被拒收或出错时提示。
+  Future<void> _media(Future<Object?> Function(ImMediaActions a) run) async {
+    final s = GuokitImUi.of(context).strings;
+    final a = ImMediaActions(_c!, tooLarge: s.fileTooLarge, videoUnreadable: s.videoUnreadable);
+    try {
+      final r = await run(a);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      final list = r is List<ImMessage> ? r : [if (r is ImMessage) r];
+      for (final m in list) {
+        if (m.status == ImMessageStatus.rejected) _tip(m.errorMessage);
+      }
+    } on ImMediaException catch (e) {
+      _tip(e.message);
+    } catch (_) {
+      _tip(s.operationFailed);
+    }
+  }
+
+  Future<void> _voice(String path, Duration d) => _media((a) => _c!.sendVoice(path, d));
+
+  /// 同一时间只放一条：点正在放的停，点别的换。
+  Future<void> _toggleVoice(ImMessage m) async {
+    final p = _player ??= AudioPlayer();
+    _playDone ??= p.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playing = null);
+    });
+    if (_playing == m.clientMsgId) {
+      await p.stop();
+      setState(() => _playing = null);
+      return;
+    }
+    await p.stop();
+    final url = await Future.sync(() => _c!.im.voiceUrl(m)).catchError((Object _) => null);
+    if (!mounted || url == null || url.isEmpty) return;
+    setState(() => _playing = m.clientMsgId);
+    try {
+      await p.play(UrlSource(url));
+    } catch (_) {
+      if (mounted) setState(() => _playing = null);
+    }
+  }
+
+  void _openImage(ImMessage m) {
+    final c = _c!;
+    final images = c.messages.where((x) => x.type == 'image' && x.status == ImMessageStatus.sent).toList();
+    final i = images.indexWhere((x) => x.clientMsgId == m.clientMsgId);
+    if (i < 0) return;
+    Navigator.of(context).push(
+      PageRouteBuilder<void>(
+        opaque: false,
+        pageBuilder: (_, _, _) => ImImageViewer(im: c.im, images: images, initial: i),
+        transitionsBuilder: (_, a, _, child) => FadeTransition(opacity: a, child: child),
+      ),
+    );
+  }
+
+  void _openVideo(ImMessage m) {
+    _player?.stop();
+    final im = _c!.im;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ImVideoPage(im: im, message: m),
+      ),
+    );
+  }
+
+  Widget _morePanel(ImUiStrings s) {
+    final scope = GuokitImUi.of(context);
+    final c = _c!;
+    final a = ImMediaActions(c, tooLarge: s.fileTooLarge, videoUnreadable: s.videoUnreadable);
+    return ImMorePanel(
+      entries: [
+        ImPanelEntry(Icons.photo_outlined, s.album, () => _media((a) => a.album())),
+        ImPanelEntry(Icons.photo_camera_outlined, s.camera, () => _media((a) => a.camera())),
+        if (a.canSendFile) ImPanelEntry(Icons.folder_outlined, s.fileItem, () => _media((a) => a.file())),
+        for (final item in scope.morePanelItems)
+          ImPanelEntry(item.icon, item.label, () => item.onTap(context, c.target)),
+      ],
+    );
+  }
+
   void _tip(String? msg) {
     if (!mounted) return;
     final s = GuokitImUi.of(context).strings;
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(msg == null || msg.isEmpty ? s.sendRejected : msg)),
-    );
+    ScaffoldMessenger.maybeOf(
+      context,
+    )?.showSnackBar(SnackBar(content: Text(msg == null || msg.isEmpty ? s.sendRejected : msg)));
   }
 
   String _title(ImUiStrings s) {
@@ -160,30 +252,34 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     return Scaffold(
       backgroundColor: theme.chatBackground,
       appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.center, children: [
-          Text(_title(s), maxLines: 1, overflow: TextOverflow.ellipsis),
-          if (!isGroup && c.peerTyping)
-            Text(s.typing, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: theme.secondaryText)),
-        ]),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(_title(s), maxLines: 1, overflow: TextOverflow.ellipsis),
+            if (!isGroup && c.peerTyping)
+              Text(s.typing, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: theme.secondaryText)),
+          ],
+        ),
         centerTitle: true,
         actions: [
           if (isGroup && groupInfo != null)
-            IconButton(
-              icon: const Icon(Icons.more_horiz),
-              onPressed: () => groupInfo(context, widget.groupId!),
-            ),
+            IconButton(icon: const Icon(Icons.more_horiz), onPressed: () => groupInfo(context, widget.groupId!)),
         ],
       ),
-      body: Column(children: [
-        Expanded(child: c.loading ? const Center(child: CircularProgressIndicator()) : _list(context)),
-        ImInputBar(
-          onSend: _send,
-          onChanged: c.typing,
-          disabledHint: c.quit ? s.notInGroup : null,
-          members: _members == null ? null : () => _members!.members,
-          canAtAll: (c.conversation?.group?.role ?? 0) >= 1,
-        ),
-      ]),
+      body: Column(
+        children: [
+          Expanded(child: c.loading ? const Center(child: CircularProgressIndicator()) : _list(context)),
+          ImInputBar(
+            onSend: _send,
+            onChanged: c.typing,
+            disabledHint: c.quit ? s.notInGroup : null,
+            members: _members == null ? null : () => _members!.members,
+            canAtAll: (c.conversation?.group?.role ?? 0) >= 1,
+            morePanel: _morePanel(s),
+            onVoice: canRecordVoice ? _voice : null,
+          ),
+        ],
+      ),
     );
   }
 
@@ -224,22 +320,32 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
       }
       prev = t;
       if (isTipMessage(m)) {
-        items.add(ImCenterTip(
-          tipText(m, s, nameOf: nameOf, me: me, isGroup: c.isGroup),
-          key: ValueKey(m.clientMsgId),
-        ));
+        items.add(
+          ImCenterTip(
+            tipText(m, s, nameOf: nameOf, me: me, isGroup: c.isGroup),
+            key: ValueKey(m.clientMsgId),
+          ),
+        );
         continue;
       }
       final seq = m.seq;
-      items.add(ImMessageRow(
-        key: ValueKey(m.clientMsgId),
-        message: m,
-        senderName: nameOf(m.from),
-        senderAvatarUrl: avatarOf(m.from),
-        showName: c.isGroup,
-        read: m.isSelf && peerReadSeq != null && seq != null ? seq <= peerReadSeq : null,
-        onResend: _resend,
-      ));
+      items.add(
+        ImMessageRow(
+          key: ValueKey(m.clientMsgId),
+          message: m,
+          senderName: nameOf(m.from),
+          senderAvatarUrl: avatarOf(m.from),
+          showName: c.isGroup,
+          read: m.isSelf && peerReadSeq != null && seq != null ? seq <= peerReadSeq : null,
+          onResend: _resend,
+          onImageTap: _openImage,
+          onVideoTap: _openVideo,
+          onVoiceTap: _toggleVoice,
+          localBytes: c.localBytes[m.clientMsgId],
+          progress: c.progress[m.clientMsgId],
+          playing: _playing == m.clientMsgId,
+        ),
+      );
     }
 
     final reversed = items.reversed.toList(growable: false);

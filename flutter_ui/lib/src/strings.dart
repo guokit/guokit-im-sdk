@@ -68,6 +68,18 @@ class ImUiStrings {
       'ticket': '工单',
     },
     this.cardKindOther = '链接',
+    this.album = '相册',
+    this.camera = '拍摄',
+    this.fileItem = '文件',
+    this.holdToTalk = '按住 说话',
+    this.releaseToSend = '松开 发送',
+    this.slideUpToCancel = '手指上滑，取消发送',
+    this.releaseToCancel = '松开手指，取消发送',
+    this.tooShort = '说话时间太短',
+    this.noMicPermission = '没有麦克风权限',
+    this.voiceInput = '语音输入',
+    this.fileTooLarge = '文件过大，最大 {mb} MB',
+    this.videoUnreadable = '读不了这个视频',
   });
 
   final String conversationsTitle;
@@ -155,4 +167,22 @@ class ImUiStrings {
   /// 业务卡片 `kind` 的显示名；不在表里的显示 [cardKindOther]。
   final Map<String, String> cardKinds;
   final String cardKindOther;
+
+  /// 「+」面板内置项。
+  final String album;
+  final String camera;
+  final String fileItem;
+
+  /// 按住说话。
+  final String holdToTalk;
+  final String releaseToSend;
+  final String slideUpToCancel;
+  final String releaseToCancel;
+  final String tooShort;
+  final String noMicPermission;
+  final String voiceInput;
+
+  /// 超过站点上限，`{mb}` 换成上限。
+  final String fileTooLarge;
+  final String videoUnreadable;
 }

@@ -1,15 +1,35 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../scope.dart';
 import '../theme.dart';
+import '../util/platform.dart';
 
 /// 气泡内容。文字类走带底色的气泡，图片、文件、位置、卡片、视频自带外框。
 class ImMessageContent extends StatelessWidget {
-  const ImMessageContent({super.key, required this.message, this.onImageTap, this.onVideoTap, this.onVoiceTap});
+  const ImMessageContent({
+    super.key,
+    required this.message,
+    this.onImageTap,
+    this.onVideoTap,
+    this.onVoiceTap,
+    this.localBytes,
+    this.progress,
+    this.playing = false,
+  });
 
   final ImMessage message;
+
+  /// Web 上发送中的图的字节，上传完成前做占位。
+  final Uint8List? localBytes;
+
+  /// 上传进度 0–1；null 表示没在上传。
+  final double? progress;
+
+  /// 这条语音正在播放。
+  final bool playing;
   final void Function(ImMessage message)? onImageTap;
   final void Function(ImMessage message)? onVideoTap;
   final void Function(ImMessage message)? onVoiceTap;
@@ -25,15 +45,15 @@ class ImMessageContent extends StatelessWidget {
       case 'text':
         return ImTextBubble(message: m);
       case 'image':
-        return _ImageBubble(message: m, onTap: onImageTap);
+        return _ImageBubble(message: m, onTap: onImageTap, localBytes: localBytes, progress: progress);
       case 'file':
-        return _FileBubble(message: m);
+        return _FileBubble(message: m, progress: progress);
       case 'location':
         return _LocationBubble(message: m);
       case 'video':
-        return _VideoBubble(message: m, onTap: onVideoTap);
+        return _VideoBubble(message: m, onTap: onVideoTap, progress: progress);
       case 'voice':
-        return _VoiceBubble(message: m, onTap: onVoiceTap);
+        return _VoiceBubble(message: m, onTap: onVoiceTap, playing: playing);
       case 'custom':
         final card = m.card;
         if (card != null) return _CardBubble(message: m, card: card);
@@ -71,7 +91,8 @@ class ImTextBubble extends StatelessWidget {
     final raw = text ?? (message.content['text'] as String? ?? '');
     final hasAt = message.groupId != null && message.content['at'] is List;
 
-    Widget body = child ??
+    Widget body =
+        child ??
         (hasAt
             ? Text.rich(TextSpan(children: _spans(raw, style, self ? fg : theme.accent)), style: style)
             : Text(raw, style: style));
@@ -98,10 +119,12 @@ class ImTextBubble extends StatelessWidget {
     var i = 0;
     for (final m in _mention.allMatches(raw)) {
       if (m.start > i) out.add(TextSpan(text: raw.substring(i, m.start)));
-      out.add(TextSpan(
-        text: m.group(0),
-        style: base.copyWith(color: highlight, fontWeight: FontWeight.w600),
-      ));
+      out.add(
+        TextSpan(
+          text: m.group(0),
+          style: base.copyWith(color: highlight, fontWeight: FontWeight.w600),
+        ),
+      );
       i = m.end;
     }
     if (i < raw.length) out.add(TextSpan(text: raw.substring(i)));
@@ -124,10 +147,8 @@ class _AsyncUrlState extends State<_AsyncUrl> {
   late final Future<String?> _f = Future.sync(widget.load).catchError((Object _) => null);
 
   @override
-  Widget build(BuildContext context) => FutureBuilder<String?>(
-    future: _f,
-    builder: (context, snap) => widget.builder(context, snap.data),
-  );
+  Widget build(BuildContext context) =>
+      FutureBuilder<String?>(future: _f, builder: (context, snap) => widget.builder(context, snap.data));
 }
 
 Size _fit(Object? w, Object? h, {double max = 180, double min = 80}) {
@@ -139,11 +160,22 @@ Size _fit(Object? w, Object? h, {double max = 180, double min = 80}) {
 
 BorderRadius _radius(ImUiResolvedTheme t) => BorderRadius.circular(t.bubbleRadius);
 
+/// 上传中的半透明遮罩与百分比。
+Widget _progressMask(double? p) => p == null
+    ? const SizedBox.shrink()
+    : Container(
+        color: const Color(0x66000000),
+        alignment: Alignment.center,
+        child: Text('${(p * 100).round()}%', style: const TextStyle(color: Colors.white, fontSize: 14)),
+      );
+
 class _ImageBubble extends StatelessWidget {
-  const _ImageBubble({required this.message, this.onTap});
+  const _ImageBubble({required this.message, this.onTap, this.localBytes, this.progress});
 
   final ImMessage message;
   final void Function(ImMessage message)? onTap;
+  final Uint8List? localBytes;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -159,23 +191,46 @@ class _ImageBubble extends StatelessWidget {
       image: true,
       label: scope.strings.image,
       child: GestureDetector(
-        onTap: onTap == null ? null : () => onTap!(message),
+        onTap: onTap == null || message.status != ImMessageStatus.sent ? null : () => onTap!(message),
         child: ClipRRect(
           borderRadius: _radius(theme),
           child: SizedBox.fromSize(
             size: size,
-            child: message.status == ImMessageStatus.sent
-                ? _AsyncUrl(
-                    load: () => scope.im.imageUrl(message),
-                    builder: (context, url) => url == null || url.isEmpty
-                        ? placeholder
-                        : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => placeholder),
-                  )
-                : placeholder,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _local() ??
+                    (message.status == ImMessageStatus.sent
+                        ? _AsyncUrl(
+                            load: () => scope.im.imageUrl(message),
+                            builder: (context, url) => url == null || url.isEmpty
+                                ? placeholder
+                                : Image.network(
+                                    url,
+                                    webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (_, _, _) => placeholder,
+                                  ),
+                          )
+                        : placeholder),
+                _progressMask(progress),
+              ],
+            ),
           ),
         ),
       ),
     );
+  }
+}
+
+extension on _ImageBubble {
+  /// 本设备发出的图：上传完成前（以及刚完成时）用本地字节或文件，免得闪一下占位。
+  Widget? _local() {
+    final b = localBytes;
+    if (b != null) return Image.memory(b, fit: BoxFit.cover, gaplessPlayback: true);
+    final p = message.localPath;
+    if (p != null && message.status != ImMessageStatus.sent) return localImage(p);
+    return null;
   }
 }
 
@@ -187,9 +242,10 @@ String formatFileSize(int? bytes) {
 }
 
 class _FileBubble extends StatelessWidget {
-  const _FileBubble({required this.message});
+  const _FileBubble({required this.message, this.progress});
 
   final ImMessage message;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -210,26 +266,39 @@ class _FileBubble extends StatelessWidget {
             },
       child: SizedBox(
         width: 230,
-        child: Row(children: [
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tt.bodyMedium),
-              const SizedBox(height: 4),
-              Text(formatFileSize(message.fileSize), style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
-            ]),
-          ),
-          const SizedBox(width: 10),
-          Container(
-            width: 40,
-            height: 46,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(color: theme.accent, borderRadius: BorderRadius.circular(6)),
-            child: Text(
-              ext.length > 4 ? ext.substring(0, 4) : ext,
-              style: TextStyle(color: Theme.of(context).colorScheme.onPrimary, fontSize: 11, fontWeight: FontWeight.w700),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: tt.bodyMedium),
+                  const SizedBox(height: 4),
+                  Text(formatFileSize(message.fileSize), style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
+                  if (progress != null) ...[
+                    const SizedBox(height: 6),
+                    LinearProgressIndicator(value: progress, minHeight: 3),
+                  ],
+                ],
+              ),
             ),
-          ),
-        ]),
+            const SizedBox(width: 10),
+            Container(
+              width: 40,
+              height: 46,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(color: theme.accent, borderRadius: BorderRadius.circular(6)),
+              child: Text(
+                ext.length > 4 ? ext.substring(0, 4) : ext,
+                style: TextStyle(
+                  color: Theme.of(context).colorScheme.onPrimary,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -248,9 +317,15 @@ class _Framed extends StatelessWidget {
     final theme = GuokitImUi.themeOf(context);
     return Material(
       color: Theme.of(context).colorScheme.surface,
-      shape: RoundedRectangleBorder(borderRadius: _radius(theme), side: BorderSide(color: theme.divider, width: 0.5)),
+      shape: RoundedRectangleBorder(
+        borderRadius: _radius(theme),
+        side: BorderSide(color: theme.divider, width: 0.5),
+      ),
       clipBehavior: Clip.antiAlias,
-      child: InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(padding: padding, child: child),
+      ),
     );
   }
 }
@@ -274,26 +349,38 @@ class _LocationBubble extends StatelessWidget {
       onTap: onTap == null ? null : () => onTap(context, message),
       child: SizedBox(
         width: 230,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(name == null || name.isEmpty ? scope.strings.location : name,
-                  maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodyMedium),
-              if (address != null && address.isNotEmpty)
-                Text(address,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name == null || name.isEmpty ? scope.strings.location : name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
-            ]),
-          ),
-          Container(
-            height: 90,
-            color: theme.divider,
-            alignment: Alignment.center,
-            child: Icon(Icons.location_on, color: theme.danger, size: 32),
-          ),
-        ]),
+                    style: tt.bodyMedium,
+                  ),
+                  if (address != null && address.isNotEmpty)
+                    Text(
+                      address,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: tt.bodySmall?.copyWith(color: theme.secondaryText),
+                    ),
+                ],
+              ),
+            ),
+            Container(
+              height: 90,
+              color: theme.divider,
+              alignment: Alignment.center,
+              child: Icon(Icons.location_on, color: theme.danger, size: 32),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -331,55 +418,80 @@ class _CardBubble extends StatelessWidget {
       onTap: onTap,
       child: SizedBox(
         width: 240,
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          if (card.kind != null) ...[
-            Row(children: [
-              Icon(_kindIcons[card.kind] ?? Icons.link, size: 14, color: theme.secondaryText),
-              const SizedBox(width: 4),
-              Text(scope.strings.cardKinds[card.kind] ?? scope.strings.cardKindOther,
-                  style: tt.labelSmall?.copyWith(color: theme.secondaryText)),
-            ]),
-            const SizedBox(height: 6),
-          ],
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (image != null) ...[
-              ClipRRect(
-                borderRadius: BorderRadius.circular(6),
-                child: Image.network(image,
-                    width: 56,
-                    height: 56,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, _, _) => Container(width: 56, height: 56, color: theme.divider)),
-              ),
-              const SizedBox(width: 10),
-            ],
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(card.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tt.bodyMedium),
-                if (card.subtitle != null)
-                  Text(card.subtitle!,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
-              ]),
-            ),
-          ]),
-          if (card.fields.isNotEmpty) ...[
-            Divider(height: 16, color: theme.divider),
-            for (final f in card.fields.take(4))
-              Padding(
-                padding: const EdgeInsets.only(bottom: 2),
-                child: Row(children: [
-                  Text(f.label, style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(f.value,
-                        textAlign: TextAlign.end, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodySmall),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (card.kind != null) ...[
+              Row(
+                children: [
+                  Icon(_kindIcons[card.kind] ?? Icons.link, size: 14, color: theme.secondaryText),
+                  const SizedBox(width: 4),
+                  Text(
+                    scope.strings.cardKinds[card.kind] ?? scope.strings.cardKindOther,
+                    style: tt.labelSmall?.copyWith(color: theme.secondaryText),
                   ),
-                ]),
+                ],
               ),
+              const SizedBox(height: 6),
+            ],
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (image != null) ...[
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.network(
+                      image,
+                      webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                      width: 56,
+                      height: 56,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => Container(width: 56, height: 56, color: theme.divider),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(card.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: tt.bodyMedium),
+                      if (card.subtitle != null)
+                        Text(
+                          card.subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodySmall?.copyWith(color: theme.secondaryText),
+                        ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (card.fields.isNotEmpty) ...[
+              Divider(height: 16, color: theme.divider),
+              for (final f in card.fields.take(4))
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 2),
+                  child: Row(
+                    children: [
+                      Text(f.label, style: tt.bodySmall?.copyWith(color: theme.secondaryText)),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          f.value,
+                          textAlign: TextAlign.end,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: tt.bodySmall,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }
@@ -392,10 +504,11 @@ String formatDuration(Duration? d) {
 }
 
 class _VideoBubble extends StatelessWidget {
-  const _VideoBubble({required this.message, this.onTap});
+  const _VideoBubble({required this.message, this.onTap, this.progress});
 
   final ImMessage message;
   final void Function(ImMessage message)? onTap;
+  final double? progress;
 
   @override
   Widget build(BuildContext context) {
@@ -412,24 +525,35 @@ class _VideoBubble extends StatelessWidget {
           borderRadius: _radius(theme),
           child: SizedBox.fromSize(
             size: size,
-            child: Stack(fit: StackFit.expand, children: [
-              if (message.status == ImMessageStatus.sent)
-                _AsyncUrl(
-                  load: () => scope.im.videoCoverUrl(message),
-                  builder: (context, url) => url == null || url.isEmpty
-                      ? dark
-                      : Image.network(url, fit: BoxFit.cover, errorBuilder: (_, _, _) => dark),
-                )
-              else
-                dark,
-              const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 44)),
-              Positioned(
-                right: 8,
-                bottom: 6,
-                child: Text(formatDuration(message.videoDuration),
-                    style: const TextStyle(color: Colors.white, fontSize: 12)),
-              ),
-            ]),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                if (message.status == ImMessageStatus.sent)
+                  _AsyncUrl(
+                    load: () => scope.im.videoCoverUrl(message),
+                    builder: (context, url) => url == null || url.isEmpty
+                        ? dark
+                        : Image.network(
+                            url,
+                            webHtmlElementStrategy: WebHtmlElementStrategy.fallback,
+                            fit: BoxFit.cover,
+                            errorBuilder: (_, _, _) => dark,
+                          ),
+                  )
+                else
+                  dark,
+                if (progress == null) const Center(child: Icon(Icons.play_circle_fill, color: Colors.white, size: 44)),
+                _progressMask(progress),
+                Positioned(
+                  right: 8,
+                  bottom: 6,
+                  child: Text(
+                    formatDuration(message.videoDuration),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -438,10 +562,11 @@ class _VideoBubble extends StatelessWidget {
 }
 
 class _VoiceBubble extends StatelessWidget {
-  const _VoiceBubble({required this.message, this.onTap});
+  const _VoiceBubble({required this.message, this.onTap, this.playing = false});
 
   final ImMessage message;
   final void Function(ImMessage message)? onTap;
+  final bool playing;
 
   @override
   Widget build(BuildContext context) {
@@ -460,7 +585,7 @@ class _VoiceBubble extends StatelessWidget {
             mainAxisAlignment: message.isSelf ? MainAxisAlignment.end : MainAxisAlignment.start,
             textDirection: message.isSelf ? TextDirection.rtl : TextDirection.ltr,
             children: [
-              Icon(Icons.graphic_eq, size: 18, color: fg),
+              Icon(playing ? Icons.stop_circle_outlined : Icons.graphic_eq, size: 18, color: fg),
               const SizedBox(width: 6),
               Text('$secs″', style: TextStyle(color: fg, fontSize: 15)),
             ],

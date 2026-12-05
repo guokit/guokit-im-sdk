@@ -3,19 +3,16 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:guokit_im/guokit_im.dart';
 
+import '../more_item.dart';
 import '../util/features.dart';
 
 /// 一个聊天窗口的状态：消息、翻页、对方正在输入、会话（已读位置、群资料）。
 ///
 /// 只给 `ImChatPage` 用；单聊传 [peerId]，群聊传 [groupId]，已知会话时再传 [conversation]。
 class ImChatController extends ChangeNotifier {
-  ImChatController({
-    required this.im,
-    this.peerId,
-    this.groupId,
-    ImConversation? conversation,
-  }) : assert((peerId == null) != (groupId == null)),
-       _conv = conversation;
+  ImChatController({required this.im, this.peerId, this.groupId, ImConversation? conversation})
+    : assert((peerId == null) != (groupId == null)),
+      _conv = conversation;
 
   static const pageSize = 30;
 
@@ -29,6 +26,13 @@ class ImChatController extends ChangeNotifier {
   final _subs = <StreamSubscription<Object?>>[];
   bool _disposed = false;
   bool _historyLoaded = false;
+
+  /// 上传进度（0–1），按 clientMsgId；发送结束即移除。
+  final Map<String, double> progress = {};
+
+  /// Web 上发出的图：上传完成前没有地址、SDK 也不留字节，这里留着做占位。
+  final Map<String, Uint8List> localBytes = {};
+  final List<Uint8List> _awaitingBytes = [];
 
   bool loading = true;
   bool loadingMore = false;
@@ -68,12 +72,21 @@ class ImChatController extends ChangeNotifier {
       ..add(im.onNewMessage.listen((m) => _onMessage(m, fresh: true)))
       ..add(im.onMessageUpdated.listen((m) => _onMessage(m, fresh: false)))
       ..add(im.onConversationsChanged.listen(_onConversations))
-      ..add(im.onTyping.listen((t) {
-        if (!isGroup && t.conversationId == conversationId && peerTyping != t.active) {
-          peerTyping = t.active;
+      ..add(
+        im.onSendProgress.listen((p) {
+          if (!_byClient.containsKey(p.clientMsgId)) return;
+          progress[p.clientMsgId] = p.total == 0 ? 0 : p.sent / p.total;
           _notify();
-        }
-      }));
+        }),
+      )
+      ..add(
+        im.onTyping.listen((t) {
+          if (!isGroup && t.conversationId == conversationId && peerTyping != t.active) {
+            peerTyping = t.active;
+            _notify();
+          }
+        }),
+      );
     cachedFeatures(im).then((f) {
       features = f;
       _notify();
@@ -144,6 +157,14 @@ class ImChatController extends ChangeNotifier {
 
   void _onMessage(ImMessage m, {required bool fresh}) {
     if (_disposed || !_belongs(m)) return;
+    if (m.status != ImMessageStatus.sending) progress.remove(m.clientMsgId);
+    if (m.isSelf &&
+        m.type == 'image' &&
+        m.status == ImMessageStatus.sending &&
+        !localBytes.containsKey(m.clientMsgId) &&
+        _awaitingBytes.isNotEmpty) {
+      localBytes[m.clientMsgId] = _awaitingBytes.removeAt(0);
+    }
     _merge([m]);
     _adopt(m.conversationId);
     if (fresh) {
@@ -218,6 +239,56 @@ class ImChatController extends ChangeNotifier {
     _onMessage(m, fresh: false);
     return m;
   }
+
+  Future<ImMessage> _track(Future<ImMessage> send) async {
+    final m = await send;
+    _onMessage(m, fresh: false);
+    return m;
+  }
+
+  /// 发图。Web 上 [path] 为空，传 [bytes]。
+  Future<ImMessage> sendImage({String? path, Uint8List? bytes, String filename = 'image.jpg'}) async {
+    if (bytes != null) {
+      _awaitingBytes.add(bytes);
+      final m = await _track(im.sendImageBytes(_to, bytes, filename: filename, groupId: groupId));
+      _awaitingBytes.remove(bytes);
+      localBytes[m.clientMsgId] ??= bytes;
+      return m;
+    }
+    return _track(im.sendImage(_to, path!, groupId: groupId));
+  }
+
+  Future<ImMessage> sendFile({String? path, Uint8List? bytes, required String name}) => _track(
+    bytes != null
+        ? im.sendFileBytes(_to, bytes, name: name, groupId: groupId)
+        : im.sendFile(_to, path!, name: name, groupId: groupId),
+  );
+
+  Future<ImMessage> sendVideo({
+    String? path,
+    Uint8List? bytes,
+    required Duration duration,
+    required int width,
+    required int height,
+    String filename = 'video.mp4',
+  }) => _track(
+    bytes != null
+        ? im.sendVideoBytes(
+            _to,
+            bytes,
+            duration: duration,
+            width: width,
+            height: height,
+            filename: filename,
+            groupId: groupId,
+          )
+        : im.sendVideo(_to, path!, duration: duration, width: width, height: height, groupId: groupId),
+  );
+
+  Future<ImMessage> sendVoice(String path, Duration duration) =>
+      _track(im.sendVoice(_to, path, duration, groupId: groupId));
+
+  ImChatTarget get target => ImChatTarget(peerId: peerId, groupId: groupId, conversationId: conversationId);
 
   /// 重发 failed 的消息；rejected 的调用方不要传进来（SDK 会抛 ArgumentError）。
   Future<ImMessage> resend(ImMessage m) async {
