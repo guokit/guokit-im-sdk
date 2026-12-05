@@ -1,7 +1,7 @@
 name: guokit_im_demo
 description: guokit IM UI 组件演示客户端。
 publish_to: none
-version: 0.25.1+2
+version: 0.26.0+1
 
 environment:
   sdk: '>=3.10.3 <4.0.0'
@@ -9,7 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  guokit_im: ^0.25.1
+  guokit_im: ^0.26.0
   guokit_im_ui:
     path: ../../flutter_ui
   http: ^1.2.0

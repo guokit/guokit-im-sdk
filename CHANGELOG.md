@@ -2,6 +2,18 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im` 与 Flutter UI 组件 `guokit_im_ui` 共用仓库版本号。
 
+## v0.26.0 — 2026-12-06
+
+Flutter UI 组件 C 期：消息搜索与客服会话。服务端无改动；**消息搜索需要服务端 ≥ v1.27.0**，客服的留联系方式需要 ≥ v1.13.0。只有 Flutter SDK 与 UI 组件有改动；JS、iOS、Android、PHP、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.26.0，与 0.25.2 相同）。
+
+- **Flutter SDK** `guokit_im` 0.26.0：`messages(convId, {before, after, limit})` 新增 `after`，返回这条消息之后最早的一页（仍按 seq 升序），本地从起点连续且满一页直接用，否则向服务端拉并写进本地库；`before` 与 `after` 同传、`after` 是未确认的消息时抛 `ArgumentError`。配合 `searchMessages` 的命中往上下翻上下文
+- **Flutter UI** `guokit_im_ui` 0.26.0（依赖改为 `guokit_im ^0.26.0`）：
+  - 全局搜索 `ImSearchPage`：联系人、群聊本地匹配，聊天记录服务端搜并按会话归组，关键词高亮；单条命中直接定位，多条进会话内搜索。入口：会话列表顶部搜索框（`ImConversationListPage(showSearch: false)` 可关）、群资料与资料卡的「查找聊天记录」
+  - 聊天页定位到某条消息：以命中消息为界上下都能翻，滑到最新自然回到普通模式；定位期间新消息只亮「回到最新消息」红点，发消息前先回到最新
+  - 客服会话 `ImChatPage.service({serviceId})`：标题取客服昵称，顶部接待状态条（智能助手 / 排队 / 无人在线 / 人工接待）、转人工、无人在线时留联系方式（站点开启留言才出现）、接待结束的评价卡片；客服会话不显示已读
+- **演示**：客户端「我」页加「联系客服」；Chrome 与 Android 模拟器端到端实测搜索、定位、留言、坐席接入与评价
+- 文档：`flutter_ui/README.md`（功能清单、页面表、客服会话一节）、`flutter/README.md`、根 README、接入文档 §10 / §11、`llms.txt`、`llms-full.txt`、Skill 同步
+
 ## v0.25.2 — 2026-12-06
 
 JS、iOS、Android 跟进群变动消息的昵称快照，**建议服务端 v1.30.1**；旧服务端照旧显示 user_id，不报错。Flutter、PHP 本版无改动、不重发；uni-app x 插件仍依赖 JS 0.20.1、Android 0.22.0、iOS v0.23.0，本版不重发。

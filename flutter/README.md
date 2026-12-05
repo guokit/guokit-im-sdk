@@ -11,10 +11,10 @@ guokit IM 的 Flutter 客户端：替你处理令牌续期、断线对账补拉�
 
 ```yaml
 dependencies:
-  guokit_im: ^0.25.1
+  guokit_im: ^0.26.0
 ```
 
-也可以按 git 依赖装（`url: https://github.com/guokit/guokit-im-sdk.git`、`path: flutter`、`ref: v0.25.1`）。
+也可以按 git 依赖装（`url: https://github.com/guokit/guokit-im-sdk.git`、`path: flutter`、`ref: v0.26.0`）。
 
 ## 上手
 
@@ -61,7 +61,7 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `onConnectionChanged` / `onKickedOut` | 连接状态 / 被封禁或踢下线 |
 | `onFriendRequest` / `onFriendsChanged` / `onFriendGroupsChanged` | 有人加我 / 好友快照（按 userId 升序）/ 分组变了，重拉 `friendGroups()` |
 | `conversations()` | 先返回本地快照，后台再对齐服务端 |
-| `messages(convId, {before, limit})` | 按 seq 升序；最新一页末尾会附上本设备还没发成功的消息 |
+| `messages(convId, {before, after, limit})` | 按 seq 升序；最新一页末尾会附上本设备还没发成功的消息。`before` / `after` 只能传一个：`before` 取这条之前的一页，`after`（0.26.0 起）取这条之后的一页、不含未确认消息，返回空表示已到最新 |
 | `conversationWith(peerId)` | 只查本地，见下方常见问题 |
 | `pendingTo(peerId)` | 发给对方的未确认消息（发送中 / 失败 / 被拒收），还没有会话时聊天页用它显示，失败的可重发 |
 | `sendText / sendImage(路径) / sendImageBytes(字节) / sendLocation / sendCustom` | 立即经 `onMessageUpdated` 发出「发送中」；Future 在终态完成，**不抛异常** |
@@ -71,7 +71,7 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `recall(msg)` | 撤回自己发的消息，失败会抛，见下方常见问题 |
 | `features()` | 站点开关：`recallMinutes` 撤回时限（0 = 没开启）、`readReceipt` 是否显示对方已读、`fileMaxMb` / `videoMaxMb` 能发多大的文件与视频（0 = 不能发）、`friendOnly` 是否只允许好友互发；另带本人的加好友方式 `addPolicy` |
 | `sendTyping(convId)` | 告诉对方自己正在输入，SDK 3 秒节流，失败静默 |
-| `searchMessages(keyword, {conversationId, cursor, limit})` | 搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前（服务端 ≥ v1.27.0）；返回 `ImSearchResult`（`items` 里是 `conversation`（本地没有时为 null）与 `message`，`nextCursor` 为 null 表示没有更多）。结果不写进本地库，点结果跳上下文用 `messages(convId, before: msg)` |
+| `searchMessages(keyword, {conversationId, cursor, limit})` | 搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前（服务端 ≥ v1.27.0）；返回 `ImSearchResult`（`items` 里是 `conversation`（本地没有时为 null）与 `message`，`nextCursor` 为 null 表示没有更多）。结果不写进本地库，点结果跳上下文用 `messages(convId, before: msg)` / `messages(convId, after: msg)` 以这条为界往前、往后各拉一页 |
 | `resend(failed)` | 只能重发 `failed` 的消息，沿用原 `client_msg_id`，服务端幂等不会重复 |
 | `markRead(convId)` / `markAllRead()` | 标已读 / 一键清全部未读 |
 | `setPinned(convId, bool)` / `setMuted(convId, bool)` | 置顶（最多 50 个）/ 免打扰（不计入总未读），多端同步 |

@@ -1,6 +1,6 @@
 # guokit_im_ui · Flutter UI 组件
 
-guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊天页**（单聊、群聊共用）与**输入框**，加上**通讯录**、**资料卡**、**群资料**与**隐私**页，视觉跟随宿主主题，可换皮。
+guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊天页**（单聊、群聊共用）与**输入框**，加上**通讯录**、**资料卡**、**群资料**、**隐私**页、**消息搜索**与**客服会话**，视觉跟随宿主主题，可换皮。
 收发、缓存、断线补拉都交给 Flutter SDK [`guokit_im`](https://github.com/guokit/guokit-im-sdk/blob/main/flutter/README.md)，本包只管界面。
 
 - 会话列表：置顶、免打扰、删除、全部已读，未读角标（99+）与 `[有人@我]`，连接断开时顶部横条。
@@ -9,16 +9,18 @@ guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊�
 - 添加朋友：按账号或搜索号精确查人（不支持昵称模糊查）；资料卡分好友与陌生人两态，好友可改备注与分组、拉黑、举报、删除。
 - 群资料：九宫格群头像、成员格与全部成员、邀请与移出、群公告、免打扰与置顶、全员禁言、仅管理员可邀请、设管理员、禁言、转让、退出与解散；会话列表的群聊也用九宫格头像。
 - 隐私：加好友方式（需要验证 / 允许直接加 / 不允许）与黑名单。
+- 消息搜索：会话列表顶部搜索框进全局搜索（联系人、群聊、聊天记录三块，关键词高亮），聊天记录单条命中直接跳到聊天页的那条消息、多条命中进会话内搜索再选，跳过去后上下都能接着翻；群资料与资料卡里也有「查找聊天记录」。
+- 客服会话：`ImChatPage.service()` 打开平台客服，顶部状态条（智能助手 / 排队 / 无人在线 / 人工接待）、转人工、无人在线时留联系方式、接待结束的评价卡片都自带；客服会话不显示已读。
 - 平台：iOS、Android、Web。Web 不显示「按住说话」（能收能播语音）。桌面端不承诺。
-- 不含：消息搜索、客服会话（后续版本）；发送位置要接地图，宿主可往「+」面板自己加。
-- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；通讯录、群资料与隐私页需要 ≥ v1.30.0（按搜索号查人、黑名单带昵称从这版起才有）。
+- 不含发送位置：要接地图，宿主可往「+」面板自己加。
+- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；通讯录、群资料与隐私页需要 ≥ v1.30.0（按搜索号查人、黑名单带昵称从这版起才有）；消息搜索需要 ≥ v1.27.0；客服的留联系方式需要 ≥ v1.13.0。
 
 ## 安装
 
 ```yaml
 dependencies:
-  guokit_im: ^0.25.1
-  guokit_im_ui: ^0.25.1
+  guokit_im: ^0.26.0
+  guokit_im_ui: ^0.26.0
 ```
 
 ### 各平台权限
@@ -108,8 +110,9 @@ ListTile(
 | 名称 | 说明 |
 |---|---|
 | `GuokitImUi` | 放在 `MaterialApp` 外层，下发 SDK 实例、主题、文案、回调与插槽 |
-| `ImConversationListPage({onOpen, showAppBar, showAddMenu})` | 会话列表页；`onOpen` 不传时点会话 `Navigator.push(ImChatPage.conversation(c))`；`showAddMenu: false` 隐藏右上角「+」（发起群聊、添加朋友） |
-| `ImChatPage.conversation(c)` / `.peer(userId)` / `.group(groupId)` | 聊天页；`userId`、`groupId` 传空串抛 `ArgumentError` |
+| `ImConversationListPage({onOpen, showAppBar, showAddMenu, showSearch})` | 会话列表页；`onOpen` 不传时点会话 `Navigator.push(ImChatPage.conversation(c))`；`showAddMenu: false` 隐藏右上角「+」（发起群聊、添加朋友）；`showSearch: false` 隐藏顶部搜索框 |
+| `ImChatPage.conversation(c)` / `.peer(userId)` / `.group(groupId)` / `.service({serviceId})` | 聊天页；`userId`、`groupId` 传空串抛 `ArgumentError`；`.service()` 打开平台客服，传 `serviceId` 打开某个客服主体 |
+| `ImSearchPage` | 全局搜索；会话列表的搜索框默认 push 它，宿主也可以自己放入口 |
 | `ImContactsPage({showAppBar})` | 通讯录，宿主放进自己的 Tab |
 | `ImNewFriendsPage` / `ImAddFriendPage` | 新的朋友 / 添加朋友 |
 | `ImUserCardPage(userId: …, nickname:, avatarUrl:)` | 资料卡；好友显示备注、分组与发消息，陌生人显示发申请。SDK 没有查陌生人资料的接口，`nickname`、`avatarUrl` 是宿主手里有的话传进来的占位 |
@@ -118,7 +121,25 @@ ListTile(
 | `ImUnreadBadge` | 总未读角标，给宿主底部 Tab 用；免打扰会话不计入 |
 | `ImConversationTile` / `ImAvatar` / `ImGroupAvatar` | 列表项、头像与九宫格群头像，宿主自己拼页面时可复用 |
 
-备注与分组、分组管理、群成员、选择好友、群公告、黑名单这几页只从上面几页进入，不单独导出。
+备注与分组、分组管理、群成员、选择好友、群公告、黑名单、会话内搜索这几页只从上面几页进入，不单独导出。
+
+## 客服会话
+
+入口由宿主放，比如「我」页加一行：
+
+```dart
+ListTile(
+  title: const Text('联系客服'),
+  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ImChatPage.service())),
+);
+```
+
+还没有客服会话也能直接发，第一条消息发出后会话出现在列表里，标题换成客服的昵称。页面里这些都是自带的，不用宿主写：
+
+- **状态条**：进页面、每来一条客服消息、转人工或留言后各取一次接待状态（服务端不推送状态）；没有进行中的咨询或站点没装客服时不显示。
+- **转人工**：智能助手接待时状态条右侧的按钮。只有平台客服有，客服主体（`serviceId`）不显示。
+- **留联系方式**：没有客服在线时状态条右侧的按钮，填姓名与电话或邮箱，提交后服务端生成工单。**要在 IM 后台客服设置里打开留言才出现**；只有平台客服有。
+- **评价卡片**：接待结束时客服发来的评价邀请渲染成 5 星 + 选填评语的卡片，提交后变成已评价。已评价只记在内存里，App 重启后卡片恢复可评，再提交时服务端回「无法评价」也会置为已评价。
 
 ## 换皮
 

@@ -8,7 +8,7 @@
 
 - [JS 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/js/README.md)：`@guokit-dev/im`，浏览器、uni-app、微信小程序
 - [Flutter 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter/README.md)：`guokit_im`
-- [Flutter UI 组件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter_ui/README.md)：`guokit_im_ui`，基于 `guokit_im` 的会话列表、聊天页与输入框，通讯录、资料卡、群资料与隐私页，可换皮
+- [Flutter UI 组件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter_ui/README.md)：`guokit_im_ui`，基于 `guokit_im` 的会话列表、聊天页与输入框，通讯录、资料卡、群资料与隐私页，消息搜索与客服会话，可换皮
 - [iOS 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/ios/README.md)：`GuokitIM`，Swift Package Manager
 - [Android 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/android/README.md)：`io.github.guokit:guokit-im`，Kotlin，Maven Central
 - [uni-app x 插件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/uniapp-x/guokit-im/readme.md)：`guokit-im`，App 调原生 SDK，Web 与微信小程序调 JS SDK
