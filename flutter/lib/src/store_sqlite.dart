@@ -660,8 +660,22 @@ class SqliteImStore implements ImStore {
   Future<List<ImMessage>> messages(
     int conversationId, {
     int? beforeSeq,
+    int? afterSeq,
     int limit = 30,
   }) async {
+    if (beforeSeq != null && afterSeq != null) {
+      throw ArgumentError('beforeSeq 与 afterSeq 只能传一个');
+    }
+    if (afterSeq != null) {
+      final rows = await _conn.query(
+        'messages',
+        where: 'conversation_id = ? AND seq IS NOT NULL AND seq > ?',
+        whereArgs: [conversationId, afterSeq],
+        orderBy: 'seq ASC',
+        limit: limit,
+      );
+      return rows.map(_msg).toList();
+    }
     final rows = await _conn.query(
       'messages',
       where: beforeSeq == null

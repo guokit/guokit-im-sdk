@@ -610,7 +610,7 @@ class GuokitIm {
   /// 按关键词搜本人能看到的消息：文字、文件名、位置的地点名与地址、custom 的 desc（接入文档 §5.19），新的在前。
   ///
   /// 传 [conversationId] 只搜这个会话；翻页把上次的 `nextCursor` 传回 [cursor]。撤回的、清空前的不会出现。
-  /// **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 [messages] 的 `before`。
+  /// **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 [messages] 的 `before` / `after` 以这条为界往前、往后各拉一页。
   Future<ImSearchResult> searchMessages(
     String keyword, {
     int? conversationId,
@@ -647,11 +647,68 @@ class GuokitIm {
   /// - [before] 为空（或是未确认消息）：最新一页，末尾按 `createdAt` 追加发给该会话对方的未确认消息；
   ///   从没拉过的会话拉服务端最新一页并记下 `syncedSeq`；拉过但落后的先补拉追平。
   /// - [before] 非空：`seq < before.seq` 的 [limit] 条，不含未确认消息。
+  /// - [after] 非空：`seq > after.seq` 的最早 [limit] 条（往后翻，如从搜索结果定位后往下滑），不含未确认消息；
+  ///   返回不满 [limit] 条即已到最新。本地不连续或不满一页时向服务端拉 `after_seq`，拉到的写进本地库。
+  ///
+  /// [before] 与 [after] 只能传一个；[after] 必须是已确认消息（有 seq）。不满足抛 [ArgumentError]。
   Future<List<ImMessage>> messages(
     int conversationId, {
     ImMessage? before,
+    ImMessage? after,
     int limit = 30,
-  }) => _call((s) async {
+  }) {
+    if (after != null) {
+      if (before != null) {
+        throw ArgumentError('before 与 after 只能传一个');
+      }
+      final afterSeq = after.seq;
+      if (afterSeq == null) {
+        throw ArgumentError.value(after, 'after', '须为已确认消息（有 seq）');
+      }
+      return _messagesAfter(conversationId, afterSeq, limit);
+    }
+    return _messagesBefore(conversationId, before, limit);
+  }
+
+  Future<List<ImMessage>> _messagesAfter(
+    int conversationId,
+    int afterSeq,
+    int limit,
+  ) => _call((s) async {
+    final store = s.store;
+    // 清空记录后能看到的从 clearSeq + 1 起，与服务端口径一致。
+    final conv = await store.getConversation(conversationId);
+    final clearSeq = conv?.clearSeq ?? 0;
+    final start = afterSeq > clearSeq ? afterSeq : clearSeq;
+    final local = await store.messages(
+      conversationId,
+      afterSeq: start,
+      limit: limit,
+    );
+    // 本地满一页且从 start + 1 起连续才直接用；不满一页一律问服务端——本地 maxSeq 可能是旧的，以服务端返回空为「到最新」。
+    if (_completeAfter(local, limit, start)) return local;
+    final r = await s.api.messages(
+      conversationId,
+      afterSeq: start,
+      limit: limit,
+    );
+    await s.sync.ingest(conversationId, r.items, notify: false);
+    return store.messages(conversationId, afterSeq: start, limit: limit);
+  });
+
+  static bool _completeAfter(List<ImMessage> l, int limit, int start) {
+    if (l.length < limit || l.first.seq != start + 1) return false;
+    for (var i = 1; i < l.length; i++) {
+      if (l[i].seq != l[i - 1].seq! + 1) return false;
+    }
+    return true;
+  }
+
+  Future<List<ImMessage>> _messagesBefore(
+    int conversationId,
+    ImMessage? before,
+    int limit,
+  ) => _call((s) async {
     final sync = s.sync;
     final store = s.store;
     final beforeSeq = before?.seq;

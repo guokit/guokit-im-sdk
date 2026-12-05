@@ -140,10 +140,15 @@ abstract class ImStore {
 
   Future<ImMessage?> getMessageByClientMsgId(String from, String clientMsgId);
 
-  /// 已确认消息：`seq < beforeSeq`（不传则不限）的最近 [limit] 条，按 seq 升序。不含未确认消息。
+  /// 已确认消息，按 seq 升序，不含未确认消息：
+  /// - 传 [afterSeq]：`seq > afterSeq` 的**最早** [limit] 条（往后翻）；
+  /// - 否则：`seq < beforeSeq`（不传则不限）的**最近** [limit] 条。
+  ///
+  /// [beforeSeq] 与 [afterSeq] 只能传一个，都传抛 [ArgumentError]。
   Future<List<ImMessage>> messages(
     int conversationId, {
     int? beforeSeq,
+    int? afterSeq,
     int limit = 30,
   });
 

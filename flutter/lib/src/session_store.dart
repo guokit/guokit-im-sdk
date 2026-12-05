@@ -100,8 +100,14 @@ class SessionStore implements ImStore {
   Future<List<ImMessage>> messages(
     int conversationId, {
     int? beforeSeq,
+    int? afterSeq,
     int limit = 30,
-  }) async => _s.messages(conversationId, beforeSeq: beforeSeq, limit: limit);
+  }) async => _s.messages(
+    conversationId,
+    beforeSeq: beforeSeq,
+    afterSeq: afterSeq,
+    limit: limit,
+  );
   @override
   Future<int> maxLocalSeq(int conversationId) async =>
       _s.maxLocalSeq(conversationId);

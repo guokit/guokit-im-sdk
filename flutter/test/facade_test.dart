@@ -204,9 +204,13 @@ void main() {
             final conv = int.parse(m.group(1)!);
             final q = req.url.queryParameters;
             final floor = max(clearOf(conv), int.parse(q['after_seq'] ?? '0'));
-            final end = q['before_seq'] == null
+            var end = q['before_seq'] == null
                 ? serverMax[conv]!
                 : int.parse(q['before_seq']!) - 1;
+            // 往后翻按 limit 截断（取最早的一段）。
+            if (q['after_seq'] != null && q['limit'] != null) {
+              end = min(end, floor + int.parse(q['limit']!));
+            }
             data = {
               'items': [for (var s = floor + 1; s <= end; s++) _msg(conv, s)],
               'has_more': false,
@@ -347,6 +351,46 @@ void main() {
     final before = requests.length;
     expect(await im.messages(1, before: page.first), isEmpty);
     expect(requests.length, before);
+  });
+
+  test('messages(after:)：本地连续满一页不发请求，不满向服务端拉 after_seq 并写库', () async {
+    await im.login('u1');
+    await settle();
+    ImMessage at(int conv, int seq) =>
+        ImMessage.fromServer(_msg(conv, seq), me: 'u1');
+
+    // 会话 1 本地已有 1..5：从 2 往后 3 条本地就够。
+    var before = requests.length;
+    var page = await im.messages(1, after: at(1, 2), limit: 3);
+    expect(page.map((m) => m.seq), [3, 4, 5]);
+    expect(requests.length, before);
+
+    // 从 3 往后本地只剩 2 条：问服务端，返回不满一页即到最新。
+    page = await im.messages(1, after: at(1, 3), limit: 3);
+    expect(page.map((m) => m.seq), [4, 5]);
+    expect(
+      requests.last,
+      '/api/im/v1/conversations/1/messages?after_seq=3&limit=3',
+    );
+
+    // 会话 2 本地没有消息：拉最早的一段写进本地库。
+    before = requests.length;
+    page = await im.messages(2, after: at(2, 1), limit: 2);
+    expect(page.map((m) => m.seq), [2, 3]);
+    expect(requests.length, before + 1);
+    expect((await store.messages(2)).map((m) => m.seq), [2, 3]);
+
+    expect(
+      () => im.messages(1, before: at(1, 4), after: at(1, 2)),
+      throwsArgumentError,
+    );
+    expect(
+      () => im.messages(
+        1,
+        after: ImMessage.fromServer({..._msg(1, 1), 'seq': null}, me: 'u1'),
+      ),
+      throwsArgumentError,
+    );
   });
 
   test('撤回：离线补齐只更新本地已有的，推送替换消息与预览，重复给不重复发事件', () async {

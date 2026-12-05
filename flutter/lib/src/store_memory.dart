@@ -314,8 +314,18 @@ class MemoryImStore implements ImStore {
   Future<List<ImMessage>> messages(
     int conversationId, {
     int? beforeSeq,
+    int? afterSeq,
     int limit = 30,
   }) async {
+    if (beforeSeq != null && afterSeq != null) {
+      throw ArgumentError('beforeSeq 与 afterSeq 只能传一个');
+    }
+    if (afterSeq != null) {
+      final after =
+          _confirmedIn(conversationId).where((m) => m.seq! > afterSeq).toList()
+            ..sort((a, b) => a.seq!.compareTo(b.seq!));
+      return after.length <= limit ? after : after.sublist(0, limit);
+    }
     final list =
         _confirmedIn(
             conversationId,

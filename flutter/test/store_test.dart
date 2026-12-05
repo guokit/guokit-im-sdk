@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guokit_im/guokit_im.dart';
-import 'package:guokit_im/src/store.dart' show bumpConversation, interruptedCode, previewOf;
+import 'package:guokit_im/src/store.dart'
+    show bumpConversation, interruptedCode, previewOf;
 import 'package:guokit_im/src/store_sqlite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -135,6 +136,19 @@ void main() {
           (await s.messages(1, beforeSeq: 4, limit: 2)).map((m) => m.seq),
           [2, 3],
         );
+        expect((await s.messages(1, afterSeq: 1, limit: 2)).map((m) => m.seq), [
+          2,
+          3,
+        ]);
+        expect((await s.messages(1, afterSeq: 3, limit: 5)).map((m) => m.seq), [
+          4,
+          5,
+        ]);
+        expect(await s.messages(1, afterSeq: 5), isEmpty);
+        expect(
+          () => s.messages(1, beforeSeq: 4, afterSeq: 1),
+          throwsArgumentError,
+        );
         expect(await s.isContiguous(1, 1, 5), true);
         expect(await s.setSyncedSeq(1, 3), 5);
         await s.upsertMessage(_msg(id: 7, seq: 7, cid: 'm7'));
@@ -262,21 +276,46 @@ void main() {
             'max_seq': 3,
             'read_seq': 1,
             'last_msg_at': '2026-11-20 10:00:00',
-            'group': {'group_id': 'G1', 'name': '群', 'member_count': 3, 'role': 2, 'quit': false},
+            'group': {
+              'group_id': 'G1',
+              'name': '群',
+              'member_count': 3,
+              'role': 2,
+              'quit': false,
+            },
             'at_me': true,
           }),
         ]);
         final c = (await s.conversationByGroup('g1'))!;
-        expect((c.id, c.peer.userId, c.group!.groupId, c.group!.role, c.atMe, c.isGroup), (7, '', 'G1', 2, true, true));
+        expect(
+          (
+            c.id,
+            c.peer.userId,
+            c.group!.groupId,
+            c.group!.role,
+            c.atMe,
+            c.isGroup,
+          ),
+          (7, '', 'G1', 2, true, true),
+        );
         expect(await s.conversationByPeer(''), null);
         await s.upsertMessage(
-          _msg(from: 'u1', cid: 'g', conv: null).copyWith(to: '', groupId: 'G1'),
+          _msg(
+            from: 'u1',
+            cid: 'g',
+            conv: null,
+          ).copyWith(to: '', groupId: 'G1'),
         );
         expect((await s.unconfirmedGroupMessages('g1')).single.groupId, 'G1');
         expect(await s.unconfirmedMessages(''), isEmpty);
         // 别人的群消息落到本地没有的群会话：不建占位
         await s.upsertMessage(
-          _msg(id: 50, seq: 1, cid: 'x', conv: 99).copyWith(to: '', groupId: 'G9'),
+          _msg(
+            id: 50,
+            seq: 1,
+            cid: 'x',
+            conv: 99,
+          ).copyWith(to: '', groupId: 'G9'),
         );
         expect(await s.getConversation(99), null);
         await s.deleteConversation(7);
@@ -364,12 +403,15 @@ void main() {
   });
 
   test('群变动预览用昵称快照，没有的退回 user_id', () {
-    final m = _msg(id: 1, seq: 1).copyWith(type: 'group_tip', content: {
-      'action': 'join',
-      'operator': 'u2',
-      'targets': ['u3', 'u4'],
-      'names': {'u2': '林晓', 'u3': '周婷'},
-    });
+    final m = _msg(id: 1, seq: 1).copyWith(
+      type: 'group_tip',
+      content: {
+        'action': 'join',
+        'operator': 'u2',
+        'targets': ['u3', 'u4'],
+        'names': {'u2': '林晓', 'u3': '周婷'},
+      },
+    );
     expect(previewOf(m), '林晓 邀请 周婷、u4 加入了群聊');
   });
 
