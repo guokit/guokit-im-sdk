@@ -12,13 +12,13 @@ iOS 15+，Xcode 16+，用 Swift Package Manager 接入（不提供 CocoaPods）�
 
 ## 安装
 
-Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.21.0，勾选 `GuokitIM`。
+Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.25.2，勾选 `GuokitIM`。
 
 或在 `Package.swift` 里：
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.21.0"),
+    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.25.2"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [

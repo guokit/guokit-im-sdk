@@ -67,7 +67,7 @@ import java.util.concurrent.ConcurrentHashMap
 
 /** SDK 版本号，与仓库 tag 一致。 */
 public object GuokitIMInfo {
-    public const val VERSION: String = "0.22.0"
+    public const val VERSION: String = "0.25.2"
 }
 
 /**

@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.22.0")
+    implementation("io.github.guokit:guokit-im:0.25.2")
 }
 ```
 
@@ -170,7 +170,7 @@ SDK 自带 consumer 规则（`consumer-rules.pro`），接入方**不用**加任
 
 ```kotlin
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.22.0") {
+    implementation("io.github.guokit:guokit-im:0.25.2") {
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
     implementation("com.google.protobuf:protobuf-java:3.25.5")   // 你工程里已有的，版本不低于 3.25.5

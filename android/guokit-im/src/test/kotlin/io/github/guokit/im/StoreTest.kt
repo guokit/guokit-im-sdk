@@ -501,5 +501,14 @@ class StoreRulesTest {
         assertEquals("[文件] a.pdf", previewOf(msg("file", mapOf("name" to "a.pdf"))))
         assertEquals("[文件] " + "长".repeat(45), previewOf(msg("file", mapOf("name" to long))))
         assertEquals("[视频]", previewOf(msg("video", emptyMap())))
+        // 群变动预览用昵称快照，没有的退回 user_id
+        val tip = msg(
+            "group_tip",
+            mapOf(
+                "action" to "join", "operator" to "u2", "targets" to listOf("u3", "u4"),
+                "names" to mapOf("u2" to "林晓", "u3" to "周婷"),
+            ),
+        )
+        assertEquals("林晓 邀请 周婷、u4 加入了群聊", previewOf(tip))
     }
 }

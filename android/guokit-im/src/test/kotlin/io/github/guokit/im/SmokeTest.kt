@@ -6,6 +6,6 @@ import org.junit.Test
 class SmokeTest {
     @Test
     fun version() {
-        assertEquals("0.22.0", GuokitIMInfo.VERSION)
+        assertEquals("0.25.2", GuokitIMInfo.VERSION)
     }
 }

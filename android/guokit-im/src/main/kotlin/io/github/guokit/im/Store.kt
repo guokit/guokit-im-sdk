@@ -281,11 +281,17 @@ internal fun previewOf(m: ImMessage): String = when (m.type) {
     else -> ""
 }
 
-/** 群变动消息的预览，口径同服务端：用 user_id 指代人。 */
+/** 群变动消息的预览，口径同服务端：人名取 content 的昵称快照 `names`，没有时用 user_id。 */
 private fun groupTipPreview(c: Map<String, Any?>): String {
-    val op = if (c["operator"] == "@system") "系统" else dartString(c["operator"], orEmpty = true)
+    val names = c["names"] as? Map<*, *>
+    fun name(v: Any?, orEmpty: Boolean = false): String {
+        val id = dartString(v, orEmpty)
+        val n = names?.get(id)
+        return if (n is String && n.isNotEmpty()) n else id
+    }
+    val op = if (c["operator"] == "@system") "系统" else name(c["operator"], orEmpty = true)
     val rawTargets = c["targets"]
-    val targets = if (rawTargets is List<*>) rawTargets.joinToString("、") { dartString(it) } else ""
+    val targets = if (rawTargets is List<*>) rawTargets.joinToString("、") { name(it) } else ""
     val fields = c["fields"]
     val s = when (c["action"]) {
         "create" -> "$op 创建了群聊"

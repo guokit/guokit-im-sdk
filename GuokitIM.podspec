@@ -5,13 +5,13 @@
 Pod::Spec.new do |s|
   s.name                  = 'GuokitIM'
   s.module_name           = 'GuokitIM'
-  s.version               = '0.21.0'
+  s.version               = '0.25.2'
   s.summary               = 'guokit IM iOS 原生客户端 SDK'
   s.homepage              = 'https://github.com/guokit/guokit-im-sdk'
   s.license               = { :type => 'MIT', :file => 'LICENSE' }
   s.author                = { 'guokit' => 'https://github.com/guokit' }
-  # version 是 iOS SDK 版本（GuokitIMInfo.version）；仓库 tag 是整个 SDK 仓的版本，podspec 从 v0.23.0 起才有。
-  s.source                = { :git => 'https://github.com/guokit/guokit-im-sdk.git', :tag => 'v0.23.0' }
+  # version 是 iOS SDK 版本（GuokitIMInfo.version）；仓库 tag 是整个 SDK 仓的版本，podspec 从 v0.23.0 起才有，source 的 tag 指向含这个 iOS 版本代码的仓库 tag。
+  s.source                = { :git => 'https://github.com/guokit/guokit-im-sdk.git', :tag => 'v0.25.2' }
   s.ios.deployment_target = '15.0'
   s.swift_versions        = ['5.0']
   s.source_files          = 'ios/Sources/GuokitIM/**/*.swift'

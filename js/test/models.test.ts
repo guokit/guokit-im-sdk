@@ -40,6 +40,8 @@ test('群会话与群消息：peer 为 null、带 group 与 atMe；群消息 to 
   expect(old.groupId).toBeNull()
   const tip = messageFromServer(raw({ type: 'group_tip', from: '@system', content: { action: 'kick', operator: '@system', targets: ['u3'] } }), 'u1')
   expect(previewOf(tip)).toBe('系统 将 u3 移出了群聊')
+  const named = messageFromServer(raw({ type: 'group_tip', content: { action: 'join', operator: 'u2', targets: ['u3', 'u4'], names: { u2: '林晓', u3: '周婷' } } }), 'u1')
+  expect(previewOf(named)).toBe('林晓 邀请 周婷、u4 加入了群聊')
 })
 
 test('预览：text 与 file 截 50 码点，custom 不截', () => {

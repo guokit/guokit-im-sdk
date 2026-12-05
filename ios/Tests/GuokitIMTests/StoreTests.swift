@@ -455,5 +455,11 @@ final class StoreRulesTests: XCTestCase {
         XCTAssertEqual(previewOf(msg("file", ["name": "a.pdf"])), "[文件] a.pdf")
         XCTAssertEqual(previewOf(msg("file", ["name": .string(long)])), "[文件] " + String(repeating: "长", count: 45))
         XCTAssertEqual(previewOf(msg("video", [:])), "[视频]")
+        // 群变动预览用昵称快照，没有的退回 user_id
+        let tip = msg("group_tip", [
+            "action": "join", "operator": "u2", "targets": ["u3", "u4"],
+            "names": ["u2": "林晓", "u3": "周婷"],
+        ])
+        XCTAssertEqual(previewOf(tip), "林晓 邀请 周婷、u4 加入了群聊")
     }
 }

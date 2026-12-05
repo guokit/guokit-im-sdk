@@ -288,10 +288,16 @@ func previewOf(_ m: ImMessage) -> String {
     }
 }
 
-/// 群变动消息的预览，口径同服务端：用 user_id 指代人。
+/// 群变动消息的预览，口径同服务端：人名取 content 的昵称快照 `names`，没有时用 user_id。
 private func groupTipPreview(_ c: [String: JSONValue]) -> String {
-    let op = c["operator"] == .string("@system") ? "系统" : dartString(c["operator"], orEmpty: true)
-    let targets = c["targets"]?.arrayValue.map { $0.map { dartString($0) }.joined(separator: "、") } ?? ""
+    let names = c["names"]?.objectValue
+    func name(_ v: JSONValue?, orEmpty: Bool = false) -> String {
+        let id = dartString(v, orEmpty: orEmpty)
+        if let n = names?[id]?.stringValue, !n.isEmpty { return n }
+        return id
+    }
+    let op = c["operator"] == .string("@system") ? "系统" : name(c["operator"], orEmpty: true)
+    let targets = c["targets"]?.arrayValue.map { $0.map { name($0) }.joined(separator: "、") } ?? ""
     let fields = c["fields"]
     let s: String
     switch c["action"]?.stringValue {

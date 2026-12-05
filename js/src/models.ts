@@ -524,10 +524,14 @@ export function previewOf(m: ImMessage): string {
   }
 }
 
-/** 群变动消息的预览，口径同服务端：用 user_id 指代人。 */
+/** 群变动消息的预览，口径同服务端：人名取 content 的昵称快照 `names`，没有时用 user_id。 */
 function groupTipPreview(c: Json): string {
-  const who = c.operator === '@system' ? '系统' : String(c.operator ?? '')
-  const targets = Array.isArray(c.targets) ? c.targets.join('、') : ''
+  const name = (id: unknown): string => {
+    const n = c.names?.[String(id)]
+    return typeof n === 'string' && n !== '' ? n : String(id ?? '')
+  }
+  const who = c.operator === '@system' ? '系统' : name(c.operator)
+  const targets = Array.isArray(c.targets) ? c.targets.map(name).join('、') : ''
   switch (c.action) {
     case 'create':
       return first50(`${who} 创建了群聊`)
