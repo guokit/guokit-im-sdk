@@ -61,7 +61,7 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `onConnectionChanged` / `onKickedOut` | 连接状态 / 被封禁或踢下线 |
 | `onFriendRequest` / `onFriendsChanged` / `onFriendGroupsChanged` | 有人加我 / 好友快照（按 userId 升序）/ 分组变了，重拉 `friendGroups()` |
 | `conversations()` | 先返回本地快照，后台再对齐服务端 |
-| `messages(convId, {before, after, limit})` | 按 seq 升序；最新一页末尾会附上本设备还没发成功的消息。`before` / `after` 只能传一个：`before` 取这条之前的一页，`after`（0.26.0 起）取这条之后的一页、不含未确认消息，返回空表示已到最新 |
+| `messages(convId, {before, after, limit})` | 按 seq 升序；最新一页末尾会附上本设备还没发成功的消息。`before` / `after` 只能传一个：`before` 取这条之前的一页，`after`（0.26.0 起）取这条之后的一页、不含未确认消息，返回不满 `limit` 条表示已到最新 |
 | `conversationWith(peerId)` | 只查本地，见下方常见问题 |
 | `pendingTo(peerId)` | 发给对方的未确认消息（发送中 / 失败 / 被拒收），还没有会话时聊天页用它显示，失败的可重发 |
 | `sendText / sendImage(路径) / sendImageBytes(字节) / sendLocation / sendCustom` | 立即经 `onMessageUpdated` 发出「发送中」；Future 在终态完成，**不抛异常** |

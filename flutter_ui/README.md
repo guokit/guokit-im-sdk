@@ -112,6 +112,7 @@ ListTile(
 | `GuokitImUi` | 放在 `MaterialApp` 外层，下发 SDK 实例、主题、文案、回调与插槽 |
 | `ImConversationListPage({onOpen, showAppBar, showAddMenu, showSearch})` | 会话列表页；`onOpen` 不传时点会话 `Navigator.push(ImChatPage.conversation(c))`；`showAddMenu: false` 隐藏右上角「+」（发起群聊、添加朋友）；`showSearch: false` 隐藏顶部搜索框 |
 | `ImChatPage.conversation(c)` / `.peer(userId)` / `.group(groupId)` / `.service({serviceId})` | 聊天页；`userId`、`groupId` 传空串抛 `ArgumentError`；`.service()` 打开平台客服，传 `serviceId` 打开某个客服主体 |
+| `ImChatPage.anchor(message, {conversation})` | 打开会话并定位到某条消息（如宿主自己做的搜索结果），上下都能接着翻，滑到最新变回普通聊天；`message` 缺 seq、会话 id 或推不出会话对方时抛 `ArgumentError` |
 | `ImSearchPage` | 全局搜索；会话列表的搜索框默认 push 它，宿主也可以自己放入口 |
 | `ImContactsPage({showAppBar})` | 通讯录，宿主放进自己的 Tab |
 | `ImNewFriendsPage` / `ImAddFriendPage` | 新的朋友 / 添加朋友 |

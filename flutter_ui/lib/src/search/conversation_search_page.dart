@@ -55,6 +55,9 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
   String? _cursor;
   bool _searching = false;
   bool _loadingMore = false;
+
+  /// 翻页失败后停住，等点底部重试，不随滚动反复请求。
+  bool _moreFailed = false;
   Object? _error;
 
   String? get _groupId {
@@ -104,6 +107,7 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
         _cursor = null;
         _searching = false;
         _loadingMore = false;
+        _moreFailed = false;
         _error = null;
       });
       return;
@@ -123,6 +127,7 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
       _cursor = null;
       _searching = true;
       _loadingMore = false;
+      _moreFailed = false;
       _error = null;
     });
     try {
@@ -145,7 +150,7 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
 
   Future<void> _loadMore() async {
     final cursor = _cursor;
-    if (_loadingMore || _searching || cursor == null) return;
+    if (_loadingMore || _moreFailed || _searching || cursor == null) return;
     final round = _round;
     final s = GuokitImUi.of(context).strings;
     setState(() => _loadingMore = true);
@@ -162,7 +167,10 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
       _fillIfShort();
     } catch (e) {
       if (!mounted || round != _round) return;
-      setState(() => _loadingMore = false);
+      setState(() {
+        _loadingMore = false;
+        _moreFailed = true;
+      });
       imTip(context, _isRateLimited(e) ? s.rateLimited : imErrorText(e, s));
     }
   }
@@ -228,8 +236,15 @@ class _ImConversationSearchPageState extends State<ImConversationSearchPage> {
         ),
         ImSearchFooter(
           key: const Key('im-search-footer'),
-          text: _cursor == null ? s.searchNoMore : '',
-          loading: _cursor != null,
+          text: _cursor == null ? s.searchNoMore : (_moreFailed ? s.searchFailed : ''),
+          loading: _cursor != null && !_moreFailed,
+          accent: _moreFailed,
+          onTap: _moreFailed
+              ? () {
+                  setState(() => _moreFailed = false);
+                  _loadMore();
+                }
+              : null,
         ),
       ],
     );

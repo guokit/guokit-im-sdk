@@ -186,6 +186,40 @@ void main() {
     expect(find.text('a 旧结果', findRichText: true), findsNothing);
   });
 
+  testWidgets('会话内搜索翻页失败停住不反复请求，点底部重试接着拉', (tester) async {
+    var fail = true;
+    final server = FakeServer({
+      'GET /messages/search': (req) {
+        final cursor = req.url.queryParameters['cursor'];
+        if (cursor == null) return _page([for (var i = 30; i > 0; i--) _hit(7, i, '设计$i')], 'n1');
+        if (fail) return imError('SERVER_ERROR', '服务繁忙');
+        return _page([_hit(7, 99, '设计末页')]);
+      },
+    });
+    final im = await loggedInIm(tester, server);
+    await _pump(tester, im, const ImConversationSearchPage(conversationId: 7, title: '九', keyword: '设计'));
+    await _settle(tester);
+    ScrollPosition pos() => tester.state<ScrollableState>(find.byType(Scrollable).last).position;
+    pos().jumpTo(pos().maxScrollExtent);
+    await _settle(tester);
+    pos().jumpTo(pos().maxScrollExtent);
+    await tester.pump();
+    expect(find.text('搜索失败，点击重试'), findsOneWidget);
+    final calls = server.requests.where((r) => r.contains('cursor=n1')).length;
+    pos().jumpTo(pos().maxScrollExtent - 50);
+    pos().jumpTo(pos().maxScrollExtent);
+    await _settle(tester);
+    expect(server.requests.where((r) => r.contains('cursor=n1')).length, calls);
+
+    fail = false;
+    // 底部可能被失败提示的 SnackBar 盖住，直接触发它的点击
+    tester.widget<ImSearchFooter>(find.byKey(const Key('im-search-footer'))).onTap!();
+    await _settle(tester);
+    pos().jumpTo(pos().maxScrollExtent);
+    await tester.pump();
+    expect(find.text('没有更多了'), findsOneWidget);
+  });
+
   testWidgets('入口：会话列表搜索框（showSearch 关掉不显示）、群资料与好友资料卡的「查找聊天记录」', (tester) async {
     final server = FakeServer({
       'GET /conversations': (_) => _page([_groupConv(7, 'g1', '产品群'), _c2c(8, 'u_lin', '林晓')]),
