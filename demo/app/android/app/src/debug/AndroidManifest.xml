@@ -4,4 +4,6 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- 本机联调走 http（adb reverse 后连 127.0.0.1，或模拟器的 10.0.2.2），只在 debug 包放开明文；正式包的演示站走 https。 -->
+    <application android:usesCleartextTraffic="true"/>
 </manifest>

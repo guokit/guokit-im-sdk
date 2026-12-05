@@ -10,6 +10,7 @@ import 'package:guokit_im_ui/guokit_im_ui.dart';
 import 'demo_api.dart';
 import 'home_page.dart';
 import 'login_page.dart';
+import 'product_item.dart';
 
 void main() => runApp(const DemoApp());
 
@@ -84,6 +85,7 @@ class _DemoAppState extends State<DemoApp> {
       im: s.im,
       myNickname: s.account.nickname,
       myAvatarUrl: s.account.avatarUrl,
+      morePanelItems: [productItem(s.im)],
       callbacks: ImUiCallbacks(onKickedOut: () => _logout(notice: '账号已在别处登录或被停用')),
       child: app,
     );
