@@ -1,6 +1,6 @@
 # IM 接入文档
 
-本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义七种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调；内置离线推送（阿里云移动推送，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 厂商通道，支持 Flutter 与 iOS 原生 App，§5.20）。
+本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义七种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调；内置离线推送（阿里云移动推送，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 厂商通道，支持 Flutter、iOS 与 Android 原生 App，§5.20）。
 撤回、对方已读、文件与视频消息、内置离线推送要站点在「IM 设置」打开才可用（默认关闭）。
 
 下文 `https://im.example.com` 代表你的 IM 服务域名，换成实际地址。
@@ -863,7 +863,7 @@ POST /devices
 - 重复登记只刷新时间；同一台设备换人登录，归属改到最后登记的人。每人最多 10 台，超过删最久没登记的；180 天没登记过的自动清掉。
 - 登出时 `DELETE /devices/{device_id}`：只删自己名下的，不是自己的也回成功。被封禁、踢下线、注销时服务端会删掉该用户的全部设备（这时令牌已失效，App 发不出解绑）。
 - 没开内置推送时也可以登记：以后打开了不用用户重新登录。网页访客与微信用户登记回 400 `VALIDATION`（他们没有 App）。
-- **Flutter SDK 与 iOS 原生 SDK 已封装**（0.20.0 / 0.21.0，§11）：`registerPushDevice` 登记一次即可，SDK 在每次登录连上后自动登记、登出时自动解绑，断网没解绑掉的下次补发。
+- **Flutter SDK、iOS 原生 SDK 与 Android 原生 SDK 已封装**（0.20.0 / 0.21.0 / 0.22.0，§11）：`registerPushDevice` 登记一次即可，SDK 在每次登录连上后自动登记、登出时自动解绑，断网没解绑掉的下次补发。
 
 **推什么**
 
@@ -879,7 +879,7 @@ POST /devices
 - iOS 角标：单聊与客服推送带接收方的总未读（同 §5.5）；**群推送不带角标**，App 回前台时用 `GET /unread` 重设。
 - 推送失败隔 2 秒重试一次，仍失败就放弃；IM 服务重启会丢掉还没发出的通知。消息本身不受影响，上线后照常补拉。
 
-**在线口径**：同 after_send 的 `to_online`——用户有任一条长连接就算在线、不推。网页或小程序开着也算在线。Flutter、iOS 原生 SDK 默认在 App 切到后台时断开长连接（`ImConfig.disconnectInBackground`），所以切后台立刻按离线推；JS SDK 切后台不断开，仍算在线。
+**在线口径**：同 after_send 的 `to_online`——用户有任一条长连接就算在线、不推。网页或小程序开着也算在线。Flutter、iOS 原生、Android 原生 SDK 默认在 App 切到后台时断开长连接（`ImConfig.disconnectInBackground`），所以切后台立刻按离线推；JS SDK 切后台不断开，仍算在线。
 
 **点通知进会话**：通知附带的参数（值都是字符串）
 
@@ -891,7 +891,7 @@ POST /devices
 | `peer` | 单聊与客服：对方 user_id（客服为 `@cs` 或 `@cs:<主体标识>`） |
 | `group_id` | 群聊：群号 |
 
-Flutter、iOS 原生 SDK 用 `ImPushPayload.tryParse(extras)` 解析，不是 IM 的通知返回 null。
+Flutter、iOS 原生、Android 原生 SDK 用 `ImPushPayload.tryParse(extras)` 解析，不是 IM 的通知返回 null。
 
 **App 侧要做的**：Android 建一个 id 为 `push_default` 的通知通道（IM 通知走这个通道）；iOS 开 Push Notifications 能力并在阿里云上传推送证书。OPPO、vivo、华为的即时通讯类消息分类与小米的通知类别要在各厂商后台单独申请，不申请会被当成营销消息限量下发。
 
@@ -901,9 +901,10 @@ Flutter、iOS 原生 SDK 用 `ImPushPayload.tryParse(extras)` 解析，不是 IM
 - 协议：[Centrifuge](https://centrifugal.dev/) 客户端协议（JSON 与 Protobuf 均支持），请用官方 SDK：
   - Flutter：pub 包 `centrifuge`（<https://github.com/centrifugal/centrifuge-dart>），自动走 Protobuf 子协议，无需额外参数
   - iOS：Swift 包 `centrifuge-swift`（<https://github.com/centrifugal/centrifuge-swift>），`GuokitIM` 已内置
+  - Android：`io.github.centrifugal:centrifuge-java`（<https://github.com/centrifugal/centrifuge-java>），Android 原生 SDK 已内置
   - Web：npm 包 `centrifuge`（<https://github.com/centrifugal/centrifuge-js>）
 <!-- brand:signed-begin -->
-  - 小程序：没有官方 SDK，用 `@guokit-dev/im`（§11）。Flutter、iOS、浏览器、uni-app、微信小程序都建议直接用 §11 的 SDK，本节的规则它们都已实现
+  - 小程序：没有官方 SDK，用 `@guokit-dev/im`（§11）。Flutter、iOS、Android、浏览器、uni-app、微信小程序都建议直接用 §11 的 SDK，本节的规则它们都已实现
 <!-- brand:signed-end -->
 - 鉴权：连接时把**用户令牌**作为 SDK 的 `token` 传入（不是 HTTP 头）。
 - **不需要、也不允许客户端订阅任何频道**。连上后服务端自动把你订阅到专属频道，所有推送从 SDK 的**服务端订阅 publication 事件**收（Dart：`client.publication`；JS：`centrifuge.on('publication', …)`）。调用 `newSubscription` 会被拒绝。
@@ -1659,9 +1660,10 @@ curl -X PUT https://im.example.com/api/imcs/v1/server/services/shop_1001 \
 
 - **Flutter 客户端 SDK** `guokit_im`（`flutter/`）：令牌续期、断线对账补拉、本地消息缓存（iOS / Android 用 SQLite，Web 用内存）、发送重试与去重、图片上传与链接过期重拉，本文 §6、§7 的规则它都已实现。0.5.0 起提供会话设置 `setPinned` / `setMuted` / `clearConversation` / `deleteConversation`，并自动处理 `conversation_changed` 推送与 `/conversations/changes` 补齐（§5.10、§5.11 的本地处理规则不用自己写）。0.7.0 起提供留言 `leaveCs` 与 `ImCsState.canLeave`（§10.9）。0.8.0 起提供撤回 `recall`、语音 `sendVoice` / `voiceUrl`、对方已读 `peerReadSeq`、正在输入 `sendTyping` / `onTyping`，并自动处理 `message_recalled` 推送与 `/recalls` 补齐（§5.12–§5.15）。0.9.0 起提供文件与视频 `sendFile` / `sendVideo`（按路径发时边读边传）、`fileUrl` / `videoUrl` / `videoCoverUrl` 与上传进度 `onSendProgress`（§5.1、§5.6，需要服务端 v1.19.0）；选文件、压缩转码、截封面、播放、下载由 App 自己做。0.10.0 起提供客服主体 `csUserId` / `ImConversation.serviceId` 与 `csState(serviceId: …)`（§10.11，需要服务端 v1.20.0）。0.11.0 Flutter 无改动，PHP 补齐客服主体的对账接口。0.19.0 起提供消息搜索 `searchMessages`（§5.19，需要服务端 v1.27.0），结果不写进本地缓存。0.20.0 起提供离线推送设备 `registerPushDevice` / `unregisterPushDevice`（连上后自动登记、登出自动解绑并补发）、通知参数解析 `ImPushPayload.tryParse` 与切后台断开 `ImConfig.disconnectInBackground`（默认开，§5.20，需要服务端 v1.29.0）；阿里云推送插件由 App 自己集成，接入示例见 `flutter/README.md`。
 - **iOS 原生客户端 SDK** `GuokitIM`（`ios/`，0.21.0 起）：Swift，iOS 15+，用 Swift Package Manager 安装，能力与 Flutter SDK 0.20.0 对齐（令牌续期、断线对账补拉、SQLite 本地缓存、发送重试与去重、附件上传与链接重拉、撤回与已读同步、好友、群聊、消息搜索、离线推送设备登记），本文 §6、§7 的规则都已实现；事件用 `AsyncStream`（`xxxStream`），阿里云推送 SDK 由 App 自己集成，装法与接入示例见 `ios/README.md`。
+- **Android 原生客户端 SDK** `io.github.guokit:guokit-im`（`android/`，0.22.0 起）：Kotlin，minSdk 24，JDK 17，Gradle 从 Maven Central 安装，能力与 Flutter SDK 0.20.0、iOS SDK 对齐（令牌续期、断线对账补拉、SQLite 本地缓存、发送重试与去重、附件上传与链接重拉、撤回与已读同步、好友、群聊、消息搜索、离线推送设备登记），本文 §6、§7 的规则都已实现；事件用 `SharedFlow`（`xxxFlow`），方法是 `suspend`，阿里云推送 SDK 由 App 自己集成，装法、混淆与 protobuf 依赖冲突的处理见 `android/README.md`。
 - **JS 客户端 SDK** `@guokit-dev/im`（`js/`，0.12.0 起）：浏览器、uni-app（微信小程序 / H5 / App）、微信原生小程序共用，能力与 Flutter SDK 对齐，本文 §6、§7 的规则都已实现；本地缓存默认落盘（浏览器 IndexedDB，uni-app / 小程序本地存储），公共电脑退出用 `logout({ clearCache: true })`。0.19.0 起提供消息搜索 `searchMessages`（§5.19，需要服务端 v1.27.0）。npm 安装（`npm i @guokit-dev/im`），HBuilderX 与不用 npm 的小程序工程仍可从 GitHub Release 取；装法、小程序与浏览器要配的项见 `js/README.md`。
 - **PHP 服务端 SDK** `guokit/im`（根目录 `composer.json`，代码在 `php/`）：本文 §4 的全部服务端接口与 §8 回调验签，PHP ≥ 8.0。
-- Flutter 发 pub.dev（`guokit_im`），iOS 原生走 Swift Package Manager（推 tag 即发布，`from: "0.21.0"`），JS 发 npm（`@guokit-dev/im`），PHP 发 Packagist（`guokit/im`），安装方式见仓库 README。
+- Flutter 发 pub.dev（`guokit_im`），iOS 原生走 Swift Package Manager（推 tag 即发布，`from: "0.21.0"`），Android 原生发 Maven Central（`io.github.guokit:guokit-im:0.22.0`），JS 发 npm（`@guokit-dev/im`），PHP 发 Packagist（`guokit/im`），安装方式见仓库 README。
 
 - **OpenAPI 3.1 规范**：`spec/openapi.yaml`，覆盖本文的服务端与客户端接口，可直接导入 Postman、Apifox 等工具生成请求集合或代码。
 - **给 AI 编码助手的说明**：`llms.txt`（索引）与 `llms-full.txt`（完整内容），可喂给 AI 助手作为接入上下文。

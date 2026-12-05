@@ -1,6 +1,6 @@
 # guokit IM
 
-> guokit IM（果壳软件）是可私有部署的即时通讯服务：单聊、七种消息（文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义，自定义可带标准业务卡片 im_card）、撤回、对方已读、正在输入、会话与未读、多端同步、黑名单、举报、好友、群聊（≤500 人）、消息搜索、内置离线推送（阿里云移动推送聚合 APNs 与各手机厂商通道，Flutter 与 iOS 原生 App）、发送前 / 发送后回调、平台客服。接入方后端用 API Key 调服务端接口，客户端上行走 HTTP、经 WebSocket（Centrifuge 协议）收推送。
+> guokit IM（果壳软件）是可私有部署的即时通讯服务：单聊、七种消息（文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义，自定义可带标准业务卡片 im_card）、撤回、对方已读、正在输入、会话与未读、多端同步、黑名单、举报、好友、群聊（≤500 人）、消息搜索、内置离线推送（阿里云移动推送聚合 APNs 与各手机厂商通道，Flutter、iOS 与 Android 原生 App）、发送前 / 发送后回调、平台客服。接入方后端用 API Key 调服务端接口，客户端上行走 HTTP、经 WebSocket（Centrifuge 协议）收推送。
 
 写对接代码前请先读 Agent Skill 的易错点清单，再按需查接口文档与 OpenAPI 规范。
 
@@ -9,6 +9,7 @@
 - [JS 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/js/README.md)：`@guokit-dev/im`，浏览器、uni-app、微信小程序
 - [Flutter 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter/README.md)：`guokit_im`
 - [iOS 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/ios/README.md)：`GuokitIM`，Swift Package Manager
+- [Android 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/android/README.md)：`io.github.guokit:guokit-im`，Kotlin，Maven Central
 - [PHP 服务端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/php/README.md)：`guokit/im`
 
 ## 文档

@@ -1,0 +1,75 @@
+# Android SDK 发布到 Maven Central（Central Portal）：推 v* tag 时触发，发布并自动 release，仓库里不存密钥。
+# Android 没改动的版本不重发：android/gradle.properties 的 VERSION_NAME 在 Central 上已存在就跳过。
+# 仓库 Settings → Secrets and variables → Actions 要配 4 个 secret：
+#   MAVEN_CENTRAL_USERNAME / MAVEN_CENTRAL_PASSWORD：central.sonatype.com → View Account → Generate User Token 得到的一对（不是登录密码）
+#   SIGNING_KEY：GPG 私钥 ASCII armor 全文（gpg --armor --export-secret-keys <KEY_ID>），公钥要先传到 keyserver.ubuntu.com
+#   SIGNING_KEY_PASSWORD：该私钥的口令
+# 命名空间 io.github.guokit 要先在 Central Portal 用 GitHub 账号 guokit 验证过。
+name: Maven Central 发布
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 版本已在 Central 上就跳过
+        id: check
+        run: |
+          version=$(sed -n 's/^VERSION_NAME=//p' gradle.properties)
+          group=$(sed -n 's/^GROUP=//p' gradle.properties)
+          url="https://repo1.maven.org/maven2/${group//.//}/guokit-im/${version}/guokit-im-${version}.pom"
+          if curl -sfI "$url" >/dev/null; then
+            echo "${group}:guokit-im:${version} 已在 Central 上，跳过"
+            if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME#v}" != "$version" ]; then
+              echo "::notice::tag ${GITHUB_REF_NAME} 与 android/gradle.properties 的 ${version} 不同，Android 没发新版；Android 有改动的话先改版本号"
+            fi
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - if: steps.check.outputs.skip == 'false'
+        name: 检查密钥已配置
+        env:
+          U: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          P: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          K: ${{ secrets.SIGNING_KEY }}
+          KP: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          for n in U P K KP; do
+            if [ -z "${!n}" ]; then echo "::error::Maven Central 发布所需的 secret 没配全（见本文件开头）"; exit 1; fi
+          done
+
+      - if: steps.check.outputs.skip == 'false'
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - if: steps.check.outputs.skip == 'false'
+        uses: gradle/actions/setup-gradle@v4
+
+      - if: steps.check.outputs.skip == 'false'
+        name: 单元测试
+        run: ./gradlew :guokit-im:testDebugUnitTest
+
+      - if: steps.check.outputs.skip == 'false'
+        name: 发布并 release
+        env:
+          ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
+          ORG_GRADLE_PROJECT_mavenCentralPassword: ${{ secrets.MAVEN_CENTRAL_PASSWORD }}
+          ORG_GRADLE_PROJECT_signingInMemoryKey: ${{ secrets.SIGNING_KEY }}
+          ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: ./gradlew :guokit-im:publishAndReleaseToMavenCentral --no-configuration-cache

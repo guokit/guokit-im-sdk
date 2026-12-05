@@ -1,6 +1,15 @@
 # CHANGELOG
 
-四个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、PHP `guokit/im`、JS `@guokit-dev/im`）共用仓库版本号。
+五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）共用仓库版本号。
+
+## v0.22.0 — 2026-12-05
+
+Android 原生 Kotlin SDK 首发。**需要服务端 ≥ v1.8.0**，各功能的服务端版本要求同 Flutter。JS、Flutter、PHP 本版无改动、不重发；iOS 代码无改动（SPM 随 tag 出现 0.22.0，与 0.21.0 相同）。
+
+- **Android**：新增 `io.github.guokit:guokit-im`，发 Maven Central（`implementation("io.github.guokit:guokit-im:0.22.0")`），minSdk 24、JDK 17、只支持 Kotlin。能力对齐 Flutter v0.20.0 与 iOS v0.21.0：令牌续期、断线对账补拉、SQLite 本地缓存、失败手动重发与去重、图片 / 语音 / 文件 / 视频、撤回、对方已读、正在输入、消息搜索、好友、群聊、平台客服、离线推送设备登记与 `ImPushPayload.tryParse`、切后台断开 `disconnectInBackground`（默认开，靠 `ActivityLifecycleCallbacks` 自动判断）。命名差异：`onXxx` 改为 `xxxFlow`（`SharedFlow`，无界缓冲、不回放），方法为 `suspend`，时长用秒（`Double`），`dispose()` 可重复调用。库自带混淆规则，接入方不用加
+- **示例 App**：`android/example`（Compose）：登录、会话列表、单聊、选图发送、撤回、失败重发、已读与连接状态
+- 发布：新增 `.github/workflows/maven-publish.yml`，推 `v*` tag 自动发 Maven Central 并 release，`android/gradle.properties` 的版本已在 Central 上就跳过
+- 文档：新增 `android/README.md`（含与完整版 `protobuf-java` 冲突时的排除写法）；根 README、接入文档 §5.20 / §6 / §11、`llms.txt`、`llms-full.txt`、Skill 同步，能力清单里的离线推送改为 Flutter、iOS 与 Android 原生 App
 
 ## v0.21.0 — 2026-12-05
 

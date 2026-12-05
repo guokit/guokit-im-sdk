@@ -1,8 +1,9 @@
 # 客户端参考（App / Web / 小程序）
 
 > **Flutter 首选 SDK**：[flutter/README.md](../../../flutter/README.md)（`guokit_im`），下面这些状态处理它都已包好。
+> **iOS 原生首选 SDK**：[ios/README.md](../../../ios/README.md)（`GuokitIM`）；**Android 原生首选 SDK**：[android/README.md](../../../android/README.md)（`io.github.guokit:guokit-im`），同上。
 > **浏览器、uni-app、微信小程序首选 SDK**：[js/README.md](../../../js/README.md)（`@guokit-dev/im`），同上。
-> 本页的手写片段给暂时没有 SDK 的平台（原生 iOS / Android 等）参考。
+> 本页的手写片段给暂时没有 SDK 的平台（鸿蒙等）参考。
 
 HTTP 前缀 `https://<IM 域名>/api/im/v1`，请求头 `Authorization: Bearer <用户令牌>`。
 长连接 `wss://<IM 域名>/api/im/v1/connect/websocket`，Centrifuge 协议，连接时把用户令牌作为 SDK 的 `token`。
@@ -248,8 +249,8 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 需要服务端 ≥ v1.29.0，接入文档 §5.20。站点开了「内置离线推送」后由服务端经阿里云推，App 只负责登记设备与点通知跳转。
 
-- 登记：`POST /devices {platform: android|ios, device_id, app_version}`，重复登记安全（按设备号 upsert，换人登录改归属）；每次登录连上后登记一次。Flutter SDK：调一次 `registerPushDevice`，之后自动登记与解绑
+- 登记：`POST /devices {platform: android|ios, device_id, app_version}`，重复登记安全（按设备号 upsert，换人登录改归属）；每次登录连上后登记一次。Flutter、iOS、Android SDK：调一次 `registerPushDevice`，之后自动登记与解绑
 - 解绑：登出时 `DELETE /devices/{device_id}`，**用当时的令牌另发、不等待、不换令牌**（登出时接入方后端多半已作废登录态，换令牌会误判被踢）。没发出去的记下来，**下次登记之前**先补发，顺序反了会把同一账号刚登记的设备删掉；旧令牌 401 就放弃。被封禁、踢下线、注销时服务端已删设备
-- 在线口径：有任一条长连接就不推。Flutter SDK 默认切后台断开（`disconnectInBackground`），JS SDK 不断开，网页、小程序开着时手机收不到
-- 通知参数：`im=1`、`conversation_id`、`conv_type`（c2c / group / service）、`peer` 或 `group_id`，值都是字符串；Flutter 用 `ImPushPayload.tryParse`。阿里云插件在不同平台给 Map 或 JSON 字符串，两种都要接
+- 在线口径：有任一条长连接就不推。Flutter、iOS、Android SDK 默认切后台断开（`disconnectInBackground`），JS SDK 不断开，网页、小程序开着时手机收不到
+- 通知参数：`im=1`、`conversation_id`、`conv_type`（c2c / group / service）、`peer` 或 `group_id`，值都是字符串；Flutter、iOS、Android 用 `ImPushPayload.tryParse`。阿里云插件在不同平台给 Map 或 JSON 字符串，两种都要接
 - Android 建 `push_default` 通道；群推送不带 iOS 角标，App 回前台用总未读重设
