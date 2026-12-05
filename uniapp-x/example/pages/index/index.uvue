@@ -1,69 +1,47 @@
 <template>
 	<scroll-view class="page">
-		<button @click="runAll">自检</button>
+		<text class="tip">先在电脑上跑 IM 服务与 dev-token-server.mjs（见 README），再点下面的按钮。</text>
+		<button :disabled="running" @click="start">{{ running ? '自检中…' : '端到端自检' }}</button>
 		<text v-for="(l, i) in lines" :key="i" class="line">{{ l }}</text>
 	</scroll-view>
 </template>
 
 <script setup lang="uts">
-	import { GuokitIm, ImApiError, ImMessage, ImToken, csServiceId, csUserId, messageCard, parsePushPayload, reportReasons } from '@/uni_modules/guokit-im/js_sdk/index.uts'
+	import { runE2E } from '@/common/e2e.uts'
 
 	const lines = ref<string[]>([])
+	const running = ref(false)
+
 	const log = (s : string) => {
-		console.log('[selftest] ' + s)
+		console.log('[e2e] ' + s)
 		lines.value.push(s)
 	}
 
-	const im = new GuokitIm({
-		baseUrl: 'http://127.0.0.1:8080',
-		tokenProvider: () : Promise<ImToken> => {
-			log('tokenProvider 被调用')
-			return Promise.resolve({ token: 'tk', expires_at: '2099-01-01 00:00:00' } as ImToken)
-		},
-	})
-	im.onConnection((s) => { log('connection ' + s) })
-
-	const runAll = async () => {
-		log('csServiceId: ' + csServiceId('@cs:shop1') + ' / csUserId: ' + csUserId('shop1') + ' / reasons: ' + reportReasons.length)
-		const card = messageCard({
-			id: 1, clientMsgId: 'c1', conversationId: 1, seq: 1, cseq: 1, from: 'u1', to: 'u2', groupId: null, isSelf: false,
-			type: 'custom', content: { data: { im_card: { title: '订单', fields: [{ label: '金额', value: '9.9' }, { label: '' }] } }, desc: '订单' },
-			status: 'sent', errorCode: null, errorMessage: null, createdAt: 0, localPath: null, urlFetchedAt: null, senderRole: null,
-			isBot: false, isRecalled: false, recalledBy: null, duration: null, fileName: null, fileSize: null,
-		} as ImMessage)
-		log('messageCard: ' + (card != null ? card.title + ' fields=' + card.fields.length : 'null'))
-		const push = parsePushPayload({ extras: '{"im":"1","conversation_id":"42","conv_type":"group","group_id":"g1"}' })
-		log('push: ' + (push != null ? push.conversationId + ' ' + push.type + ' ' + push.groupId : 'null'))
-		const e = new ImApiError('IM_TOKEN_INVALID', '令牌过期', 401)
-		log('ImApiError: ' + (e instanceof Error) + ' ' + e.isTokenInvalid + ' ' + e.isTemporary + ' ' + e.name)
+	const start = async () => {
+		if (running.value) return
+		running.value = true
+		lines.value = []
 		try {
-			await im.login('u1')
-			log('login: 没抛')
-		} catch (err) {
-			log('login 失败（占位原生层，预期）: ' + (err as Error).message)
+			await runE2E(log)
+		} catch (e) {
+			log('自检中断：' + e)
 		}
-		log('currentUserId: ' + im.currentUserId + ' state: ' + im.connectionState)
-		try {
-			await im.features()
-			log('features: 没抛')
-		} catch (err) {
-			const ae = err as ImApiError
-			log('features 失败: ' + (err instanceof ImApiError) + ' ' + ae.code + ' ' + ae.httpStatus + ' ' + ae.isNetwork)
-		}
-		try {
-			await im.registerPushDevice('d1', 'android', null)
-		} catch (err) {
-			log('registerPushDevice: ' + (err as Error).message)
-		}
+		running.value = false
 	}
 
-	onReady(() => { runAll() })
+	onReady(() => { start() })
 </script>
 
 <style>
 	.page {
 		flex: 1;
 		padding: 12px;
+	}
+
+	.tip {
+		font-size: 12px;
+		color: #888;
+		margin-bottom: 8px;
 	}
 
 	.line {

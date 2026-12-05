@@ -1,0 +1,275 @@
+/**
+ * 端到端自检：同一个页面里开两个 GuokitIm（A = ux1、B = ux2）互发，逐条打印通过 / 失败。
+ * 依赖本机 IM（BASE）与 dev-token-server.mjs（TOKEN_SERVER，代替接入方后端签令牌）。
+ */
+import {
+	GuokitIm, ImConnectionState, ImConversation, ImCreateGroupOptions, ImFile, ImGroupTarget, ImMessage, ImToken,
+	csServiceId, csUserId, messageCard, parsePushPayload, reportReasons,
+} from '@/uni_modules/guokit-im/js_sdk/index.uts'
+
+export const BASE = 'http://127.0.0.1:8080'
+export const TOKEN_SERVER = 'http://127.0.0.1:8097'
+
+function fetchToken(user : string) : Promise<ImToken> {
+	return new Promise<ImToken>((resolve, reject) => {
+		uni.request<ImToken>({
+			url: TOKEN_SERVER + '/token?user=' + user,
+			success: (res) => {
+				const d = res.data
+				if (res.statusCode == 200 && d != null) {
+					resolve(d)
+				} else {
+					reject(new Error('取令牌失败 HTTP ' + res.statusCode))
+				}
+			},
+			fail: (e) => {
+				reject(new Error('取令牌失败：' + e.errMsg))
+			},
+		})
+	})
+}
+
+function post(url : string) : Promise<void> {
+	return new Promise<void>((resolve, reject) => {
+		uni.request({
+			url: url,
+			method: 'POST',
+			success: (res) => {
+				if (res.statusCode == 200) {
+					resolve()
+				} else {
+					reject(new Error('HTTP ' + res.statusCode))
+				}
+			},
+			fail: (e) => {
+				reject(new Error(e.errMsg))
+			},
+		})
+	})
+}
+
+function download(url : string) : Promise<string> {
+	return new Promise<string>((resolve, reject) => {
+		uni.downloadFile({
+			url: url,
+			success: (res) => {
+				resolve(res.tempFilePath)
+			},
+			fail: (e) => {
+				reject(new Error(e.errMsg))
+			},
+		})
+	})
+}
+
+function sleep(ms : number) : Promise<void> {
+	return new Promise<void>((resolve) => {
+		setTimeout(() => {
+			resolve()
+		}, ms)
+	})
+}
+
+async function waitFor(pred : () => boolean, ms : number) : Promise<boolean> {
+	let waited = 0
+	while (waited < ms) {
+		if (pred()) return true
+		await sleep(200)
+		waited += 200
+	}
+	return pred()
+}
+
+function errText(e : any | null) : string {
+	if (e instanceof Error) return (e as Error).message
+	return '' + e
+}
+
+class Peer {
+	im : GuokitIm
+	inbox : ImMessage[] = []
+	updated : ImMessage[] = []
+	convs : ImConversation[] = []
+	state : string = 'disconnected'
+	kicked : boolean = false
+
+	constructor(user : string) {
+		this.im = new GuokitIm({
+			baseUrl: BASE,
+			tokenProvider: () : Promise<ImToken> => fetchToken(user),
+		})
+		this.im.onNewMessage((m : ImMessage) => { this.inbox.push(m) })
+		this.im.onMessageUpdated((m : ImMessage) => { this.updated.push(m) })
+		this.im.onConversations((list : ImConversation[]) => { this.convs = list })
+		this.im.onConnection((s : ImConnectionState) => { this.state = s })
+		this.im.onKickedOut(() => { this.kicked = true })
+	}
+
+	hasText(text : string) : boolean {
+		return this.inbox.some((m : ImMessage) : boolean => m.content.getString('text') == text)
+	}
+}
+
+export async function runE2E(log : (s : string) => void) : Promise<void> {
+	let passed = 0
+	let failed = 0
+	const check = (name : string, ok : boolean, detail : string) : void => {
+		log((ok ? '✅ ' : '❌ ') + name + (detail != '' ? '：' + detail : ''))
+		if (ok) {
+			passed++
+		} else {
+			failed++
+		}
+	}
+
+	// 工具函数（不连网）
+	const card = messageCard({
+		id: 1, clientMsgId: 'c1', conversationId: 1, seq: 1, cseq: 1, from: 'u1', to: 'u2', groupId: null, isSelf: false,
+		type: 'custom', content: { data: { im_card: { title: '订单', fields: [{ label: '金额', value: '9.9' }] } }, desc: '订单' },
+		status: 'sent', errorCode: null, errorMessage: null, createdAt: 0, localPath: null, urlFetchedAt: null, senderRole: null,
+		isBot: false, isRecalled: false, recalledBy: null, duration: null, fileName: null, fileSize: null,
+	} as ImMessage)
+	const push = parsePushPayload({ extras: '{"im":"1","conversation_id":"42","conv_type":"group","group_id":"g1"}' })
+	check('工具函数', csServiceId('@cs:shop1') == 'shop1' && csUserId('shop1') == '@cs:shop1' && reportReasons.length == 6
+		&& card != null && push != null && push.conversationId == 42, '')
+
+	const a = new Peer('ux1')
+	let b = new Peer('ux2')
+
+	try {
+		await a.im.login('ux1')
+		await b.im.login('ux2')
+		const ok = await waitFor(() : boolean => a.state == 'connected' && b.state == 'connected', 15000)
+		check('两端登录并连上', ok, 'A ' + a.state + ' / B ' + b.state + ' / currentUserId ' + a.im.currentUserId)
+	} catch (e) {
+		check('两端登录并连上', false, errText(e))
+	}
+
+	let recallMinutes = 0
+	let readReceipt = false
+	try {
+		const f = await a.im.features()
+		recallMinutes = f.recallMinutes
+		readReceipt = f.readReceipt
+		check('features', true, '撤回 ' + f.recallMinutes + ' 分钟，已读回执 ' + f.readReceipt)
+	} catch (e) {
+		check('features', false, errText(e))
+	}
+
+	let sent : ImMessage | null = null
+	try {
+		const text = 'hi ' + Date.now()
+		const s = await a.im.sendText('ux2', text)
+		sent = s
+		check('A 发文字', s.status == 'sent' && s.id != null && s.seq != null, 'status ' + s.status + ' id ' + s.id)
+		check('B 实时收到', await waitFor(() : boolean => b.hasText(text), 10000), '')
+	} catch (e) {
+		check('A 发文字', false, errText(e))
+	}
+
+	try {
+		const s = sent!
+		const list = await b.im.conversations()
+		const conv = list.find((c : ImConversation) : boolean => c.peer != null && c.peer!.userId == 'ux1')
+		check('B 会话列表有 A 且有未读', conv != null && conv.unread >= 1, conv != null ? 'unread ' + conv.unread : '没找到，共 ' + list.length)
+		if (conv != null) {
+			await b.im.markRead(conv.id)
+			if (readReceipt) {
+				const seq = s.seq!
+				const ok = await waitFor(() : boolean => a.convs.some((c : ImConversation) : boolean =>
+					c.peer != null && c.peer!.userId == 'ux2' && c.peerReadSeq != null && c.peerReadSeq! >= seq), 10000)
+				check('B 标已读，A 看到对方已读', ok, '')
+			} else {
+				check('B 标已读', true, '站点没开已读回执，跳过对方已读')
+			}
+		}
+		const convA = (await a.im.conversations()).find((c : ImConversation) : boolean => c.peer != null && c.peer!.userId == 'ux2')
+		if (convA != null) {
+			const msgs = await a.im.messages(convA.id)
+			check('A 拉历史含刚发的', msgs.some((m : ImMessage) : boolean => m.clientMsgId == s.clientMsgId), '共 ' + msgs.length + ' 条')
+		} else {
+			check('A 拉历史含刚发的', false, 'A 没有与 B 的会话')
+		}
+	} catch (e) {
+		check('会话 / 已读 / 历史', false, errText(e))
+	}
+
+	try {
+		const path = await download(TOKEN_SERVER + '/logo.png')
+		const img = await a.im.sendImage('ux2', { path: path } as ImFile)
+		check('A 发图片', img.status == 'sent', 'status ' + img.status)
+		const ok = await waitFor(() : boolean => b.inbox.some((m : ImMessage) : boolean => m.type == 'image'), 10000)
+		const got = b.inbox.find((m : ImMessage) : boolean => m.type == 'image')
+		let url : string | null = null
+		if (got != null) url = await b.im.imageUrl(got)
+		check('B 收到图片并取到地址', ok && url != null, url != null ? url!.substring(0, Math.min(url!.length, 60)) : '')
+	} catch (e) {
+		check('图片', false, errText(e))
+	}
+
+	try {
+		const r = await a.im.createGroup({ name: 'e2e 群', members: ['ux2'] } as ImCreateGroupOptions)
+		const gid = r.group.groupId
+		const gtext = 'group ' + Date.now()
+		await a.im.sendText({ groupId: gid } as ImGroupTarget, gtext)
+		const ok = await waitFor(() : boolean => b.inbox.some((m : ImMessage) : boolean =>
+			m.groupId == gid && m.content.getString('text') == gtext), 10000)
+		check('建群并群发，B 收到', ok, gid)
+	} catch (e) {
+		check('建群并群发', false, errText(e))
+	}
+
+	if (recallMinutes > 0 && sent != null) {
+		try {
+			const s = sent!
+			await a.im.recall(s)
+			const ok = await waitFor(() : boolean => b.updated.some((m : ImMessage) : boolean =>
+				m.clientMsgId == s.clientMsgId && m.isRecalled), 10000)
+			check('A 撤回，B 收到更新', ok, '')
+		} catch (e) {
+			check('撤回', false, errText(e))
+		}
+	} else {
+		check('撤回', true, '站点没开撤回，跳过')
+	}
+
+	try {
+		const fl = await a.im.friends()
+		check('好友列表', true, '共 ' + fl.length)
+	} catch (e) {
+		check('好友列表', false, errText(e))
+	}
+
+	try {
+		await post(TOKEN_SERVER + '/kick?user=ux2')
+		check('B 被踢收到 kickedOut', await waitFor(() : boolean => b.kicked, 10000), '')
+	} catch (e) {
+		check('踢下线', false, errText(e))
+	}
+
+	try {
+		await b.im.dispose()
+		b = new Peer('ux2')
+		await b.im.login('ux2')
+		const ok = await waitFor(() : boolean => b.state == 'connected', 15000)
+		const text = 'again ' + Date.now()
+		await a.im.sendText('ux2', text)
+		const nb = b
+		check('dispose 后新建实例再登录并收消息', ok && await waitFor(() : boolean => nb.hasText(text), 10000), 'state ' + b.state)
+	} catch (e) {
+		check('dispose 后再登录', false, errText(e))
+	}
+
+	try {
+		await a.im.logout({ clearCache: true })
+		await b.im.logout({ clearCache: true })
+		check('登出', a.im.currentUserId == null && a.im.connectionState == 'disconnected', '')
+		await a.im.dispose()
+		await b.im.dispose()
+	} catch (e) {
+		check('登出', false, errText(e))
+	}
+
+	log('—— 完成：通过 ' + passed + '，失败 ' + failed)
+	console.log('[e2e] done passed=' + passed + ' failed=' + failed)
+}

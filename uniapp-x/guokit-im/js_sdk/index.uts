@@ -640,6 +640,30 @@ function asObject<T>(data : any | null) : T {
 	return JSON.parseObject<T>(JSON.stringify(data))!
 }
 
+function asArray<T>(data : any | null) : T[] {
+	const r = JSON.parseArray<T>(JSON.stringify(data))
+	return r != null ? r : ([] as T[])
+}
+
+/** 跑在 JS 引擎上的平台（Web、小程序、iOS）parseObject 不会把嵌套的 content 还原成 UTSJSONObject（是普通对象，没有 getString 等方法），这里补上。Android 是真类型，不用补。 */
+function fixMsg(m : ImMessage) : ImMessage {
+	// #ifndef APP-ANDROID
+	const c = m.content as any
+	if (!(c instanceof UTSJSONObject)) m.content = new UTSJSONObject(c)
+	// #endif
+	return m
+}
+
+function asMessage(data : any | null) : ImMessage {
+	return fixMsg(asObject<ImMessage>(data))
+}
+
+function asMessages(data : any | null) : ImMessage[] {
+	const list = asArray<ImMessage>(data)
+	list.forEach((m : ImMessage) => { fixMsg(m) })
+	return list
+}
+
 /** 发送目标拆成原生层要的 to + groupId：单聊 to 是对方，群 to 是空串。 */
 type ImTargetArgs = {
 	to : string
@@ -795,10 +819,10 @@ export class GuokitIm {
 	private dispatch(type : string, json : string) : void {
 		if (type == 'newMessage') {
 			const m = JSON.parseObject<ImMessage>(json)
-			if (m != null) this.newMessageFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) })
+			if (m != null) { fixMsg(m); this.newMessageFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) }) }
 		} else if (type == 'messageUpdated') {
 			const m = JSON.parseObject<ImMessage>(json)
-			if (m != null) this.messageUpdatedFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) })
+			if (m != null) { fixMsg(m); this.messageUpdatedFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) }) }
 		} else if (type == 'conversations') {
 			const list = JSON.parseArray<ImConversation>(json)
 			if (list != null) this.conversationsFns.forEach((fn : (list : ImConversation[]) => void, _ : number) => { fn(list) })
@@ -828,7 +852,7 @@ export class GuokitIm {
 			this.friendGroupsChangedFns.forEach((fn : () => void, _ : number) => { fn() })
 		} else if (type == 'groupChanged') {
 			const c = JSON.parseObject<ImGroupChange>(json)
-			if (c != null) this.groupChangedFns.forEach((fn : (c : ImGroupChange) => void, _ : number) => { fn(c) })
+			if (c != null) { fixMsg(c.message); this.groupChangedFns.forEach((fn : (c : ImGroupChange) => void, _ : number) => { fn(c) }) }
 		}
 	}
 
@@ -898,7 +922,7 @@ export class GuokitIm {
 
 	/** 会话列表，置顶在前。 */
 	async conversations() : Promise<ImConversation[]> {
-		return asObject<ImConversation[]>(await this.call('conversations', {}))
+		return asArray<ImConversation>(await this.call('conversations', {}))
 	}
 
 	async conversationWith(peerId : string) : Promise<ImConversation | null> {
@@ -913,27 +937,29 @@ export class GuokitIm {
 
 	/** 发给对方、还没确认的消息（发送中与失败）。 */
 	async pendingTo(peerId : string) : Promise<ImMessage[]> {
-		return asObject<ImMessage[]>(await this.call('pendingTo', { peerId: peerId }))
+		return asMessages(await this.call('pendingTo', { peerId: peerId }))
 	}
 
 	async pendingToGroup(groupId : string) : Promise<ImMessage[]> {
-		return asObject<ImMessage[]>(await this.call('pendingToGroup', { groupId: groupId }))
+		return asMessages(await this.call('pendingToGroup', { groupId: groupId }))
 	}
 
 	/** 历史消息，按 seq 升序；before 传当前最早一条往前翻。 */
 	async messages(conversationId : number, opts : ImMessagesOptions | null = null) : Promise<ImMessage[]> {
 		const before = opts != null ? opts.before : null
 		const limit = opts != null ? opts.limit : null
-		return asObject<ImMessage[]>(await this.call('messages', { conversationId: conversationId, before: before, limit: limit }))
+		return asMessages(await this.call('messages', { conversationId: conversationId, before: before, limit: limit }))
 	}
 
 	async searchMessages(keyword : string, opts : ImSearchOptions | null = null) : Promise<ImSearchResult> {
-		return asObject<ImSearchResult>(await this.call('searchMessages', {
+		const r = asObject<ImSearchResult>(await this.call('searchMessages', {
 			keyword: keyword,
 			conversationId: opts != null ? opts.conversationId : null,
 			cursor: opts != null ? opts.cursor : null,
 			limit: opts != null ? opts.limit : null,
 		}))
+		r.items.forEach((h : ImSearchHit) => { fixMsg(h.message) })
+		return r
 	}
 
 	async markRead(conversationId : number) : Promise<void> {
@@ -1004,7 +1030,7 @@ export class GuokitIm {
 
 	/** 好友列表（按 userId 升序）。 */
 	async friends() : Promise<ImFriend[]> {
-		return asObject<ImFriend[]>(await this.call('friends', {}))
+		return asArray<ImFriend>(await this.call('friends', {}))
 	}
 
 	async friend(userId : string) : Promise<ImFriend | null> {
@@ -1041,7 +1067,7 @@ export class GuokitIm {
 	}
 
 	async friendGroups() : Promise<ImFriendGroup[]> {
-		return asObject<ImFriendGroup[]>(await this.call('friendGroups', {}))
+		return asArray<ImFriendGroup>(await this.call('friendGroups', {}))
 	}
 
 	async createFriendGroup(name : string) : Promise<ImFriendGroup> {
@@ -1135,14 +1161,14 @@ export class GuokitIm {
 	/** 发文本。to 是对方 user_id，或 `{ groupId }` 发群。 */
 	async sendText(to : any, text : string, opts : ImSendTextOptions | null = null) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendText', {
+		return asMessage(await this.call('sendText', {
 			to: t.to, groupId: t.groupId, text: text, at: opts != null ? opts.at : null,
 		}))
 	}
 
 	async sendImage(to : any, file : ImFile, opts : ImSendImageOptions | null = null) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendImage', {
+		return asMessage(await this.call('sendImage', {
 			to: t.to, groupId: t.groupId, file: file,
 			width: opts != null ? opts.width : null, height: opts != null ? opts.height : null,
 		}))
@@ -1150,19 +1176,19 @@ export class GuokitIm {
 
 	async sendVoice(to : any, file : ImFile, opts : ImSendVoiceOptions) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendVoice', { to: t.to, groupId: t.groupId, file: file, durationMs: opts.durationMs }))
+		return asMessage(await this.call('sendVoice', { to: t.to, groupId: t.groupId, file: file, durationMs: opts.durationMs }))
 	}
 
 	async sendFile(to : any, file : ImFile, opts : ImSendFileOptions | null = null) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendFile', {
+		return asMessage(await this.call('sendFile', {
 			to: t.to, groupId: t.groupId, file: file, name: opts != null ? opts.name : null,
 		}))
 	}
 
 	async sendVideo(to : any, file : ImFile, opts : ImSendVideoOptions) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendVideo', {
+		return asMessage(await this.call('sendVideo', {
 			to: t.to, groupId: t.groupId, file: file,
 			durationMs: opts.durationMs, width: opts.width, height: opts.height, cover: opts.cover,
 		}))
@@ -1170,7 +1196,7 @@ export class GuokitIm {
 
 	async sendLocation(to : any, lat : number, lng : number, opts : ImSendLocationOptions | null = null) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendLocation', {
+		return asMessage(await this.call('sendLocation', {
 			to: t.to, groupId: t.groupId, lat: lat, lng: lng,
 			name: opts != null ? opts.name : null, address: opts != null ? opts.address : null,
 		}))
@@ -1179,12 +1205,12 @@ export class GuokitIm {
 	/** 发自定义消息：data 是业务数据（可带 im_card 业务卡片），desc 是会话列表与推送里显示的文字。 */
 	async sendCustom(to : any, data : UTSJSONObject, desc : string) : Promise<ImMessage> {
 		const t = targetArgs(to)
-		return asObject<ImMessage>(await this.call('sendCustom', { to: t.to, groupId: t.groupId, data: data, desc: desc }))
+		return asMessage(await this.call('sendCustom', { to: t.to, groupId: t.groupId, data: data, desc: desc }))
 	}
 
 	/** 重发失败的消息（status 为 failed）。 */
 	async resend(failed : ImMessage) : Promise<ImMessage> {
-		return asObject<ImMessage>(await this.call('resend', { message: failed }))
+		return asMessage(await this.call('resend', { message: failed }))
 	}
 
 	// ---- 附件地址 ----

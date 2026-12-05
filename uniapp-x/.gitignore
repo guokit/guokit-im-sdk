@@ -7,3 +7,4 @@ Package.resolved
 tests/android/.gradle/
 tests/android/build/
 tests/android/local.properties
+example/.im-api-key
