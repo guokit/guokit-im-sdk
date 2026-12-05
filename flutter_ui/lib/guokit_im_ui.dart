@@ -5,6 +5,10 @@ library;
 
 export 'src/callbacks.dart';
 export 'src/chat/chat_page.dart';
+export 'src/contacts/add_friend_page.dart' show ImAddFriendPage;
+export 'src/contacts/contacts_page.dart' show ImContactsPage;
+export 'src/contacts/new_friends_page.dart' show ImNewFriendsPage;
+export 'src/contacts/user_card_page.dart' show ImUserCardPage;
 export 'src/conversation_list/conversation_list_page.dart';
 export 'src/conversation_list/conversation_tile.dart' show ImConversationTile, conversationTitle;
 export 'src/more_item.dart';

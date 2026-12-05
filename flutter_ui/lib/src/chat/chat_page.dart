@@ -257,7 +257,14 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
 
   Future<void> _report(ImMessage m) async {
     final scope = GuokitImUi.of(context);
-    final tip = await showReportSheet(context, im: scope.im, message: m, strings: scope.strings);
+    final id = m.id;
+    final tip = await showReportSheet(
+      context,
+      im: scope.im,
+      target: m.from,
+      messageIds: id == null ? null : [id],
+      strings: scope.strings,
+    );
     if (tip != null) _tip(tip);
   }
 

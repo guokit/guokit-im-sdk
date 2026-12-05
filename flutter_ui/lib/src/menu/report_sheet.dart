@@ -3,28 +3,30 @@ import 'package:guokit_im/guokit_im.dart';
 
 import '../strings.dart';
 
-/// 举报对方：选原因、可勾选同时拉黑，证据带上这条消息的服务端 id。
+/// 举报 [target]：选原因、可勾选同时拉黑；[messageIds] 是作证据的对方消息的服务端 id（从聊天里举报时带上）。
 ///
 /// 返回要显示的提示：成功、已有待处理的举报，或服务端拒绝的原因；取消返回 null。
 Future<String?> showReportSheet(
   BuildContext context, {
   required GuokitIm im,
-  required ImMessage message,
+  required String target,
+  List<int>? messageIds,
   required ImUiStrings strings,
 }) {
   return showModalBottomSheet<String>(
     context: context,
     isScrollControlled: true,
     showDragHandle: true,
-    builder: (_) => _ReportSheet(im: im, message: message, strings: strings),
+    builder: (_) => _ReportSheet(im: im, target: target, messageIds: messageIds, strings: strings),
   );
 }
 
 class _ReportSheet extends StatefulWidget {
-  const _ReportSheet({required this.im, required this.message, required this.strings});
+  const _ReportSheet({required this.im, required this.target, this.messageIds, required this.strings});
 
   final GuokitIm im;
-  final ImMessage message;
+  final String target;
+  final List<int>? messageIds;
   final ImUiStrings strings;
 
   @override
@@ -38,12 +40,16 @@ class _ReportSheetState extends State<_ReportSheet> {
 
   Future<void> _submit() async {
     final s = widget.strings;
-    final m = widget.message;
     setState(() => _busy = true);
     String tip;
     try {
-      final id = m.id;
-      final r = await widget.im.report(m.from, _reason!, messageIds: id == null ? null : [id], block: _block);
+      final ids = widget.messageIds;
+      final r = await widget.im.report(
+        widget.target,
+        _reason!,
+        messageIds: ids == null || ids.isEmpty ? null : ids,
+        block: _block,
+      );
       tip = r.duplicated ? s.reportDuplicated : s.reported;
     } on ImApiException catch (e) {
       tip = e.message.isEmpty ? s.operationFailed : e.message;

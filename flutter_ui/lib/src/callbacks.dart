@@ -1,7 +1,7 @@
 import 'package:flutter/widgets.dart';
 import 'package:guokit_im/guokit_im.dart';
 
-/// 交给宿主处理的事件。组件包不接管路由：没传的回调，对应的点击不响应。
+/// 交给宿主处理的事件。传了就走宿主的；没传时打开组件内置页（点头像开资料卡，点群资料开群资料页）。
 @immutable
 class ImUiCallbacks {
   const ImUiCallbacks({
@@ -12,7 +12,8 @@ class ImUiCallbacks {
     this.onKickedOut,
   });
 
-  /// 点头像。参数是该用户的 userId。
+  /// 点头像（聊天页、通讯录、新的朋友等处）。参数是该用户的 userId。点自己不回调。
+  /// 不传时打开内置资料卡 `ImUserCardPage`。
   final void Function(BuildContext context, String userId)? onAvatarTap;
 
   /// 点业务卡片。不传时按 `appLink`、再按 `webLink` 用系统打开。

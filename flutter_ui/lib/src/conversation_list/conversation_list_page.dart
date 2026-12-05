@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
 import '../chat/chat_page.dart';
+import '../contacts/add_friend_page.dart';
+import '../widgets/page_kit.dart';
 import '../scope.dart';
 import 'conversation_tile.dart';
 
@@ -11,12 +13,15 @@ import 'conversation_tile.dart';
 ///
 /// 点会话时调 [onOpen]；不传时 push [ImChatPage]。
 class ImConversationListPage extends StatefulWidget {
-  const ImConversationListPage({super.key, this.onOpen, this.showAppBar = true});
+  const ImConversationListPage({super.key, this.onOpen, this.showAppBar = true, this.showAddMenu = true});
 
   final void Function(BuildContext context, ImConversation conversation)? onOpen;
 
-  /// 宿主自己有标题栏时传 false，只渲染列表。
+  /// 宿主自己有标题栏时传 false，只渲染列表（「+」菜单也不画，宿主想要入口就自己 push `ImAddFriendPage` 等页面）。
   final bool showAppBar;
+
+  /// 标题栏「全部已读」右边的「+」菜单（添加朋友等）。
+  final bool showAddMenu;
 
   @override
   State<ImConversationListPage> createState() => _ImConversationListPageState();
@@ -181,6 +186,26 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
             // 总未读不含免打扰会话，按各会话判断，免打扰的也能一键清掉。
             onPressed: (convs ?? const []).any((c) => c.unread > 0) ? () => _run(() => scope.im.markAllRead()) : null,
           ),
+          if (widget.showAddMenu)
+            PopupMenuButton<String>(
+              key: const Key('im-add-menu'),
+              tooltip: s.more,
+              icon: const Icon(Icons.add_circle_outline),
+              position: PopupMenuPosition.under,
+              onSelected: (v) {
+                if (v == 'friend') imPush(context, const ImAddFriendPage());
+              },
+              itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'friend',
+                  child: Row(children: [
+                    const Icon(Icons.person_add_alt_outlined, size: 20),
+                    const SizedBox(width: 12),
+                    Text(s.addFriend),
+                  ]),
+                ),
+              ],
+            ),
         ],
       ),
       body: body,

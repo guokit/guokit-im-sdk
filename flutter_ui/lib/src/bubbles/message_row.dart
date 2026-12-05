@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
 import '../scope.dart';
+import '../contacts/user_card_page.dart';
 import '../widgets/avatar.dart';
 import 'content_bubbles.dart';
 
@@ -78,14 +79,17 @@ class ImMessageRow extends StatelessWidget {
     final self = m.isSelf;
     final small = Theme.of(context).textTheme.bodySmall?.copyWith(color: theme.secondaryText, fontSize: 11);
 
-    final onAvatarTap = scope.callbacks.onAvatarTap;
+    // 自己的头像、系统与客服坐席（`@` 开头）不响应；宿主传了 onAvatarTap 走宿主的，否则开内置资料卡。
+    final tappable = !self && !m.from.startsWith('@');
     final avatar = ImAvatar(
       id: m.from,
       name: senderName,
       url: senderAvatarUrl,
       size: theme.avatarSize,
       shape: theme.avatarShape,
-      onTap: onAvatarTap == null ? null : () => onAvatarTap(context, m.from),
+      onTap: tappable
+          ? () => openUserCard(context, m.from, nickname: senderName, avatarUrl: senderAvatarUrl)
+          : null,
     );
 
     Widget? status;

@@ -81,7 +81,7 @@ void main() {
         home: Builder(
           builder: (context) => TextButton(
             onPressed: () async =>
-                tip = await showReportSheet(context, im: _im(), message: _msg, strings: const ImUiStrings()),
+                tip = await showReportSheet(context, im: _im(), target: _msg.from, messageIds: [_msg.id!], strings: const ImUiStrings()),
             child: const Text('open'),
           ),
         ),
