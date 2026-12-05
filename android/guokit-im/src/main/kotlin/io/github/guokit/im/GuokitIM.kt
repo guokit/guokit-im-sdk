@@ -664,7 +664,10 @@ public class GuokitIM internal constructor(
     private fun appInForeground(): Boolean = try {
         val info = ActivityManager.RunningAppProcessInfo()
         ActivityManager.getMyMemoryState(info)
-        info.importance == 0 || info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+        // 只认有界面：前台服务（FOREGROUND_SERVICE=125）没有可见界面，算后台，否则后台登录会常驻在线、收不到离线推送。
+        info.importance == 0 ||
+            info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND ||
+            info.importance == ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
     } catch (_: Exception) {
         true
     }
@@ -1425,7 +1428,15 @@ public class GuokitIM internal constructor(
             s.rt = rt
             // UNDISPATCHED：在第一个挂起点之前登记订阅，紧接着的 connect() 产生的事件不会漏。
             s.rtJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                rt.events.collect { e -> onRealtime(s, e) }
+                rt.events.collect { e ->
+                    // 同 Dart _onRealtime：单个事件处理出错不能让收集协程结束，否则这次登录之后的推送全部静默丢掉。
+                    try {
+                        onRealtime(s, e)
+                    } catch (ce: CancellationException) {
+                        throw ce
+                    } catch (_: Exception) {
+                    }
+                }
             }
         }
         s.rtToken = token

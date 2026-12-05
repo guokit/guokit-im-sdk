@@ -61,7 +61,7 @@ val msgs = im.messages(convs[0].id)       // 本地优先，缺的段自动从�
 val r = im.sendText("u1002", "你好")       // 发送失败不抛，看 r.status / r.errorCode
 im.markRead(convs[0].id)
 im.logout()                               // 退出账号时调用；logout(clearCache = true) 会删本地库
-// App 不再使用这个实例时（如 ViewModel.onCleared）：im.dispose()
+// App 不再使用这个实例时调 im.dispose()。在 ViewModel.onCleared 里调要用 MainScope().launch（viewModelScope 那时已取消），见示例 AppModel.kt
 ```
 
 `login` 不等对账完成就返回；取令牌失败不抛，只报 `DISCONNECTED`（`tokenProvider` 抛 `ImKickedOutError` 走 `kickedOutFlow`）。已登录同一用户时再调一次即重连。`GuokitIM` 的 `suspend` 方法可在任意线程调用，内部自己切调度器。
