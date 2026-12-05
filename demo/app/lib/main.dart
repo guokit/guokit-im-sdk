@@ -82,6 +82,8 @@ class _DemoAppState extends State<DemoApp> {
     if (s == null) return app;
     return GuokitImUi(
       im: s.im,
+      myNickname: s.account.nickname,
+      myAvatarUrl: s.account.avatarUrl,
       callbacks: ImUiCallbacks(onKickedOut: () => _logout(notice: '账号已在别处登录或被停用')),
       child: app,
     );

@@ -3,12 +3,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 
+import '../chat/chat_page.dart';
 import '../scope.dart';
 import 'conversation_tile.dart';
 
 /// 会话列表页：置顶、未读、免打扰、断线提示、长按置顶 / 免打扰 / 删除、全部已读。
 ///
-/// 点会话时调 [onOpen]；不传时什么也不做（第 3 片起默认进聊天页）。
+/// 点会话时调 [onOpen]；不传时 push [ImChatPage]。
 class ImConversationListPage extends StatefulWidget {
   const ImConversationListPage({super.key, this.onOpen, this.showAppBar = true});
 
@@ -68,6 +69,11 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
       final msg = e is ImApiException ? e.message : s.operationFailed;
       ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(msg)));
     }
+  }
+
+  void _open(ImConversation c) {
+    final page = carryImUi(context, ImChatPage.conversation(c));
+    Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
   }
 
   Future<void> _actions(ImConversation c) async {
@@ -156,7 +162,7 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
                   return ImConversationTile(
                     key: ValueKey(c.id),
                     conversation: c,
-                    onTap: widget.onOpen == null ? null : () => widget.onOpen!(context, c),
+                    onTap: () => widget.onOpen != null ? widget.onOpen!(context, c) : _open(c),
                     onLongPress: () => _actions(c),
                   );
                 },

@@ -21,6 +21,38 @@ class ImUiStrings {
     this.yesterday = '昨天',
     this.weekdays = const ['星期一', '星期二', '星期三', '星期四', '星期五', '星期六', '星期日'],
     this.operationFailed = '操作失败',
+    this.typing = '对方正在输入…',
+    this.notInGroup = '你已不在群聊中',
+    this.read = '已读',
+    this.unreadMark = '未读',
+    this.aiGenerated = 'AI 生成',
+    this.send = '发送',
+    this.sendRejected = '消息未能发出',
+    this.you = '你',
+    this.peer = '对方',
+    this.admin = '管理员',
+    this.system = '系统',
+    this.recalled = '{name}撤回了一条消息',
+    this.image = '[图片]',
+    this.voice = '[语音]',
+    this.video = '[视频]',
+    this.file = '[文件]',
+    this.location = '[位置]',
+    this.unsupported = '[暂不支持的消息]',
+    this.tipCreate = '{op}创建了群聊',
+    this.tipJoin = '{op}邀请{targets}加入了群聊',
+    this.tipQuit = '{targets}退出了群聊',
+    this.tipKick = '{op}将{targets}移出了群聊',
+    this.tipDismiss = '群聊已解散',
+    this.tipUpdate = '{op}修改了群资料',
+    this.tipRename = '{op}将群名改为「{name}」',
+    this.tipNotice = '{op}更新了群公告',
+    this.tipAdminOn = '{targets}成为管理员',
+    this.tipAdminOff = '{targets}不再是管理员',
+    this.tipTransfer = '{targets}成为新群主',
+    this.tipMute = '{targets}被禁言',
+    this.tipUnmute = '{targets}被解除禁言',
+    this.tipOther = '[群通知]',
   });
 
   final String conversationsTitle;
@@ -46,4 +78,52 @@ class ImUiStrings {
   /// 周一到周日。
   final List<String> weekdays;
   final String operationFailed;
+
+  /// 单聊标题栏副标题。
+  final String typing;
+
+  /// 已退群时替代输入框的提示。
+  final String notInGroup;
+  final String read;
+  final String unreadMark;
+
+  /// 客服机器人消息的标注。
+  final String aiGenerated;
+  final String send;
+
+  /// 被拒收（rejected）且服务端没给原因时的提示。
+  final String sendRejected;
+
+  /// 撤回、群提示里指代人：本人、单聊对方、管理员、系统。
+  final String you;
+  final String peer;
+  final String admin;
+  final String system;
+
+  /// 撤回提示，`{name}` 换成撤回人。
+  final String recalled;
+
+  /// 没有专门气泡时的兜底文字。
+  final String image;
+  final String voice;
+  final String video;
+  final String file;
+  final String location;
+  final String unsupported;
+
+  /// 群变动提示：`{op}` 操作人，`{targets}` 被操作的人（顿号连接），`{name}` 新群名。
+  final String tipCreate;
+  final String tipJoin;
+  final String tipQuit;
+  final String tipKick;
+  final String tipDismiss;
+  final String tipUpdate;
+  final String tipRename;
+  final String tipNotice;
+  final String tipAdminOn;
+  final String tipAdminOff;
+  final String tipTransfer;
+  final String tipMute;
+  final String tipUnmute;
+  final String tipOther;
 }

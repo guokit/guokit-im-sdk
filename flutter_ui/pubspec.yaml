@@ -12,6 +12,7 @@ dependencies:
   flutter:
     sdk: flutter
   guokit_im: ^0.20.0
+  url_launcher: ^6.3.3
 
 dev_dependencies:
   flutter_test:

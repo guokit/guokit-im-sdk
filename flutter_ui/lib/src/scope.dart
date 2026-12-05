@@ -18,6 +18,9 @@ class GuokitImUi extends StatefulWidget {
     this.theme,
     this.strings = const ImUiStrings(),
     this.callbacks = const ImUiCallbacks(),
+    this.messageBuilders = const {},
+    this.myNickname = '',
+    this.myAvatarUrl = '',
   });
 
   final GuokitIm im;
@@ -27,6 +30,13 @@ class GuokitImUi extends StatefulWidget {
   final ImUiTheme? theme;
   final ImUiStrings strings;
   final ImUiCallbacks callbacks;
+
+  /// 按消息 `type` 覆盖气泡内容；builder 返回 null 时走默认渲染。
+  final Map<String, ImMessageBuilder> messageBuilders;
+
+  /// 本人昵称与头像，聊天页里本人头像用（SDK 不提供本人资料，群聊里优先用群成员资料）。
+  final String myNickname;
+  final String myAvatarUrl;
 
   /// 取最近的 [GuokitImUi]。找不到时抛 [FlutterError]，提示把页面放进 `GuokitImUi` 下面。
   static ImUiScopeData of(BuildContext context) {
@@ -49,6 +59,9 @@ class GuokitImUi extends StatefulWidget {
   State<GuokitImUi> createState() => _GuokitImUiState();
 }
 
+/// 自定义气泡：返回 null 时走默认渲染。
+typedef ImMessageBuilder = Widget? Function(BuildContext context, ImMessage message);
+
 /// [GuokitImUi] 向下提供的数据。
 @immutable
 class ImUiScopeData {
@@ -57,13 +70,24 @@ class ImUiScopeData {
     required this.theme,
     required this.strings,
     required this.callbacks,
+    this.messageBuilders = const {},
+    this.myNickname = '',
+    this.myAvatarUrl = '',
   });
 
   final GuokitIm im;
   final ImUiTheme? theme;
   final ImUiStrings strings;
   final ImUiCallbacks callbacks;
+  final Map<String, ImMessageBuilder> messageBuilders;
+  final String myNickname;
+  final String myAvatarUrl;
 }
+
+/// 组件内部用：把当前的 [GuokitImUi] 带进新路由。宿主把 `GuokitImUi` 放在某个页面子树里时，
+/// `Navigator.push` 出去的页面不在它下面，靠这个补上。
+Widget carryImUi(BuildContext context, Widget child) =>
+    _ImUiInherited(data: GuokitImUi.of(context), child: child);
 
 class _GuokitImUiState extends State<GuokitImUi> {
   StreamSubscription<void>? _kicked;
@@ -100,6 +124,9 @@ class _GuokitImUiState extends State<GuokitImUi> {
       theme: widget.theme,
       strings: widget.strings,
       callbacks: widget.callbacks,
+      messageBuilders: widget.messageBuilders,
+      myNickname: widget.myNickname,
+      myAvatarUrl: widget.myAvatarUrl,
     ),
     child: widget.child,
   );
@@ -115,5 +142,8 @@ class _ImUiInherited extends InheritedWidget {
       old.data.im != data.im ||
       old.data.theme != data.theme ||
       old.data.strings != data.strings ||
-      old.data.callbacks != data.callbacks;
+      old.data.callbacks != data.callbacks ||
+      old.data.messageBuilders != data.messageBuilders ||
+      old.data.myNickname != data.myNickname ||
+      old.data.myAvatarUrl != data.myAvatarUrl;
 }

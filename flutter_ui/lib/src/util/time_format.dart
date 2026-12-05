@@ -16,3 +16,11 @@ String formatConversationTime(DateTime time, DateTime now, ImUiStrings s) {
   if (t.year == n.year) return '${t.month}/${t.day}';
   return '${t.year}/${t.month}/${t.day}';
 }
+
+/// 聊天页时间分隔：今天「时:分」，其余在会话列表的写法后面加「时:分」。
+String formatMessageTime(DateTime time, DateTime now, ImUiStrings s) {
+  final t = time.toLocal();
+  final hm = '${_two(t.hour)}:${_two(t.minute)}';
+  final day = formatConversationTime(time, now, s);
+  return day == hm ? hm : '$day $hm';
+}

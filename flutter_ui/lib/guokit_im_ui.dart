@@ -4,9 +4,10 @@
 library;
 
 export 'src/callbacks.dart';
+export 'src/chat/chat_page.dart';
 export 'src/conversation_list/conversation_list_page.dart';
 export 'src/conversation_list/conversation_tile.dart' show ImConversationTile, conversationTitle;
-export 'src/scope.dart';
+export 'src/scope.dart' show GuokitImUi, ImUiScopeData, ImMessageBuilder;
 export 'src/strings.dart';
 export 'src/theme.dart';
 export 'src/widgets/avatar.dart';
