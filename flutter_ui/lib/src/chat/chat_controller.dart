@@ -75,8 +75,8 @@ class ImChatController extends ChangeNotifier {
   /// 已退群、被移出或群已解散。
   bool get quit => _conv?.group?.quit ?? false;
 
-  /// 对方已读到的 seq；null = 站点没开已读回执或是群聊，不显示已读 / 未读。
-  int? get peerReadSeq => isGroup ? null : _conv?.peerReadSeq;
+  /// 对方已读到的 seq；null = 站点没开已读回执、群聊或客服会话，不显示已读 / 未读。
+  int? get peerReadSeq => isGroup || _conv?.type == 'service' ? null : _conv?.peerReadSeq;
 
   /// 按时间排好的消息：已确认的按 seq，未确认的（发送中 / 失败 / 被拒）排在后面按 `createdAt`。
   List<ImMessage> get messages => _sorted ??= _byClient.values.toList()..sort(_compare);

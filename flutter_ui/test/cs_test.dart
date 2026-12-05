@@ -182,4 +182,110 @@ void main() {
     await _settle(tester);
     expect(count(), before + 1);
   });
+
+  group('评价卡片', () {
+    Map<String, Object?> msg(int seq, Map<String, Object?> body, {String from = '@cs'}) => {
+      'id': 900 + seq,
+      'conversation_id': 9,
+      'seq': seq,
+      'from': from,
+      'to': from == 'me' ? '@cs' : 'me',
+      'client_msg_id': 'm$seq',
+      if (from != 'me') 'sender_role': 'system',
+      'created_at': '2026-12-05 10:0$seq:00',
+      ...body,
+    };
+
+    FakeServer server(Object? Function() rate, List<Object?> posted, {String type = 'service'}) => FakeServer({
+      'GET /conversations': (_) => {
+        'items': [
+          {..._serviceConv(), 'type': type, 'max_seq': 2, 'read_seq': 2, 'peer_read_seq': 2},
+        ],
+        'next_cursor': '',
+      },
+      'GET /conversations/9/messages': (_) => {
+        'items': [
+          msg(1, {
+            'type': 'text',
+            'content': {'text': '谢谢'},
+          }, from: 'me'),
+          msg(2, {
+            'type': 'custom',
+            'content': {
+              'desc': '请对本次服务进行评价',
+              'data': {'kind': 'imcs_rating', 'session_id': 5},
+            },
+          }),
+        ],
+        'has_more': false,
+      },
+      'GET /api/imcs/v1/state': (_) => _state('none'),
+      'POST /api/imcs/v1/sessions/5/rating': (req) {
+        posted.add(jsonDecode(req.body));
+        return rate();
+      },
+    });
+
+    Future<GuokitIm> open(WidgetTester tester, FakeServer server) async {
+      final im = await loggedInIm(tester, server);
+      final convs = await tester.runAsync(im.conversations);
+      await _pump(tester, im, ImChatPage.conversation(convs!.single));
+      await _settle(tester);
+      return im;
+    }
+
+    testWidgets('选星前提交置灰；提交成功变已评价、星级只读，换页面回来仍是已评价；客服会话不显示已读', (tester) async {
+      final posted = <Object?>[];
+      final srv = server(() => <String, Object?>{}, posted);
+      final im = await open(tester, srv);
+
+      expect(find.byKey(const Key('im-rating-card')), findsOneWidget);
+      expect(find.text('已读'), findsNothing);
+      final submit = find.byKey(const Key('im-rating-submit'));
+      expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+
+      await tester.tap(find.byKey(const Key('im-rating-star-4')));
+      await tester.pump();
+      expect(find.text('4 星 · 满意'), findsOneWidget);
+      await tester.enterText(find.byKey(const Key('im-rating-comment')), '  很快  ');
+      await tester.tap(submit);
+      await _settle(tester);
+      expect(posted, [
+        {'rating': 4, 'comment': '很快'},
+      ]);
+      expect(find.byKey(const Key('im-rating-done')), findsOneWidget);
+      expect(find.byKey(const Key('im-rating-submit')), findsNothing);
+
+      final convs = await tester.runAsync(im.conversations);
+      await _pump(tester, im, ImChatPage.conversation(convs!.single));
+      await _settle(tester);
+      expect(find.byKey(const Key('im-rating-done')), findsOneWidget);
+      expect(find.text('4 星 · 满意'), findsOneWidget);
+    });
+
+    testWidgets('服务端回「无法评价」也置为已评价；其他错误提示并保留表单', (tester) async {
+      final posted = <Object?>[];
+      var reply = imError('SERVER_ERROR', '服务繁忙');
+      final srv = server(() => reply, posted);
+      await open(tester, srv);
+
+      await tester.tap(find.byKey(const Key('im-rating-star-5')));
+      await tester.pump();
+      await tester.tap(find.byKey(const Key('im-rating-submit')));
+      await _settle(tester);
+      expect(find.text('服务繁忙'), findsOneWidget);
+      expect(find.byKey(const Key('im-rating-submit')), findsOneWidget);
+
+      reply = imError('VALIDATION', '无法评价');
+      await tester.tap(find.byKey(const Key('im-rating-submit')));
+      await _settle(tester);
+      expect(find.byKey(const Key('im-rating-done')), findsOneWidget);
+    });
+
+    testWidgets('对照：普通单聊照常显示已读', (tester) async {
+      final srv = server(() => null, [], type: 'c2c');
+      await open(tester, srv);
+      expect(find.text('已读'), findsOneWidget);
+    });
+  });
 }

@@ -6,6 +6,7 @@ import 'package:url_launcher/url_launcher.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../util/platform.dart';
+import 'rating_card.dart';
 
 /// 气泡内容。文字类走带底色的气泡，图片、文件、位置、卡片、视频自带外框。
 class ImMessageContent extends StatelessWidget {
@@ -55,6 +56,8 @@ class ImMessageContent extends StatelessWidget {
       case 'voice':
         return _VoiceBubble(message: m, onTap: onVoiceTap, playing: playing);
       case 'custom':
+        final sid = ratingSessionId(m);
+        if (sid != null) return ImRatingCard(message: m, sessionId: sid);
         final card = m.card;
         if (card != null) return _CardBubble(message: m, card: card);
         final desc = m.content['desc'];
