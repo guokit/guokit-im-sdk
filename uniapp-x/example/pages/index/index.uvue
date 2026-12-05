@@ -17,6 +17,7 @@
 	const im = new GuokitIm({
 		baseUrl: 'http://127.0.0.1:8080',
 		tokenProvider: () : Promise<ImToken> => {
+			log('tokenProvider 被调用')
 			return Promise.resolve({ token: 'tk', expires_at: '2099-01-01 00:00:00' } as ImToken)
 		},
 	})
@@ -42,6 +43,18 @@
 			log('login 失败（占位原生层，预期）: ' + (err as Error).message)
 		}
 		log('currentUserId: ' + im.currentUserId + ' state: ' + im.connectionState)
+		try {
+			await im.features()
+			log('features: 没抛')
+		} catch (err) {
+			const ae = err as ImApiError
+			log('features 失败: ' + (err instanceof ImApiError) + ' ' + ae.code + ' ' + ae.httpStatus + ' ' + ae.isNetwork)
+		}
+		try {
+			await im.registerPushDevice('d1', 'android', null)
+		} catch (err) {
+			log('registerPushDevice: ' + (err as Error).message)
+		}
 	}
 
 	onReady(() => { runAll() })

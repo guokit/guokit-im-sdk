@@ -1,27 +1,2 @@
-import { ImNativeEventListener, ImNativeTokenListener } from '../interface.uts'
-
-/** 原生层占位实现：第 2 片只定形状，各端真实桥接在后续切片填。 */
-export class GuokitImNative {
-	private eventListener : ImNativeEventListener | null = null
-	private tokenListener : ImNativeTokenListener | null = null
-
-	constructor(configJson : string) {
-		console.log("[guokit-im] GuokitImNative 占位实现", configJson)
-	}
-
-	call(method : string, argsJson : string) : Promise<string> {
-		return Promise.resolve(JSON.stringify({ ok: false, error: { name: "Error", code: null, message: "guokit-im：本端原生层尚未实现（" + method + "）", httpStatus: null } }))
-	}
-
-	onEvent(callback : ImNativeEventListener) : void {
-		this.eventListener = callback
-	}
-
-	onTokenRequest(callback : ImNativeTokenListener) : void {
-		this.tokenListener = callback
-	}
-
-	provideToken(reqId : string, tokenJson : string | null, errorJson : string | null) : void {
-	}
-}
-
+// 微信小程序与 Web 是同一份实现，见 ../web/index.uts。
+export { GuokitImNative } from '../web/index.uts'

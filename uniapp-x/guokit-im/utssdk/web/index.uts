@@ -1,16 +1,165 @@
+/**
+ * Web 与微信小程序的原生层：包 JS SDK `@guokit-dev/im`，对页面侧露出与 App 端相同的桥安全形状（见 ../interface.uts）。
+ * 两端代码相同（mp-weixin/index.uts 是同一份）：`uniPlatform(uni)` 在浏览器里返回浏览器平台，在小程序里用 uni 的网络与存储。
+ */
+import { GuokitIm, ImKickedOutError, uniPlatform } from '@guokit-dev/im'
 import { ImNativeEventListener, ImNativeTokenListener } from '../interface.uts'
 
-/** 原生层占位实现：第 2 片只定形状，各端真实桥接在后续切片填。 */
+const EVENTS = ['newMessage', 'messageUpdated', 'conversations', 'totalUnread', 'connection', 'kickedOut',
+	'typing', 'sendProgress', 'friendRequest', 'friendsChanged', 'friendGroupsChanged', 'groupChanged']
+
+type Pending = { resolve : (t : any) => void, reject : (e : any) => void }
+
+/** 去掉值为 null 的字段：页面侧用 null 表示「用默认值」，JS SDK 认的是缺省。 */
+function opts(o : any) : any {
+	const r : any = {}
+	Object.keys(o).forEach((k) => {
+		if (o[k] != null) r[k] = o[k]
+	})
+	return r
+}
+
+function target(a : any) : any {
+	return a.groupId != null ? { groupId: a.groupId } : a.to
+}
+
+function file(f : any) : any {
+	return f.name != null ? { path: f.path, name: f.name } : { path: f.path }
+}
+
+function ok(data : any) : string {
+	return JSON.stringify({ ok: true, data: data === undefined ? null : data })
+}
+
+function fail(e : any) : string {
+	const name = e != null ? e.name : null
+	const message = e != null && e.message != null ? e.message : String(e)
+	if (name == 'ImApiError') {
+		return JSON.stringify({ ok: false, error: { name: name, code: e.code, message: message, httpStatus: e.httpStatus } })
+	}
+	return JSON.stringify({ ok: false, error: { name: name == 'ImKickedOutError' ? name : 'Error', code: null, message: message, httpStatus: null } })
+}
+
 export class GuokitImNative {
+	private im : any
 	private eventListener : ImNativeEventListener | null = null
 	private tokenListener : ImNativeTokenListener | null = null
+	private pending = new Map<string, Pending>()
+	private seq = 0
 
 	constructor(configJson : string) {
-		console.log("[guokit-im] GuokitImNative 占位实现", configJson)
+		const c = JSON.parse(configJson) as any
+		this.im = new GuokitIm({
+			baseUrl: c.baseUrl,
+			cache: c.cache != false,
+			platform: uniPlatform(uni as any),
+			tokenProvider: () : Promise<any> => this.requestToken(),
+		})
+		EVENTS.forEach((type) => {
+			this.im.on(type, (payload : any) => {
+				const l = this.eventListener
+				if (l != null) l(type, JSON.stringify(payload === undefined ? null : payload))
+			})
+		})
+	}
+
+	private requestToken() : Promise<any> {
+		return new Promise((resolve, reject) => {
+			const l = this.tokenListener
+			if (l == null) {
+				reject(new Error('guokit-im：没有令牌来源'))
+				return
+			}
+			this.seq++
+			const id = String(this.seq)
+			this.pending.set(id, { resolve: resolve, reject: reject })
+			l(id)
+		})
 	}
 
 	call(method : string, argsJson : string) : Promise<string> {
-		return Promise.resolve(JSON.stringify({ ok: false, error: { name: "Error", code: null, message: "guokit-im：本端原生层尚未实现（" + method + "）", httpStatus: null } }))
+		try {
+			const r = this.dispatch(method, JSON.parse(argsJson))
+			return Promise.resolve(r).then((d : any) : string => ok(d), (e : any) : string => fail(e))
+		} catch (e) {
+			return Promise.resolve(fail(e))
+		}
+	}
+
+	private dispatch(method : string, a : any) : any {
+		const im = this.im
+		switch (method) {
+			case 'login': return im.login(a.userId)
+			case 'logout': return im.logout({ clearCache: a.clearCache == true })
+			case 'dispose': return im.dispose()
+			case 'foreground': return im.foreground()
+			case 'registerPushDevice':
+			case 'unregisterPushDevice':
+				throw new Error('guokit-im：' + method + ' 只在 App 端可用')
+			case 'conversations': return im.conversations()
+			case 'conversationWith': return im.conversationWith(a.peerId)
+			case 'conversationWithGroup': return im.conversationWithGroup(a.groupId)
+			case 'pendingTo': return im.pendingTo(a.peerId)
+			case 'pendingToGroup': return im.pendingToGroup(a.groupId)
+			case 'messages': return im.messages(a.conversationId, opts({ before: a.before, limit: a.limit }))
+			case 'searchMessages': return im.searchMessages(a.keyword, opts({ conversationId: a.conversationId, cursor: a.cursor, limit: a.limit }))
+			case 'markRead': return im.markRead(a.conversationId)
+			case 'markAllRead': return im.markAllRead()
+			case 'setPinned': return im.setPinned(a.conversationId, a.pinned)
+			case 'setMuted': return im.setMuted(a.conversationId, a.muted)
+			case 'clearConversation': return im.clearConversation(a.conversationId)
+			case 'deleteConversation': return im.deleteConversation(a.conversationId)
+			case 'recall': return im.recall(a.message)
+			case 'sendTyping': return im.sendTyping(a.conversationId)
+			case 'features': return im.features()
+			case 'block': return im.block(a.userId)
+			case 'unblock': return im.unblock(a.userId)
+			case 'blocks': return im.blocks(opts({ offset: a.offset, limit: a.limit }))
+			case 'report': return im.report(a.target, a.reason, opts({ detail: a.detail, messageIds: a.messageIds, block: a.block }))
+			case 'friends': return im.friends()
+			case 'friend': return im.friend(a.userId)
+			case 'friendRequests': return im.friendRequests(a.box != null ? a.box : 'in', opts({ cursor: a.cursor, limit: a.limit }))
+			case 'addFriend': return im.addFriend(a.target, a.message != null ? a.message : '')
+			case 'acceptFriend': return im.acceptFriend(a.requestId)
+			case 'rejectFriend': return im.rejectFriend(a.requestId)
+			case 'deleteFriend': return im.deleteFriend(a.target)
+			case 'setFriend': return im.setFriend(a.target, opts({ remark: a.remark, groupIds: a.groupIds }))
+			case 'friendGroups': return im.friendGroups()
+			case 'createFriendGroup': return im.createFriendGroup(a.name)
+			case 'updateFriendGroup': return im.updateFriendGroup(a.id, opts({ name: a.name, sort: a.sort }))
+			case 'deleteFriendGroup': return im.deleteFriendGroup(a.id)
+			case 'setFriendAddPolicy': return im.setFriendAddPolicy(a.policy)
+			case 'createGroup': return im.createGroup(opts({ name: a.name, avatarUrl: a.avatarUrl, members: a.members }))
+			case 'group': return im.group(a.groupId)
+			case 'updateGroup': return im.updateGroup(a.groupId, opts({ name: a.name, avatarUrl: a.avatarUrl, notice: a.notice, muteAll: a.muteAll, inviteAdminOnly: a.inviteAdminOnly }))
+			case 'dismissGroup': return im.dismissGroup(a.groupId)
+			case 'groupMembers': return im.groupMembers(a.groupId, opts({ cursor: a.cursor, limit: a.limit }))
+			case 'addGroupMembers': return im.addGroupMembers(a.groupId, a.userIds)
+			case 'removeGroupMember': return im.removeGroupMember(a.groupId, a.userId)
+			case 'setGroupMember': return im.setGroupMember(a.groupId, a.userId, opts({ role: a.role, muteMinutes: a.muteMinutes }))
+			case 'quitGroup': return im.quitGroup(a.groupId)
+			case 'transferGroup': return im.transferGroup(a.groupId, a.userId)
+			case 'csState': return im.csState(opts({ serviceId: a.serviceId }))
+			case 'handoffCs': return im.handoffCs()
+			case 'rateCs': return im.rateCs(a.sessionId, a.rating, a.comment != null ? a.comment : '')
+			case 'leaveCs': return im.leaveCs(opts({ name: a.name, phone: a.phone, email: a.email }))
+			case 'sendText': return im.sendText(target(a), a.text, opts({ at: a.at }))
+			case 'sendImage': return im.sendImage(target(a), file(a.file), opts({ width: a.width, height: a.height }))
+			case 'sendVoice': return im.sendVoice(target(a), file(a.file), { durationMs: a.durationMs })
+			case 'sendFile': return im.sendFile(target(a), file(a.file), opts({ name: a.name }))
+			case 'sendVideo': return im.sendVideo(target(a), file(a.file), opts({
+				durationMs: a.durationMs, width: a.width, height: a.height, cover: a.cover != null ? file(a.cover) : null,
+			}))
+			case 'sendLocation': return im.sendLocation(target(a), a.lat, a.lng, opts({ name: a.name, address: a.address }))
+			case 'sendCustom': return im.sendCustom(target(a), a.data, a.desc)
+			case 'resend': return im.resend(a.message)
+			case 'imageUrl': return im.imageUrl(a.message)
+			case 'voiceUrl': return im.voiceUrl(a.message)
+			case 'fileUrl': return im.fileUrl(a.message)
+			case 'videoUrl': return im.videoUrl(a.message)
+			case 'videoCoverUrl': return im.videoCoverUrl(a.message)
+		}
+		throw new Error('guokit-im：未知方法 ' + method)
 	}
 
 	onEvent(callback : ImNativeEventListener) : void {
@@ -22,6 +171,15 @@ export class GuokitImNative {
 	}
 
 	provideToken(reqId : string, tokenJson : string | null, errorJson : string | null) : void {
+		const p = this.pending.get(reqId)
+		if (p == null) return
+		this.pending.delete(reqId)
+		if (tokenJson != null) {
+			p.resolve(JSON.parse(tokenJson))
+			return
+		}
+		const e = (errorJson != null ? JSON.parse(errorJson) : {}) as any
+		const message = e.message != null ? e.message : '获取令牌失败'
+		p.reject(e.name == 'ImKickedOutError' ? new ImKickedOutError(message) : new Error(message))
 	}
 }
-
