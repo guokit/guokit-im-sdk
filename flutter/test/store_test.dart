@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:guokit_im/guokit_im.dart';
-import 'package:guokit_im/src/store.dart' show bumpConversation, interruptedCode;
+import 'package:guokit_im/src/store.dart' show bumpConversation, interruptedCode, previewOf;
 import 'package:guokit_im/src/store_sqlite.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
@@ -361,6 +361,16 @@ void main() {
         expect((c.readCseq, c.unread), (3, 0));
       });
     });
+  });
+
+  test('群变动预览用昵称快照，没有的退回 user_id', () {
+    final m = _msg(id: 1, seq: 1).copyWith(type: 'group_tip', content: {
+      'action': 'join',
+      'operator': 'u2',
+      'targets': ['u3', 'u4'],
+      'names': {'u2': '林晓', 'u3': '周婷'},
+    });
+    expect(previewOf(m), '林晓 邀请 周婷、u4 加入了群聊');
   });
 
   test('客服主体的第一条消息：会话类型是 service，取得到主体标识', () {

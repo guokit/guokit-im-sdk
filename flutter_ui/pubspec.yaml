@@ -1,6 +1,6 @@
 name: guokit_im_ui
 description: guokit IM（果壳软件即时通讯）Flutter UI 组件：开箱即用的会话列表、聊天页与输入框，通讯录、资料卡、群资料与隐私页，跟随宿主主题、可换皮。
-version: 0.25.0
+version: 0.25.1
 homepage: https://github.com/guokit/guokit-im-sdk
 repository: https://github.com/guokit/guokit-im-sdk/tree/main/flutter_ui
 
@@ -11,7 +11,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  guokit_im: ^0.25.0
+  guokit_im: ^0.25.1
   url_launcher: ^6.3.3
   image_picker: ^1.2.4
   file_picker: ^13.4.1

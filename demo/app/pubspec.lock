@@ -281,14 +281,14 @@ packages:
       path: "../../flutter"
       relative: true
     source: path
-    version: "0.25.0"
+    version: "0.25.1"
   guokit_im_ui:
     dependency: "direct main"
     description:
       path: "../../flutter_ui"
       relative: true
     source: path
-    version: "0.25.0"
+    version: "0.25.1"
   hooks:
     dependency: transitive
     description:

@@ -134,6 +134,14 @@ void main() {
       'targets': ['u2', 'u3', 'u9'],
     });
     expect(tipText(join, s, nameOf: nameOf, me: 'me', isGroup: true), '你邀请林晓、王磊、u9加入了群聊');
+    // 已退群的人不在成员缓存里，用消息里的昵称快照
+    final kick = _msg('group_tip', {
+      'action': 'kick',
+      'operator': 'u2',
+      'targets': ['u9'],
+      'names': {'u2': '旧昵称', 'u9': '周婷'},
+    });
+    expect(tipText(kick, s, nameOf: nameOf, me: 'me', isGroup: true), '林晓将周婷移出了群聊');
     final rename = _msg('group_tip', {
       'action': 'update',
       'operator': '@system',

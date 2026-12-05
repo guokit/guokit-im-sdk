@@ -11,10 +11,10 @@ guokit IM 的 Flutter 客户端：替你处理令牌续期、断线对账补拉�
 
 ```yaml
 dependencies:
-  guokit_im: ^0.25.0
+  guokit_im: ^0.25.1
 ```
 
-也可以按 git 依赖装（`url: https://github.com/guokit/guokit-im-sdk.git`、`path: flutter`、`ref: v0.25.0`）。
+也可以按 git 依赖装（`url: https://github.com/guokit/guokit-im-sdk.git`、`path: flutter`、`ref: v0.25.1`）。
 
 ## 上手
 

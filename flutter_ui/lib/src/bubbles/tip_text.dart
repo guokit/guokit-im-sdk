@@ -5,7 +5,8 @@ import '../strings.dart';
 /// 居中灰色提示类消息：撤回、群变动、`@system` 发的其他消息。
 bool isTipMessage(ImMessage m) => m.isRecalled || m.type == 'group_tip' || m.from == '@system';
 
-/// 提示的文字。[nameOf] 把 userId 换成显示名（群成员缓存，不在缓存里返回 userId）。
+/// 提示的文字。[nameOf] 把 userId 换成显示名（群成员缓存，不在缓存里返回 userId）；
+/// 群变动消息里 [nameOf] 查不到的人（已退群）再用 content 的昵称快照 `names`。
 String tipText(
   ImMessage m,
   ImUiStrings s, {
@@ -13,10 +14,14 @@ String tipText(
   required String? me,
   required bool isGroup,
 }) {
+  final snap = m.content['names'];
   String who(String id) {
     if (id == '@system') return s.system;
     if (id == me) return s.you;
-    return nameOf(id);
+    final n = nameOf(id);
+    if (n != id) return n;
+    final v = snap is Map ? snap[id] : null;
+    return v is String && v.isNotEmpty ? v : id;
   }
 
   if (m.isRecalled) {

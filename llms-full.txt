@@ -419,7 +419,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 收到的视频消息 content 为 `{"attachment_id", "duration", "width", "height", "size", "mime", "cover_attachment_id", "url", "cover_url"}`：`mime` 为 `video/mp4` 或 `video/quicktime`；没有封面时 `cover_attachment_id` 为 `0`、`cover_url` 为空串。两个链接的有效期规则同上传图。**收到的视频不一定放得了**：服务端不转码，iPhone 默认拍的是 HEVC，很多浏览器放不了，播放失败时请给用户下载链接。
 旧版客户端不认识 `file` 与 `video`（会显示兜底文字，会话预览可能是空白），请等用户都升级后再让站点打开。
 
-会话预览文字：text 取前 50 字，group_tip 为一句系统文案（如「u1 邀请 u2 加入了群聊」，用 user_id 指代人，要显示昵称请按 content 自己渲染），image 为 `[图片]`，voice 为 `[语音]`，file 为 `[文件] 文件名`（合计截到 50 字），video 为 `[视频]`，location 为 `[位置]`，custom 取 `desc`，已撤回的为 `[消息已撤回]`。
+会话预览文字：text 取前 50 字，group_tip 为一句系统文案（如「张三 邀请 李四 加入了群聊」，人名取 content 的昵称快照 `names`，没有时用 user_id；本人也显示昵称，要显示「你」请按 content 自己渲染），image 为 `[图片]`，voice 为 `[语音]`，file 为 `[文件] 文件名`（合计截到 50 字），video 为 `[视频]`，location 为 `[位置]`，custom 取 `desc`，已撤回的为 `[消息已撤回]`。
 
 **client_msg_id 幂等**：同一发送者的 `client_msg_id` 全局唯一（跨会话）。重复提交会直接返回**第一次的那条消息**（code 0，不再推送、不再回调），即使内容不同也以第一次为准；那条已被撤回时返回撤回后的形态。
 做法：用户点发送时生成 UUID，随本地「发送中」消息一起保存；超时或断网重试时**沿用同一个**，就不会重复发。
@@ -811,8 +811,10 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 **群变动消息** `type: "group_tip"`：建群、进退群、改资料、公告、角色、转让、禁言时由服务端写进群里，是普通消息（有 seq、能拉到，**不计入未读**，也不推进操作人自己的已读），客户端发不出、不能撤回。`content`：
 
 ```json
-{ "action": "join", "operator": "u1001", "targets": ["u1002", "u1003"] }
+{ "action": "join", "operator": "u1001", "targets": ["u1002", "u1003"], "names": { "u1001": "张三", "u1002": "李四" } }
 ```
+
+`names` 是写入那一刻 `operator` 与 `targets` 的昵称快照（v1.30.1 起），只含设了昵称的人，`@system` 不在里面；之后改昵称不回写。客户端显示人名时先用自己的好友备注、群成员资料，查不到（比如已退群）再用 `names`，都没有就显示 user_id。v1.30.1 之前的消息没有这个键。
 
 | action | 额外字段 | 含义 |
 |---|---|---|
@@ -5300,6 +5302,7 @@ components:
         notice: { type: string, description: notice 时的新公告 }
         role: { type: integer, enum: [0, 1], description: role 时的新角色 }
         until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: mute 时的禁言到期时间，null 为解除 }
+        names: { type: object, additionalProperties: { type: string }, description: 写入时 operator 与 targets 的昵称快照（user_id → 昵称，只含设了昵称的人，v1.30.1 起）；之后改昵称不回写 }
 
     ImageUploadContent:
       type: object
@@ -5569,7 +5572,7 @@ components:
           enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
         preview:
           type: string
-          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」
+          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」，group_tip 为一句系统文案（人名取 content.names，没有时用 user_id）
         created_at: { $ref: '#/components/schemas/DateTime' }
 
     Conversation:

@@ -3595,6 +3595,7 @@ components:
         notice: { type: string, description: notice 时的新公告 }
         role: { type: integer, enum: [0, 1], description: role 时的新角色 }
         until: { oneOf: [{ $ref: '#/components/schemas/DateTime' }, { type: 'null' }], description: mute 时的禁言到期时间，null 为解除 }
+        names: { type: object, additionalProperties: { type: string }, description: 写入时 operator 与 targets 的昵称快照（user_id → 昵称，只含设了昵称的人，v1.30.1 起）；之后改昵称不回写 }
 
     ImageUploadContent:
       type: object
@@ -3864,7 +3865,7 @@ components:
           enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
         preview:
           type: string
-          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」
+          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」，group_tip 为一句系统文案（人名取 content.names，没有时用 user_id）
         created_at: { $ref: '#/components/schemas/DateTime' }
 
     Conversation:

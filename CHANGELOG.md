@@ -2,6 +2,14 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im` 与 Flutter UI 组件 `guokit_im_ui` 共用仓库版本号。
 
+## v0.25.1 — 2026-12-06
+
+群变动消息显示昵称。**建议服务端升到 v1.30.1**（群变动消息带昵称快照 `names`）；旧服务端照旧显示 user_id，不报错。只有 Flutter SDK 与 UI 组件有改动，其余不重发；JS、iOS、Android 实时收到群变动时本地拼的预览仍是 user_id，同步会话列表后换成服务端带昵称的预览。
+
+- **Flutter SDK** `guokit_im` 0.25.1：实时收到群变动消息时，本地拼的会话预览改用 content 的昵称快照 `names`，没有时用 user_id（口径同服务端）
+- **Flutter UI** `guokit_im_ui` 0.25.1（依赖改为 `guokit_im ^0.25.1`）：群变动提示里不在群成员缓存的人（已退群、被移出）改用昵称快照，不再显示 user_id
+- 文档：接入文档 §5.1、§5.18 与 OpenAPI 补 `names`
+
 ## v0.25.0 — 2026-12-06
 
 Flutter UI 组件 B 期：通讯录、资料卡、群资料与隐私。**需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称）。Flutter SDK、UI 组件与 PHP 有改动；JS、iOS、Android、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.25.0，与 0.21.0 相同）。

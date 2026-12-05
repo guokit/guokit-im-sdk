@@ -284,11 +284,17 @@ String previewOf(ImMessage m) {
   }
 }
 
-/// 群变动消息的预览，口径同服务端：用 user_id 指代人。
+/// 群变动消息的预览，口径同服务端：人名取 content 的昵称快照 `names`，没有时用 user_id。
 String _groupTipPreview(Map<String, dynamic> c) {
-  final op = c['operator'] == '@system' ? '系统' : '${c['operator'] ?? ''}';
+  final names = c['names'];
+  String name(Object? id) {
+    final n = names is Map ? names[id] : null;
+    return n is String && n.isNotEmpty ? n : '${id ?? ''}';
+  }
+
+  final op = c['operator'] == '@system' ? '系统' : name(c['operator']);
   final targets = (c['targets'] is List)
-      ? (c['targets'] as List).join('、')
+      ? (c['targets'] as List).map(name).join('、')
       : '';
   final fields = c['fields'];
   final s = switch (c['action']) {

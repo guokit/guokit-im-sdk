@@ -17,8 +17,8 @@ guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊�
 
 ```yaml
 dependencies:
-  guokit_im: ^0.25.0
-  guokit_im_ui: ^0.25.0
+  guokit_im: ^0.25.1
+  guokit_im_ui: ^0.25.1
 ```
 
 ### 各平台权限
