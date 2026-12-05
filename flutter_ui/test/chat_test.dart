@@ -54,7 +54,7 @@ void main() {
         'desc': '[商品]',
         'data': {
           'im_card': {
-            'kind': '商品',
+            'kind': 'product',
             'title': '无线耳机',
             'fields': [
               {'label': '价格', 'value': '¥199'},
@@ -67,7 +67,7 @@ void main() {
       _msg('voice', {'duration': 5}),
       _msg('unknown_type', {}),
     ];
-    final expectText = ['你好', null, '报价单.pdf', '人民广场', '无线耳机', '自定义兜底', '0:12', '5″', '[暂不支持的消息]'];
+    final expectText = ['你好', null, '报价单.pdf', '人民广场', '商品', '自定义兜底', '0:12', '5″', '[暂不支持的消息]'];
     for (var i = 0; i < cases.length; i++) {
       await _row(tester, cases[i]);
       expect(tester.takeException(), isNull, reason: cases[i].type);

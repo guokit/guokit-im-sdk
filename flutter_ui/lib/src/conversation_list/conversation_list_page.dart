@@ -178,7 +178,8 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
           IconButton(
             tooltip: s.markAllRead,
             icon: const Icon(Icons.done_all),
-            onPressed: _unread == 0 ? null : () => _run(() => scope.im.markAllRead()),
+            // 总未读不含免打扰会话，按各会话判断，免打扰的也能一键清掉。
+            onPressed: (convs ?? const []).any((c) => c.unread > 0) ? () => _run(() => scope.im.markAllRead()) : null,
           ),
         ],
       ),

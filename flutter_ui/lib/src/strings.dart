@@ -59,6 +59,15 @@ class ImUiStrings {
     this.emoji = '表情',
     this.keyboard = '键盘',
     this.more = '更多',
+    this.cardKinds = const {
+      'order': '订单',
+      'product': '商品',
+      'service': '服务',
+      'article': '文章',
+      'page': '页面',
+      'ticket': '工单',
+    },
+    this.cardKindOther = '链接',
   });
 
   final String conversationsTitle;
@@ -142,4 +151,8 @@ class ImUiStrings {
   final String emoji;
   final String keyboard;
   final String more;
+
+  /// 业务卡片 `kind` 的显示名；不在表里的显示 [cardKindOther]。
+  final Map<String, String> cardKinds;
+  final String cardKindOther;
 }

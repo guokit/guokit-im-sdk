@@ -53,9 +53,12 @@ void main() {
   });
 
   testWidgets('群里有人 @ 我时摘要加前缀，群名为空显示「群聊」', (tester) async {
-    await _pump(tester, _conv(atMe: true, group: const ImConversationGroup(groupId: 'g1', name: '')));
+    await _pump(tester, _conv(unread: 1, atMe: true, group: const ImConversationGroup(groupId: 'g1', name: '')));
     expect(find.text('群聊'), findsOneWidget);
     expect(find.textContaining('[有人@我]', findRichText: true), findsOneWidget);
+    // 本地标已读后 SDK 的 atMe 要等对账才变 false，没有未读就不显示。
+    await _pump(tester, _conv(atMe: true, group: const ImConversationGroup(groupId: 'g1', name: '')));
+    expect(find.textContaining('[有人@我]', findRichText: true), findsNothing);
   });
 
   test('会话时间按今天、昨天、星期、日期分档', () {

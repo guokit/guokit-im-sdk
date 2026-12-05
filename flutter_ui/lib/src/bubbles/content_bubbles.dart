@@ -299,6 +299,15 @@ class _LocationBubble extends StatelessWidget {
   }
 }
 
+const _kindIcons = <String, IconData>{
+  'order': Icons.receipt_long_outlined,
+  'product': Icons.shopping_bag_outlined,
+  'service': Icons.room_service_outlined,
+  'article': Icons.article_outlined,
+  'page': Icons.web_outlined,
+  'ticket': Icons.support_agent_outlined,
+};
+
 class _CardBubble extends StatelessWidget {
   const _CardBubble({required this.message, required this.card});
 
@@ -324,7 +333,12 @@ class _CardBubble extends StatelessWidget {
         width: 240,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           if (card.kind != null) ...[
-            Text(card.kind!, style: tt.labelSmall?.copyWith(color: theme.secondaryText)),
+            Row(children: [
+              Icon(_kindIcons[card.kind] ?? Icons.link, size: 14, color: theme.secondaryText),
+              const SizedBox(width: 4),
+              Text(scope.strings.cardKinds[card.kind] ?? scope.strings.cardKindOther,
+                  style: tt.labelSmall?.copyWith(color: theme.secondaryText)),
+            ]),
             const SizedBox(height: 6),
           ],
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

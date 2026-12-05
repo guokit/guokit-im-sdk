@@ -98,6 +98,7 @@ class ImConversationTile extends StatelessWidget {
       child: InkWell(
         onTap: onTap,
         onLongPress: onLongPress,
+        onSecondaryTap: onLongPress, // Web、桌面端右键
         child: Semantics(
           button: true,
           label: unread > 0 ? '$title，$unread 条未读' : title,
@@ -127,7 +128,7 @@ class ImConversationTile extends StatelessWidget {
                       Expanded(
                         child: Text.rich(
                           TextSpan(children: [
-                            if (c.atMe) TextSpan(text: s.atMe, style: TextStyle(color: theme.danger)),
+                            if (c.atMe && unread > 0) TextSpan(text: s.atMe, style: TextStyle(color: theme.danger)),
                             TextSpan(text: preview),
                           ]),
                           maxLines: 1,
