@@ -1,6 +1,14 @@
 # CHANGELOG
 
-五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）与 uni-app x 插件 `guokit-im` 共用仓库版本号。
+五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im` 与 Flutter UI 组件 `guokit_im_ui` 共用仓库版本号。
+
+## v0.24.0 — 2026-12-05
+
+Flutter UI 组件首发（A 期）。**需要服务端 ≥ v1.8.0**，撤回、语音、对方已读需 ≥ v1.17.0，文件与视频需 ≥ v1.19.0。五个 SDK 与 uni-app x 插件本版代码无改动、不重发（SPM 随 tag 出现 0.24.0，与 0.21.0 相同）。
+
+- **Flutter UI**：新增 `guokit_im_ui`（`flutter_ui/`，发 pub.dev，依赖 `guokit_im ^0.20.0`），iOS / Android / Web。会话列表页（置顶、免打扰、删除、全部已读，未读 99+ 与 `[有人@我]`，断线横条）、聊天页（单聊群聊共用，时间分隔、已读 / 未读、失败重发）、输入框（文字、emoji、按住说话与上滑取消、「+」面板的相册 / 拍摄 / 文件 / 视频）、七种消息与 `im_card` 业务卡片的气泡、长按复制 / 撤回 / 举报（可同时拉黑）、群 `@成员` 与 `@所有人`、图片大图与视频播放、总未读角标 `ImUnreadBadge`。视觉跟随宿主 `ColorScheme`，`ImUiTheme`（`ThemeExtension`）换皮、`ImUiStrings` 覆盖文案；插槽：「+」面板 `morePanelItems`、按类型覆盖气泡 `messageBuilders`、长按菜单 `messageMenuItems`；跳转都回调给宿主。Web 不显示录音按钮
+- **演示**：`demo/server`（Go 演示后端，预置 6 个账号签令牌，`seed` 子命令建好友、群与开场消息，可托管 Web 版）与 `demo/app`（Flutter 演示客户端，含「发商品」扩展与换主色）；Web、Android 模拟器实测
+- 文档：新增 `flutter_ui/README.md`、`demo/README.md`；根 README、接入文档 §11、`llms.txt`、`llms-full.txt`、Skill 同步
 
 ## v0.23.0 — 2026-12-05
 

@@ -16,6 +16,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 ## 先看有没有 SDK
 
 - **Flutter 客户端**：用 `guokit_im`（本仓库 `flutter/`），令牌续期、断线对账、本地缓存、发送重试与去重、附件上传与链接重拉、撤回与已读同步都已包好，下面客户端那半不用自己写。
+- **Flutter 界面**：要现成的会话列表、聊天页与输入框，再加 `guokit_im_ui`（本仓库 `flutter_ui/`）：宿主自己 `login` 后用 `GuokitImUi(im: im, child: MaterialApp(...))` 包住，页面用 `ImConversationListPage` / `ImChatPage`；iOS 要配相册、相机、麦克风的 `Info.plist` 说明，Android 要 `RECORD_AUDIO`；撤回、已读、文件、视频入口按站点设置显隐（后台默认全关）。见 `flutter_ui/README.md`。
 - **iOS 原生客户端**：用 `GuokitIM`（本仓库 `ios/`，Swift Package Manager），能力同 Flutter SDK，下面客户端那半同样不用自己写。
 - **Android 原生客户端**：用 `io.github.guokit:guokit-im`（本仓库 `android/`，Kotlin，Maven Central），能力同 Flutter SDK，下面客户端那半同样不用自己写。
 - **浏览器、uni-app、微信小程序**：用 `@guokit-dev/im`（本仓库 `js/`，`npm i @guokit-dev/im`；HBuilderX 与不用 npm 的工程从 GitHub Release 取），能力同上；本地缓存默认落盘（IndexedDB / 小程序本地存储），公共电脑退出用 `logout({ clearCache: true })`。uni-app 传 `platform: uniPlatform(uni)`，微信原生小程序传 `uniPlatform(wx)`，浏览器不传。装法、小程序合法域名、Origin 白名单见 `js/README.md`。
