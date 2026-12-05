@@ -9,6 +9,12 @@ flutter/build/
 flutter/pubspec.lock
 flutter/example/.dart_tool/
 flutter/example/build/
+flutter_ui/.dart_tool/
+flutter_ui/build/
+flutter_ui/pubspec.lock
+demo/app/.dart_tool/
+demo/app/build/
+demo/server/server
 
 js/dist/
 js/LICENSE

@@ -1,0 +1,4 @@
+# 仓库内联调：SDK 用本仓 flutter/，不从 pub.dev 拉（flutter_ui 里的 override 管不到这里）。
+dependency_overrides:
+  guokit_im:
+    path: ../../flutter

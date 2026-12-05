@@ -1,0 +1,4 @@
+# 仓库内联调：用本仓 flutter/ 的 SDK，不从 pub.dev 拉。发包时不随包发布（pub 自动排除本文件）。
+dependency_overrides:
+  guokit_im:
+    path: ../flutter
