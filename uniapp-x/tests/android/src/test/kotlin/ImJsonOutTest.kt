@@ -138,6 +138,10 @@ class ImJsonOutTest {
         assertEquals(setOf("clientMsgId", "sent", "total"), ImJsonOut.progress(ImSendProgress("c", 1, 2)).keys)
         assertEquals(setOf("userId", "createdAt"), ImJsonOut.block(ImBlockItem("u2", t0)).keys)
         assertEquals("connected", ImJsonOut.state(ImConnectionState.CONNECTED))
+        // 事件 json 必须是合法 JSON：页面侧 JSON.parse
+        assertEquals("\"connected\"", ImJsonOut.encode(ImJsonOut.state(ImConnectionState.CONNECTED)))
+        assertEquals("3", ImJsonOut.encode(3))
+        assertEquals("null", ImJsonOut.encode(null))
     }
 
     @Test

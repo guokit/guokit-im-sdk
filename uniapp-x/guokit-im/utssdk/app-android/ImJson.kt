@@ -138,6 +138,8 @@ internal object ImJsonOut {
     fun encode(v: Any?): String = when (val w = wrap(v)) {
         is JSONObject -> w.toString()
         is JSONArray -> w.toString()
+        // 顶层字符串要带引号（connection 事件发的就是一个裸字符串），JSONObject.wrap 不加
+        is String -> JSONObject.quote(w)
         else -> JSONObject.wrap(w)?.toString() ?: "null"
     }
 }

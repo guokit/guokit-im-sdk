@@ -645,9 +645,9 @@ function asArray<T>(data : any | null) : T[] {
 	return r != null ? r : ([] as T[])
 }
 
-/** 跑在 JS 引擎上的平台（Web、小程序、iOS）parseObject 不会把嵌套的 content 还原成 UTSJSONObject（是普通对象，没有 getString 等方法），这里补上。Android 是真类型，不用补。 */
+/** 跑在 JS 引擎上的平台（Web、小程序、iOS、蒸汽模式的 Android）parseObject 不会把嵌套的 content 还原成 UTSJSONObject（是普通对象，没有 getString 等方法），这里补上。非蒸汽模式的 Android 是真类型，不用补。 */
 function fixMsg(m : ImMessage) : ImMessage {
-	// #ifndef APP-ANDROID
+	// #ifdef WEB || MP || APP-IOS || VUE3-VAPOR
 	const c = m.content as any
 	if (!(c instanceof UTSJSONObject)) m.content = new UTSJSONObject(c)
 	// #endif
