@@ -1,7 +1,7 @@
 # guokit_im_ui · Flutter UI 组件
 
 guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊天页**（单聊、群聊共用）与**输入框**，视觉跟随宿主主题，可换皮。
-收发、缓存、断线补拉都交给 Flutter SDK [`guokit_im`](../flutter/README.md)，本包只管界面。
+收发、缓存、断线补拉都交给 Flutter SDK [`guokit_im`](https://github.com/guokit/guokit-im-sdk/blob/main/flutter/README.md)，本包只管界面。
 
 - 会话列表：置顶、免打扰、删除、全部已读，未读角标（99+）与 `[有人@我]`，连接断开时顶部横条。
 - 聊天页：文字、emoji、按住说话（上滑取消）、图片、拍摄、文件、视频；七种消息与业务卡片 `im_card` 的气泡；时间分隔、已读 / 未读、失败重发；长按复制、撤回、举报；群里 `@成员` 与 `@所有人`；图片大图左右滑、视频播放。
@@ -60,7 +60,7 @@ await im.login('u1001');
 // 2. 用 GuokitImUi 包住 MaterialApp，页面里直接用组件
 runApp(GuokitImUi(
   im: im,
-  myNickname: '王磊',                 // 群里 @ 与「你撤回了一条消息」用
+  myNickname: '王磊',                 // 单聊里本人头像的占位字与名字用
   callbacks: ImUiCallbacks(onKickedOut: () { /* 回登录页 */ }),
   child: MaterialApp(
     home: Scaffold(
@@ -168,4 +168,4 @@ messageMenuItems: (m) => [
 
 ## 演示客户端
 
-仓库 [`demo/`](../demo/README.md) 有一套可直接跑的演示：Go 演示后端（预置 6 个账号、一键灌数据）加 Flutter 演示客户端（Web、Android、iOS），「发商品」与换主色就是上面两类插槽的写法。
+仓库 [`demo/`](https://github.com/guokit/guokit-im-sdk/blob/main/demo/README.md) 有一套可直接跑的演示：Go 演示后端（预置 6 个账号、一键灌数据）加 Flutter 演示客户端（Web、Android、iOS），「发商品」与换主色就是上面两类插槽的写法。
