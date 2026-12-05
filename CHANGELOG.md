@@ -8,7 +8,7 @@ uni-app x 插件首发。**需要服务端 ≥ v1.8.0**，各功能的服务端�
 
 - **uni-app x**：新增插件 `uniapp-x/guokit-im`（DCloud 插件市场 `guokit-im`，免费），一套代码跑 Android、iOS、Web、微信小程序：App 端调 Android 原生 SDK 0.22.0 与 iOS 原生 SDK 0.21.0，Web 与小程序调 JS SDK。接口照 JS SDK `GuokitIm`（类名、方法名、参数、模型字段一致）；差异：事件改为 `onNewMessage` 等 12 个 `onXxx` 方法，JS 里同步的读方法与 `logout`、`dispose` 改为返回 Promise，附件统一传 `ImFile { path, name? }`，App 端另有离线推送设备登记与 `parsePushPayload`。HBuilderX ≥ 5.0，Android minSdk 24、iOS 15，App 端要打自定义基座
 - **iOS 依赖方式**：仓库根新增 `GuokitIM.podspec`（不发 trunk），插件用 CocoaPods 的 git + tag 引本仓库——HBuilderX 只带 SPM 依赖时传递依赖找不到，编不过
-- **示例工程**：`uniapp-x/example` 端到端自检页（同页两个实例互发，覆盖登录、实时收发、已读回执、历史、图片、建群群发、撤回、好友、踢下线、重建实例、登出），附 `dev-token-server.mjs` 代替接入方后端签令牌；Web、iOS 模拟器、微信开发者工具实测全过
+- **示例工程**：`uniapp-x/example` 端到端自检页（同页两个实例互发，覆盖登录、实时收发、已读回执、历史、图片、建群群发、撤回、好友、踢下线、重建实例、登出），附 `dev-token-server.mjs` 代替接入方后端签令牌；Web、iOS 模拟器、Android 模拟器（蒸汽模式自定义基座，okhttp 已升到 4.12，`uni.request` / `uni.downloadFile` 正常）、微信开发者工具实测全过
 - **单元测试**：两端桥接层的模型 JSON 出口各一组（`uniapp-x/tests/ios` 用 `swift test`，`uniapp-x/tests/android` 用 Gradle + Robolectric），断言键集合与 JS SDK `models.ts` 一致
 - 文档：新增插件 `readme.md`（含与 JS SDK 的差异表、okhttp 升级说明）；根 README、接入文档 §5.20 / §6 / §11、JS README、`llms.txt`、`llms-full.txt`、Skill 同步
 
