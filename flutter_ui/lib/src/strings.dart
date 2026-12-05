@@ -244,6 +244,44 @@ class ImUiStrings {
     this.unblock = '移出',
     this.blockedAt = '{date} 拉黑',
     this.emptyBlocklist = '黑名单是空的',
+    // C 期：消息搜索与定位
+    this.searchContacts = '联系人',
+    this.searchGroups = '群聊',
+    this.searchMessagesTitle = '聊天记录',
+    this.searchMore = '查看更多',
+    this.searchRelated = '{n} 条相关聊天记录',
+    this.searchLoadMore = '继续加载',
+    this.searchNoResult = '没有找到相关结果',
+    this.searchFailed = '搜索失败，点击重试',
+    this.searchNoMore = '没有更多了',
+    this.findChatHistory = '查找聊天记录',
+    this.conversationGone = '会话已不存在',
+    this.backToLatest = '回到最新消息',
+    // C 期：客服会话
+    this.csTitle = '客服',
+    this.csBot = '智能助手接待中',
+    this.csHandoff = '转人工',
+    this.csQueued = '排队中，前面还有 {n} 位',
+    this.csQueuedNext = '排队中，马上为您接入',
+    this.csOffline = '暂无客服在线，可以先留下联系方式',
+    this.csOfflineWait = '暂无客服在线，请稍候',
+    this.csActive = '人工客服接待中',
+    this.csLeave = '留联系方式',
+    this.leaveTitle = '留下联系方式',
+    this.leaveTip = '客服上线后按您留的方式联系您。留言内容就是您刚才在会话里说的话，不用再填。',
+    this.leaveName = '称呼（选填）',
+    this.leavePhone = '手机号',
+    this.leaveEmail = '邮箱',
+    this.leaveOptional = '选填',
+    this.leaveContactTip = '手机号与邮箱至少填一项',
+    this.leaveDone = '已提交',
+    this.ratingTitle = '请对本次服务进行评价',
+    this.ratingLevels = const ['非常不满意', '不满意', '一般', '满意', '非常满意'],
+    this.ratingScore = '{n} 星 · {label}',
+    this.ratingComment = '说说您的感受（选填）',
+    this.ratingCommentHint = '200 字以内',
+    this.ratingSubmit = '提交评价',
+    this.ratingDone = '已评价，感谢您的反馈',
   });
 
   final String conversationsTitle;
@@ -544,4 +582,53 @@ class ImUiStrings {
   final String unblock;
   final String blockedAt;
   final String emptyBlocklist;
+
+  // C 期：消息搜索与定位
+  final String searchContacts;
+  final String searchGroups;
+  final String searchMessagesTitle;
+  final String searchMore;
+
+  /// 一个会话里命中的条数；还有下一页时 `{n}` 是「已加载数+」，如「20+」。
+  final String searchRelated;
+  final String searchLoadMore;
+  final String searchNoResult;
+  final String searchFailed;
+  final String searchNoMore;
+  final String findChatHistory;
+
+  /// 搜索结果推不出会话对方（本机没有这个会话、命中的是自己发的）时的提示。
+  final String conversationGone;
+  final String backToLatest;
+
+  // C 期：客服会话
+  /// 客服会话没有昵称时的标题。
+  final String csTitle;
+  final String csBot;
+  final String csHandoff;
+
+  /// 排队中，`{n}` 是排在自己前面的人数。
+  final String csQueued;
+  final String csQueuedNext;
+  final String csOffline;
+  final String csOfflineWait;
+  final String csActive;
+  final String csLeave;
+  final String leaveTitle;
+  final String leaveTip;
+  final String leaveName;
+  final String leavePhone;
+  final String leaveEmail;
+  final String leaveOptional;
+  final String leaveContactTip;
+  final String leaveDone;
+  final String ratingTitle;
+
+  /// 1–5 星各自的说法，下标 0 是 1 星。
+  final List<String> ratingLevels;
+  final String ratingScore;
+  final String ratingComment;
+  final String ratingCommentHint;
+  final String ratingSubmit;
+  final String ratingDone;
 }

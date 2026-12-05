@@ -45,6 +45,7 @@ class FakeServer {
     Object? data;
     if (route != null) {
       data = route(req);
+      if (data is Future) data = await data;
       if (data is http.Response) return data;
     } else {
       data = req.method == 'GET' ? {'items': [], 'next_cursor': ''} : <String, Object>{};
@@ -65,15 +66,19 @@ http.Response imError(String code, String message) => http.Response(
 );
 
 /// 已登录为 `me` 的 SDK 实例；测试结束时退出，免得留下计时器。
-Future<GuokitIm> loggedInIm(WidgetTester tester, FakeServer server) async {
-  final im = GuokitIm(ImConfig(
-    baseUrl: 'https://im.example.com',
-    tokenProvider: () async => ImToken('t', DateTime.now().toUtc().add(const Duration(days: 1))),
-    store: MemoryImStore(),
-    disconnectInBackground: false,
-    realtimeFactory: (_, _) => FakeRealtime(),
-    httpClient: server.client,
-  ));
+///
+/// 要模拟推送就传 [realtime]，之后用它 `emit`。
+Future<GuokitIm> loggedInIm(WidgetTester tester, FakeServer server, {FakeRealtime? realtime}) async {
+  final im = GuokitIm(
+    ImConfig(
+      baseUrl: 'https://im.example.com',
+      tokenProvider: () async => ImToken('t', DateTime.now().toUtc().add(const Duration(days: 1))),
+      store: MemoryImStore(),
+      disconnectInBackground: false,
+      realtimeFactory: (_, _) => realtime ?? FakeRealtime(),
+      httpClient: server.client,
+    ),
+  );
   await tester.runAsync(() async {
     await im.login('me');
     await Future<void>.delayed(const Duration(milliseconds: 20));

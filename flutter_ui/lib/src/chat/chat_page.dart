@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollDirection;
 import 'package:flutter/services.dart';
 import 'package:guokit_im/guokit_im.dart';
 
@@ -11,6 +12,7 @@ import '../conversation_list/conversation_tile.dart';
 import '../group/group_info_page.dart';
 import '../scope.dart';
 import '../strings.dart';
+import '../theme.dart';
 import '../util/time_format.dart';
 import '../input/input_bar.dart';
 import '../input/more_panel.dart';
@@ -21,6 +23,7 @@ import '../util/platform.dart';
 import '../viewer/image_viewer.dart';
 import '../widgets/page_kit.dart';
 import '../viewer/video_page.dart';
+import 'anchor_target.dart';
 import 'chat_controller.dart';
 import 'media_actions.dart';
 import 'member_cache.dart';
@@ -28,23 +31,41 @@ import 'member_cache.dart';
 /// 聊天页：单聊、群聊、客服会话共用。
 ///
 /// - [ImChatPage.conversation]：从会话列表进来；
-/// - [ImChatPage.peer] / [ImChatPage.group]：按对方 userId 或群号直接打开，还没有会话时也能发。
+/// - [ImChatPage.peer] / [ImChatPage.group]：按对方 userId 或群号直接打开，还没有会话时也能发；
+/// - [ImChatPage.anchor]：打开会话并定位到某条消息（如搜索结果）。
 class ImChatPage extends StatefulWidget {
   ImChatPage.conversation(ImConversation this.conversation, {super.key})
     : peerId = conversation.group == null ? conversation.peer.userId : null,
-      groupId = conversation.group?.groupId;
+      groupId = conversation.group?.groupId,
+      anchor = null;
 
-  ImChatPage.peer(String this.peerId, {super.key}) : groupId = null, conversation = null {
+  ImChatPage.peer(String this.peerId, {super.key}) : groupId = null, conversation = null, anchor = null {
     if (peerId!.isEmpty) throw ArgumentError.value(peerId, 'peerId', '不能为空');
   }
 
-  ImChatPage.group(String this.groupId, {super.key}) : peerId = null, conversation = null {
+  ImChatPage.group(String this.groupId, {super.key}) : peerId = null, conversation = null, anchor = null {
     if (groupId!.isEmpty) throw ArgumentError.value(groupId, 'groupId', '不能为空');
   }
+
+  /// 打开 [message] 所在会话并定位到它：前后各拉一页，往上、往下滑接着拉，拉到最新变回普通聊天；
+  /// 期间来新消息只亮「回到最新消息」，发消息前先回到最新。
+  ///
+  /// [message] 须带 seq 与 conversationId（`searchMessages` 的结果就是）；[conversation] 是本地会话，没有可不传。
+  /// 推不出会话对方（本机没有这个会话、命中的又是自己发的单聊消息）时抛 [ArgumentError]。
+  factory ImChatPage.anchor(ImMessage message, {ImConversation? conversation, Key? key}) {
+    final t = anchorTarget(message, conversation);
+    if (t == null) throw ArgumentError.value(message, 'message', '推不出会话对方，或缺 seq / conversationId');
+    return ImChatPage._(peerId: t.peerId, groupId: t.groupId, conversation: conversation, anchor: message, key: key);
+  }
+
+  const ImChatPage._({this.peerId, this.groupId, this.conversation, this.anchor, super.key});
 
   final ImConversation? conversation;
   final String? peerId;
   final String? groupId;
+
+  /// 定位到的消息；非 null 时进锚点模式。
+  final ImMessage? anchor;
 
   @override
   State<ImChatPage> createState() => _ImChatPageState();
@@ -54,7 +75,15 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   ImChatController? _c;
   GroupMemberCache? _members;
   StreamSubscription<ImMessage>? _newSub;
-  final _scroll = ScrollController();
+  // 锚点模式与普通模式两种列表轮流挂在它上面，不保存滚动位置，免得把锚点列表的负偏移带进普通列表。
+  final _scroll = ScrollController(keepScrollOffset: false);
+  final _centerKey = UniqueKey();
+  final _bottomKey = GlobalKey();
+  final _listKey = GlobalKey();
+  bool _wasAnchored = false;
+  bool _anchorPlaced = false;
+  bool _flash = false;
+  Timer? _flashTimer;
   AudioPlayer? _player;
   String? _playing;
   StreamSubscription<void>? _playDone;
@@ -77,7 +106,10 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
       peerId: widget.peerId,
       groupId: widget.groupId,
       conversation: widget.conversation,
+      anchor: widget.anchor,
     )..addListener(_rebuild);
+    _wasAnchored = c.anchored;
+    _anchorPlaced = false;
     _c = c;
     _newSub = c.newMessages.stream.listen((m) {
       // 本人在别的设备发的、或停在底部附近时，滚到最新。
@@ -98,7 +130,49 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   }
 
   void _rebuild() {
-    if (mounted) setState(() {});
+    if (!mounted) return;
+    final c = _c;
+    if (c != null && _wasAnchored && !c.anchored) {
+      // 退出锚点模式：硬切回倒着的普通列表，此刻就在最新处，贴底。
+      _wasAnchored = false;
+      _flashTimer?.cancel();
+      _flash = false;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
+    setState(() {});
+  }
+
+  /// 锚点列表第一次画出来后：下方内容不满一屏就往上挪把空白补掉，再闪一下锚点那条。
+  void _placeAnchor() {
+    if (_anchorPlaced) return;
+    _anchorPlaced = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_scroll.hasClients) return;
+      final sentinel = _bottomKey.currentContext?.findRenderObject() as RenderBox?;
+      final list = _listKey.currentContext?.findRenderObject() as RenderBox?;
+      if (sentinel != null && list != null && sentinel.attached && list.attached) {
+        final bottom = sentinel.localToGlobal(Offset(0, sentinel.size.height), ancestor: list).dy;
+        final blank = list.size.height - bottom;
+        final p = _scroll.position;
+        if (blank > 0) _scroll.jumpTo((p.pixels - blank).clamp(p.minScrollExtent, p.maxScrollExtent));
+      }
+      setState(() => _flash = true);
+      _flashTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _flash = false);
+      });
+    });
+  }
+
+  /// 锚点模式下发送前先回到最新；失败提示并返回 false（不发）。
+  Future<bool> _ensureLatest() async {
+    final c = _c;
+    if (c == null || !c.anchored) return true;
+    final failed = GuokitImUi.of(context).strings.operationFailed;
+    final ok = await c.backToLatest();
+    if (!ok) _tip(failed);
+    return ok;
   }
 
   @override
@@ -113,8 +187,23 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   }
 
   void _onScroll() {
+    final c = _c;
+    if (c == null || !_scroll.hasClients) return;
     final p = _scroll.position;
-    if (p.pixels >= p.maxScrollExtent - 200) _c?.loadMore();
+    if (c.anchored) {
+      // 锚点列表是正着的：往上是负偏移（更早），往下是正偏移（更新）。
+      if (c.loading) return;
+      if (p.pixels <= p.minScrollExtent + 200) c.loadMore();
+      if (p.pixels >= p.maxScrollExtent - 200) {
+        if (c.hasNewer) {
+          c.loadNewer();
+        } else if (p.pixels >= p.maxScrollExtent - 1 && p.userScrollDirection != ScrollDirection.idle) {
+          c.settleAtLatest();
+        }
+      }
+      return;
+    }
+    if (p.pixels >= p.maxScrollExtent - 200) c.loadMore();
   }
 
   void _toBottom() {
@@ -125,6 +214,7 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _flashTimer?.cancel();
     _playDone?.cancel();
     _player?.dispose();
     _dropController();
@@ -150,6 +240,7 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
   /// 媒体发送：选、发，结果被拒收或出错时提示。
   Future<void> _media(Future<Object?> Function(ImMediaActions a) run) async {
     final s = GuokitImUi.of(context).strings;
+    if (!await _ensureLatest()) return;
     final a = ImMediaActions(_c!, tooLarge: s.fileTooLarge, videoUnreadable: s.videoUnreadable);
     try {
       final r = await run(a);
@@ -280,7 +371,11 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
         ImPanelEntry(Icons.photo_camera_outlined, s.camera, () => _media((a) => a.camera())),
         if (a.canSendFile) ImPanelEntry(Icons.folder_outlined, s.fileItem, () => _media((a) => a.file())),
         for (final item in scope.morePanelItems)
-          ImPanelEntry(item.icon, item.label, () => item.onTap(context, c.target)),
+          ImPanelEntry(item.icon, item.label, () async {
+            // 宿主可能直接调 im.sendX，不经过控制器：锚点模式下先回到最新，否则发出的消息看不见。
+            if (!await _ensureLatest() || !mounted) return;
+            item.onTap(context, c.target);
+          }),
       ],
     );
   }
@@ -343,8 +438,20 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
-          Expanded(child: c.loading ? const Center(child: CircularProgressIndicator()) : _list(context)),
+          Expanded(
+            child: c.loading
+                ? const Center(child: CircularProgressIndicator())
+                : c.anchored
+                ? Stack(
+                    children: [
+                      Positioned.fill(child: _list(context)),
+                      Positioned(right: 16, bottom: 16, child: _backToLatestButton(s, theme)),
+                    ],
+                  )
+                : _list(context),
+          ),
           ImInputBar(
+            beforeSend: c.anchored ? _ensureLatest : null,
             onSend: _send,
             onChanged: c.typing,
             disabledHint: c.quit ? s.notInGroup : null,
@@ -385,10 +492,15 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     }
 
     // 按时间顺序拼出条目（间隔超过 5 分钟插时间分隔），列表倒着显示，最新在底部。
+    // 锚点模式记下锚点那条（连同它前面的时间分隔）从第几项开始，分到 center 那段。
     final msgs = c.messages;
     final items = <Widget>[];
+    final anchor = c.anchor;
+    final anchorSeq = anchor?.seq;
+    int? splitAt;
     DateTime? prev;
     for (final m in msgs) {
+      if (anchorSeq != null && splitAt == null && (m.seq == null || m.seq! >= anchorSeq)) splitAt = items.length;
       final t = m.createdAt.toLocal();
       if (prev == null || t.difference(prev).inMinutes >= 5) {
         items.add(ImCenterTip(formatMessageTime(t, now, s), key: ValueKey('t-${m.clientMsgId}')));
@@ -404,23 +516,70 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
         continue;
       }
       final seq = m.seq;
-      items.add(
-        ImMessageRow(
-          key: ValueKey(m.clientMsgId),
-          message: m,
-          senderName: nameOf(m.from),
-          senderAvatarUrl: avatarOf(m.from),
-          showName: c.isGroup,
-          read: m.isSelf && peerReadSeq != null && seq != null ? seq <= peerReadSeq : null,
-          onResend: _resend,
-          onLongPress: _onLongPress,
-          onImageTap: _openImage,
-          onVideoTap: _openVideo,
-          onVoiceTap: _toggleVoice,
-          localBytes: c.localBytes[m.clientMsgId],
-          progress: c.progress[m.clientMsgId],
-          playing: _playing == m.clientMsgId,
-        ),
+      final row = ImMessageRow(
+        key: ValueKey(m.clientMsgId),
+        message: m,
+        senderName: nameOf(m.from),
+        senderAvatarUrl: avatarOf(m.from),
+        showName: c.isGroup,
+        read: m.isSelf && peerReadSeq != null && seq != null ? seq <= peerReadSeq : null,
+        onResend: _resend,
+        onLongPress: _onLongPress,
+        onImageTap: _openImage,
+        onVideoTap: _openVideo,
+        onVoiceTap: _toggleVoice,
+        localBytes: c.localBytes[m.clientMsgId],
+        progress: c.progress[m.clientMsgId],
+        playing: _playing == m.clientMsgId,
+      );
+      if (anchor != null && m.clientMsgId == anchor.clientMsgId) {
+        final theme = GuokitImUi.themeOf(context);
+        items.add(
+          AnimatedContainer(
+            key: const Key('im-anchor-row'),
+            duration: const Duration(milliseconds: 600),
+            color: theme.accent.withValues(alpha: _flash ? 0.12 : 0),
+            child: row,
+          ),
+        );
+      } else {
+        items.add(row);
+      }
+    }
+
+    const spinner = Padding(
+      padding: EdgeInsets.all(12),
+      child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
+    );
+
+    if (anchor != null) {
+      _placeAnchor();
+      final cut = splitAt ?? items.length;
+      final before = items.sublist(0, cut);
+      final after = items.sublist(cut);
+      // 正着的列表以锚点为 center：center 之上的 sliver 往上长（第 0 项贴着锚点），center 往下长。
+      return CustomScrollView(
+        key: _listKey,
+        controller: _scroll,
+        center: _centerKey,
+        anchor: 0.2,
+        slivers: [
+          if (c.loadingMore) const SliverToBoxAdapter(child: spinner),
+          SliverList(
+            delegate: SliverChildBuilderDelegate(
+              (context, i) => before[before.length - 1 - i],
+              childCount: before.length,
+            ),
+          ),
+          SliverList(
+            key: _centerKey,
+            delegate: SliverChildListDelegate([
+              ...after,
+              if (c.loadingNewer) spinner,
+              SizedBox(key: _bottomKey, height: 8),
+            ]),
+          ),
+        ],
       );
     }
 
@@ -430,12 +589,43 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
       reverse: true,
       padding: const EdgeInsets.symmetric(vertical: 8),
       itemCount: reversed.length + (c.loadingMore ? 1 : 0),
-      itemBuilder: (context, i) => i < reversed.length
-          ? reversed[i]
-          : const Padding(
-              padding: EdgeInsets.all(12),
-              child: Center(child: SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))),
-            ),
+      itemBuilder: (context, i) => i < reversed.length ? reversed[i] : spinner,
+    );
+  }
+
+  Widget _backToLatestButton(ImUiStrings s, ImUiResolvedTheme theme) {
+    final c = _c!;
+    return Material(
+      color: Theme.of(context).colorScheme.surface,
+      elevation: 2,
+      shape: StadiumBorder(side: BorderSide(color: theme.divider)),
+      child: InkWell(
+        key: const Key('im-back-to-latest'),
+        customBorder: const StadiumBorder(),
+        onTap: () async {
+          if (!await c.backToLatest()) _tip(s.operationFailed);
+        },
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.keyboard_arrow_down, size: 18, color: theme.accent),
+              const SizedBox(width: 4),
+              Text(s.backToLatest, style: TextStyle(fontSize: 13, color: theme.accent)),
+              if (c.newerSuppressed) ...[
+                const SizedBox(width: 6),
+                Container(
+                  key: const Key('im-back-to-latest-dot'),
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(color: theme.danger, shape: BoxShape.circle),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

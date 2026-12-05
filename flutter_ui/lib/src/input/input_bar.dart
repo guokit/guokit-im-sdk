@@ -18,7 +18,11 @@ class ImInputBar extends StatefulWidget {
     this.canAtAll = false,
     this.morePanel,
     this.onVoice,
+    this.beforeSend,
   });
+
+  /// 发送前调；返回 false 时不发、输入框内容保留（锚点模式下先回到最新，失败就不发）。
+  final Future<bool> Function()? beforeSend;
 
   /// 发文字；[at] 是群里 @ 的 userId（`@all` 为所有人），单聊为空。
   final Future<void> Function(String text, List<String> at) onSend;
@@ -144,6 +148,9 @@ class _ImInputBarState extends State<ImInputBar> {
     final raw = _text.text;
     final t = raw.trim();
     if (t.isEmpty) return;
+    final before = widget.beforeSend;
+    if (before != null && !await before()) return;
+    if (!mounted || _text.text != raw) return;
     final at = widget.members == null ? const <String>[] : _mentions.atIds(raw);
     _mentions.clear();
     _set(const TextEditingValue());

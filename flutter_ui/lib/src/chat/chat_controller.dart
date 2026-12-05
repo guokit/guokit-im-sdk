@@ -10,9 +10,11 @@ import '../util/features.dart';
 ///
 /// 只给 `ImChatPage` 用；单聊传 [peerId]，群聊传 [groupId]，已知会话时再传 [conversation]。
 class ImChatController extends ChangeNotifier {
-  ImChatController({required this.im, this.peerId, this.groupId, ImConversation? conversation})
+  ImChatController({required this.im, this.peerId, this.groupId, ImConversation? conversation, ImMessage? anchor})
     : assert((peerId == null) != (groupId == null)),
-      _conv = conversation;
+      _conv = conversation,
+      _anchor = anchor,
+      _anchorConvId = anchor?.conversationId;
 
   static const pageSize = 30;
 
@@ -37,6 +39,20 @@ class ImChatController extends ChangeNotifier {
   bool loading = true;
   bool loadingMore = false;
   bool hasMore = true;
+
+  /// 锚点模式（从搜索结果定位到某条消息）：非 null 时列表以它为界，新消息不进列表、不标已读。
+  ImMessage? _anchor;
+  final int? _anchorConvId;
+
+  /// 锚点模式下，锚点之后还有没拉的消息。
+  bool hasNewer = false;
+  bool loadingNewer = false;
+
+  /// 锚点模式期间来过新消息（没进列表），回到最新时要整页重拉。
+  bool newerSuppressed = false;
+
+  /// 每次「回到最新」加一；在途的翻页结果回来时轮次变了就丢掉，免得并进最新一页造成断档。
+  int _round = 0;
   bool peerTyping = false;
   ImFeatures? features;
 
@@ -48,7 +64,13 @@ class ImChatController extends ChangeNotifier {
 
   bool get isGroup => groupId != null;
   ImConversation? get conversation => _conv;
-  int? get conversationId => _conv?.id;
+  int? get conversationId => _conv?.id ?? _anchorConvId;
+
+  /// 在锚点模式中。
+  bool get anchored => _anchor != null;
+
+  /// 锚点消息；退出锚点模式后为 null。
+  ImMessage? get anchor => _anchor;
 
   /// 已退群、被移出或群已解散。
   bool get quit => _conv?.group?.quit ?? false;
@@ -95,7 +117,9 @@ class ImChatController extends ChangeNotifier {
     try {
       _conv ??= await (isGroup ? im.conversationWithGroup(groupId!) : im.conversationWith(peerId!));
       if (_disposed) return;
-      if (_conv == null) {
+      if (_anchor != null) {
+        await _loadAround();
+      } else if (_conv == null) {
         // 还没有会话：显示本地未确认消息，首条发送成功后再拉历史。
         final pending = await (isGroup ? im.pendingToGroup(groupId!) : im.pendingTo(peerId!));
         _merge(pending);
@@ -110,8 +134,111 @@ class ImChatController extends ChangeNotifier {
     _notify();
   }
 
+  /// 锚点模式进场：以锚点为界往前、往后各取一页。任一路失败退回最新一页。
+  Future<void> _loadAround() async {
+    final a = _anchor!;
+    final id = conversationId!;
+    // 防 _onConversations / _adopt 在锚点模式中途拉最新一页，造成列表中间断档。
+    _historyLoaded = true;
+    try {
+      final r = await Future.wait([
+        im.messages(id, before: a, limit: pageSize),
+        im.messages(id, after: a, limit: pageSize),
+      ]);
+      if (_disposed) return;
+      _merge([...r[0], a, ...r[1]]);
+      hasMore = r[0].length >= pageSize;
+      hasNewer = r[1].length >= pageSize;
+    } catch (_) {
+      if (_disposed) return;
+      _anchor = null;
+      _byClient.clear();
+      _sorted = null;
+      await _loadLatest();
+    }
+  }
+
+  /// 锚点模式滚到底时调：用最后一条已确认的消息作 `after` 再取一页。
+  Future<void> loadNewer() async {
+    final id = conversationId;
+    if (!anchored || loadingNewer || !hasNewer || id == null) return;
+    ImMessage? last;
+    for (final m in messages.reversed) {
+      if (m.seq != null) {
+        last = m;
+        break;
+      }
+    }
+    if (last == null) {
+      hasNewer = false;
+      return;
+    }
+    final round = _round;
+    loadingNewer = true;
+    _notify();
+    try {
+      final list = await im.messages(id, after: last, limit: pageSize);
+      if (_disposed || round != _round) return;
+      _merge(list);
+      hasNewer = list.length >= pageSize;
+    } catch (_) {
+      // 留着 hasNewer，下次滚到底再试。
+    }
+    if (round != _round) return;
+    loadingNewer = false;
+    _notify();
+  }
+
+  /// 回到最新：清空列表、拉最新一页、退出锚点模式。失败（如离线）留在锚点模式，返回 false。
+  Future<bool> backToLatest() async {
+    final prev = _anchor;
+    if (prev == null) return true;
+    final saved = Map.of(_byClient);
+    _round++;
+    _anchor = null;
+    _byClient.clear();
+    _sorted = null;
+    loading = true;
+    loadingMore = false;
+    loadingNewer = false;
+    _notify();
+    var ok = true;
+    try {
+      await _loadLatest();
+      hasNewer = false;
+      newerSuppressed = false;
+    } catch (_) {
+      ok = false;
+      _anchor = prev;
+      _byClient
+        ..clear()
+        ..addAll(saved);
+      _sorted = null;
+    }
+    loading = false;
+    _notify();
+    return ok;
+  }
+
+  /// 锚点模式下已拉到最新、用户滚到底边时调：退出锚点模式。期间来过新消息就整页重拉，否则并入未确认消息、标已读。
+  Future<void> settleAtLatest() async {
+    if (!anchored || hasNewer || loadingNewer) return;
+    if (newerSuppressed) {
+      await backToLatest();
+      return;
+    }
+    _anchor = null;
+    try {
+      final pending = await (isGroup ? im.pendingToGroup(groupId!) : im.pendingTo(peerId!));
+      if (_disposed) return;
+      _merge(pending);
+    } catch (_) {}
+    _markRead();
+    _notify();
+  }
+
   Future<void> _loadLatest() async {
-    final id = _conv!.id;
+    final id = conversationId!;
     _historyLoaded = true;
     final list = await im.messages(id, limit: pageSize);
     if (_disposed) return;
@@ -135,15 +262,18 @@ class ImChatController extends ChangeNotifier {
       hasMore = false;
       return;
     }
+    final round = _round;
     loadingMore = true;
     _notify();
     try {
       final list = await im.messages(id, before: first, limit: pageSize);
+      if (_disposed || round != _round) return;
       _merge(list);
       hasMore = list.length >= pageSize;
     } catch (_) {
       // 留着 hasMore，下次滚到顶再试。
     }
+    if (round != _round) return;
     loadingMore = false;
     _notify();
   }
@@ -157,6 +287,15 @@ class ImChatController extends ChangeNotifier {
 
   void _onMessage(ImMessage m, {required bool fresh}) {
     if (_disposed || !_belongs(m)) return;
+    if (_anchor != null) {
+      // 锚点模式：新消息与锚点那段之间可能有缺口，不进列表，只让页面亮「回到最新消息」；更新只认列表里已有的。
+      if (fresh) {
+        newerSuppressed = true;
+        _notify();
+        return;
+      }
+      if (!_byClient.containsKey(m.clientMsgId)) return;
+    }
     if (m.status != ImMessageStatus.sending) progress.remove(m.clientMsgId);
     if (m.isSelf &&
         m.type == 'image' &&
@@ -217,7 +356,7 @@ class ImChatController extends ChangeNotifier {
 
   void _markRead() {
     final id = conversationId;
-    if (id == null || !active) return;
+    if (id == null || !active || anchored) return;
     im.markRead(id).catchError((Object _) {});
   }
 
