@@ -24,3 +24,11 @@ js/example/uni/package-lock.json
 ios/Example/**/xcuserdata/
 ios/Example/**/Package.resolved
 /Package.resolved
+
+# Android
+android/.gradle/
+android/**/build/
+android/build/
+android/local.properties
+.idea/
+*.iml

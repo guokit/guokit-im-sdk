@@ -11,3 +11,5 @@
 /ios export-ignore
 /Package.swift export-ignore
 /Package.resolved export-ignore
+/android export-ignore
+*.bat text eol=crlf
