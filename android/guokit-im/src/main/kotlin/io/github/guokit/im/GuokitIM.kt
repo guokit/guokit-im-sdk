@@ -1,6 +1,1109 @@
+// 对应 Dart：flutter/lib/src/guokit_im.dart；iOS：GuokitIM.swift
+//
+// 门面 `GuokitIM`：组装 HTTP、令牌、存储、长连接与同步，对外只暴露 `suspend` 与 `SharedFlow`。
+//
+// 与 Dart 的不可直译处（对外行为一致，做法同 iOS 处不再逐条重复）：
+// - Dart 单线程事件循环 / Swift actor 改成一个串行调度器 `Dispatchers.Default.limitedParallelism(1)`：
+//   门面状态只在它上面读写，各公开方法先 `withContext(serial)` 再动状态，挂起点之间不会被别的调用插进来（与 actor 的可重入语义相同）。
+//   Dart「同步执行到第一个 await」的那一段，就是 `withContext(serial)` 块里第一个挂起点之前的那一段：
+//   登录 / 登出的同步前缀（`gen` 自增、整套作废、排进开库关库队列）照样在调用当下完成。
+//   内部的 `startLogin` / `startLogout` 只做同步前缀并返回 `Deferred`，`login` / `logout` 等它；测试用它们模拟 Dart 的 `unawaited(...)`。
+// - Dart 的 `StreamController.broadcast()` 改成 `MutableSharedFlow(replay = 0, extraBufferCapacity = Int.MAX_VALUE)`，对外只暴露 `SharedFlow`：
+//   多处收集互不影响、不回放历史；跨登录复用，`logout` 不关。**SharedFlow 不能结束**：`dispose` 之后不再发任何事件，
+//   收集方应随自身作用域（`lifecycleScope`、`viewModelScope` 等）取消。
+//   与 Dart / iOS 一样是无界缓冲：发事件处一律 `tryEmit`，从不挂起、不丢事件，门面不会被慢收集方卡住（也就不会与之互等死锁）；
+//   代价是慢收集方积压的事件占内存。上传进度在 OkHttp 线程上回调，同样直接 `tryEmit`。
+// - Dart 的 `onXxx` 改名 `xxxFlow`（spec §3），`onKickedOut` / `onFriendGroupsChanged` 的元素是 `Unit`。
+// - Dart 的 `_serial` Future 链改成 `Deferred` 链（`serialOp`），任务跑在门面作用域里（即串行调度器上）。
+// - Dart 的 `Timer`（正在输入自动收起）改成 `delay` 的协程，每个计时器带序号，到点时核一次没被换掉。
+// - Dart 的 `unawaited(...)` 改成登记在门面上的协程（`spawn`），测试用 `idle()` 等它们与同步队列一起排空。
+// - 长连接事件：一个协程 `collect` 逐条处理（以 `CoroutineStart.UNDISPATCHED` 启动，先登记再 `connect()`，连上的事件不漏），
+//   推送按序 `sync.handlePush`（它只入队就返回），入队顺序即推送顺序。3500 换令牌照 Dart 另起协程、不挡后续事件。
+// - 上传进度回调不进串行调度器；会话存活检查改用会话自带的 `@Volatile closed`（与 `_live` 等价）。
+// - 前后台：Dart 的 `WidgetsBindingObserver` 改成 `Application.registerActivityLifecycleCallbacks` 数已 start 的 Activity
+//   （见 [ImForegroundTracker]）：全部 stop 视为 `paused`，从无到有视为 `resumed`；转屏（`isChangingConfigurations`）不算。
+//   登录时照 Dart 读一次当前前后台（`ActivityManager.getMyMemoryState`，读不到按前台），在后台登录不连接，等回前台再连。
+// - Dart `login` 只有开库失败会抛、`logout` 收尾失败会抛；这里口径相同。`dispose` 不抛（同 iOS）。
+// - Dart 的 `StateError` / `ArgumentError` 改成 `ImStateError` / `ImArgumentError`。
+// - 带文件的发送：路径版收 `java.io.File`，字节版收 `ByteArray`（同名重载，Dart 是 `xxx` / `xxxBytes`）；时长 `Double` 秒（同 iOS）。
+// - Dart 返回 record 的方法改成公开的 data class（[ImBlockPage]、[ImReportResult]），字段名同 Dart。
+// - 协程取消（`CancellationException`）一律原样上抛，不当作业务失败。
+//
+// 片 8 只做核心；好友、群、客服、推送设备登记在片 9 补（对应的事件流已声明）。
 package io.github.guokit.im
+
+import android.app.Activity
+import android.app.ActivityManager
+import android.app.Application
+import android.content.Context
+import android.os.Bundle
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
+import java.io.File
+import java.util.Collections
+import java.util.IdentityHashMap
+import java.util.concurrent.ConcurrentHashMap
 
 /** SDK 版本号，与仓库 tag 一致。 */
 public object GuokitIMInfo {
     public const val VERSION: String = "0.22.0"
+}
+
+/**
+ * SDK 配置。
+ *
+ * @param context 任意 Context，内部只留 `applicationContext`（默认库路径、前后台监听要用）。
+ * @param baseUrl IM 服务地址，如 `https://im.example.com`。长连接地址由它推导（https → wss）。
+ * @param tokenProvider 向自家后端取 IM 令牌。用户已封禁 / 已登出时抛 [ImKickedOutError]（spec §3.6）。
+ * @param store 本地存储；默认用 SQLite（`context.getDatabasePath("guokit_im_<userId>.db")`）。
+ * @param disconnectInBackground App 切到后台时断开长连接、回前台重连并对账。默认开：连接还活着时服务端按在线算，
+ *   既不发离线推送、用户也看不到消息（接入文档 §5.20）。
+ * @param httpClient HTTP 客户端（测试注入），默认新建，`dispose` 时关闭；注入的由调用方管理。长连接默认也共用它。
+ * @param realtimeFactory 长连接实现（测试注入），默认 centrifuge（与 REST 共用 [httpClient]）。
+ */
+public class ImConfig(
+    context: Context,
+    public val baseUrl: String,
+    public val tokenProvider: ImTokenProvider,
+    public val store: ImStore? = null,
+    public val disconnectInBackground: Boolean = true,
+    public val httpClient: OkHttpClient? = null,
+    public val realtimeFactory: ImRealtimeFactory? = null,
+) {
+    /** 构造时传入的 Context 的 `applicationContext`。 */
+    public val context: Context = context.applicationContext ?: context
+}
+
+/** 黑名单一页（`GuokitIM.blocks`）。 */
+public data class ImBlockPage(val items: List<ImBlockItem>, val hasMore: Boolean)
+
+/** 举报结果（`GuokitIM.report`）：[duplicated] 为 true 表示对同一个人已有待处理的举报，返回的是原单。 */
+public data class ImReportResult(val reportId: Long, val duplicated: Boolean)
+
+/** 前后台状态，只认这两个（对应 Dart 的 `AppLifecycleState.paused` / `resumed`）。 */
+internal enum class ImLifecycleState { PAUSED, RESUMED }
+
+/**
+ * 数已 start 的 Activity：从无到有报 `true`（回前台），全部 stop 报 `false`（进后台）。
+ *
+ * 用集合而不是计数：登录时已经 start 的 Activity 没登记过，它 stop 时集合若为空照样算进后台，
+ * 不为空（已切到别的 Activity）就不算。转屏重建时旧实例 stop 带 `isChangingConfigurations`，不算进后台。
+ * 回调在主线程上，`onChange` 只做投递。
+ */
+internal class ImForegroundTracker(private val onChange: (Boolean) -> Unit) : Application.ActivityLifecycleCallbacks {
+    private val started: MutableSet<Activity> = Collections.newSetFromMap(IdentityHashMap())
+
+    override fun onActivityStarted(activity: Activity) {
+        val became = synchronized(started) { started.add(activity) && started.size == 1 }
+        if (became) onChange(true)
+    }
+
+    override fun onActivityStopped(activity: Activity) {
+        val empty = synchronized(started) {
+            started.remove(activity)
+            started.isEmpty()
+        }
+        if (empty && !activity.isChangingConfigurations) onChange(false)
+    }
+
+    override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
+    override fun onActivityResumed(activity: Activity) {}
+    override fun onActivityPaused(activity: Activity) {}
+    override fun onActivitySaveInstanceState(activity: Activity, outState: Bundle) {}
+    override fun onActivityDestroyed(activity: Activity) {}
+}
+
+/**
+ * 一次登录的全部状态，登出整套作废：换号后旧账号的在途请求、回调都落不到新账号上。
+ *
+ * 可变字段只在门面的串行调度器上读写；[closed] 例外（@Volatile），给不进串行调度器的上传进度回调用。
+ */
+internal class ImSession(
+    val me: String,
+    val store: SessionStore,
+    val tokens: TokenManager,
+    val api: ImApi,
+) {
+    lateinit var sync: ImSync
+    lateinit var sender: ImSender
+    var rt: ImRealtime? = null
+    var rtJob: Job? = null
+    var rtToken: String? = null
+    var kicked = false
+
+    /** App 在后台：在途的连接、换令牌回来后都不再连。 */
+    var background = false
+    var lifecycleCallbacks: ImForegroundTracker? = null
+    var lifecycleJob: Job? = null
+
+    /** 连续 3500 换令牌重连的次数，连上后清零；到上限就停（防止 provider 一直给坏令牌时死循环）。 */
+    var authRetries = 0
+
+    /** 正在输入的会话 → 到期计时器（带序号，到点时核一次没被换掉）。 */
+    val typingTimers = HashMap<Long, Pair<Long, Job>>()
+
+    /** 会话 → 上次告诉对方「正在输入」的时刻（`System.nanoTime()`），按 3 秒节流。 */
+    val typingSent = HashMap<Long, Long>()
+
+    /** 本次登录已用标已读上报到的 seq。不能只看 readSeq：一键清未读会把它推满，之后打开聊天若不再上报，对方就永远看不到「已读」。 */
+    val reportedRead = HashMap<Long, Long>()
+
+    /** 已登出（整套作废）。门面的 `current === s` 与 `!s.closed` 等价。 */
+    @Volatile
+    var closed = false
+}
+
+/**
+ * guokit IM 客户端门面。方法名与 Flutter `GuokitIm`、iOS `GuokitIM` 一一对应。
+ *
+ * 所有 `suspend` 方法可在任意线程调用，内部自己切调度器。事件流见各 `xxxFlow`：
+ * 类型是 `SharedFlow`（多处收集互不影响，不回放历史），跨登录复用；`dispose` 之后不再发，但 `SharedFlow` 不会结束，
+ * 收集方应随自身作用域（`lifecycleScope`、`viewModelScope` 等）取消。
+ * 缓冲无界（与 Flutter / iOS 一致）：发事件从不等收集方、也不丢，收集方处理得慢时积压的事件会占内存，收集里别做耗时操作。
+ */
+public class GuokitIM(public val config: ImConfig) {
+    private companion object {
+        const val MAX_AUTH_RETRIES = 2
+        const val TYPING_THROTTLE_NS = 3_000_000_000L
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val serial = Dispatchers.Default.limitedParallelism(1)
+
+    /** 门面自己的作用域：内部协程都跑在串行调度器上，`dispose` 时取消。内部协程不该抛，兜底吞掉免得崩进程。 */
+    private val scope = CoroutineScope(SupervisorJob() + serial + CoroutineExceptionHandler { _, _ -> })
+
+    private val store: ImStore = config.store ?: createDefaultStore(config.context)
+
+    /** 各次登录的接口层与长连接共用。 */
+    private val client: OkHttpClient = config.httpClient ?: OkHttpClient()
+
+    private val newMessage = MutableSharedFlow<ImMessage>(extraBufferCapacity = Int.MAX_VALUE)
+    private val messageUpdated = MutableSharedFlow<ImMessage>(extraBufferCapacity = Int.MAX_VALUE)
+    private val conversationsChanged = MutableSharedFlow<List<ImConversation>>(extraBufferCapacity = Int.MAX_VALUE)
+    private val totalUnreadChanged = MutableSharedFlow<Long>(extraBufferCapacity = Int.MAX_VALUE)
+    private val connection = MutableSharedFlow<ImConnectionState>(extraBufferCapacity = Int.MAX_VALUE)
+    private val kickedOut = MutableSharedFlow<Unit>(extraBufferCapacity = Int.MAX_VALUE)
+    private val typing = MutableSharedFlow<ImTyping>(extraBufferCapacity = Int.MAX_VALUE)
+    private val sendProgress = MutableSharedFlow<ImSendProgress>(extraBufferCapacity = Int.MAX_VALUE)
+    private val friendRequest = MutableSharedFlow<ImFriendRequest>(extraBufferCapacity = Int.MAX_VALUE)
+    private val friendsChanged = MutableSharedFlow<List<ImFriend>>(extraBufferCapacity = Int.MAX_VALUE)
+    private val friendGroupsChanged = MutableSharedFlow<Unit>(extraBufferCapacity = Int.MAX_VALUE)
+    private val groupChanged = MutableSharedFlow<ImGroupChange>(extraBufferCapacity = Int.MAX_VALUE)
+
+    @Volatile
+    private var current: ImSession? = null
+
+    @Volatile
+    private var totalUnreadValue = 0L
+
+    @Volatile
+    private var state = ImConnectionState.DISCONNECTED
+
+    /** `dispose` 之后为 true：不再发任何事件、不能再登录。 */
+    @Volatile
+    private var disposed = false
+
+    /** 同一用户的登录还没完成时，再调 login 共用它。 */
+    private var loggingIn: Pair<Long, Deferred<Unit>>? = null
+    private var loggingUser: String? = null
+    private var loginSeq = 0L
+
+    /** 每次登录、登出自增，用来认出「我已被更新的一次取代」。 */
+    private var gen = 0
+
+    /** 开库、关库的串行队列，见 [serialOp]。 */
+    private var storeOps: Job? = null
+
+    /** 正在登出（或登出收尾失败）的用户。 */
+    private var closing: String? = null
+
+    /** 不等结果的内部协程（对应 Dart 的 `unawaited`），[idle] 等它们排空。完成时在任意线程移除，所以用并发表。 */
+    private val spawned = ConcurrentHashMap<Long, Job>()
+    private var spawnSeq = 0L
+    private var typingSeq = 0L
+
+    // MARK: - 状态与事件
+
+    /** 当前登录用户，未登录为 null。 */
+    public val currentUserId: String? get() = current?.me
+
+    /** 当前总未读（各非免打扰会话 `unread` 之和，群变动消息不计）。 */
+    public val totalUnread: Long get() = totalUnreadValue
+
+    public val connectionState: ImConnectionState get() = state
+
+    /** 新入库的消息：别人发来的，以及本人在其他设备发出的。本设备发出的、已撤回的不走这里。 */
+    public val newMessageFlow: SharedFlow<ImMessage> = newMessage.asSharedFlow()
+
+    /**
+     * 本地消息变化：发送中 → 成功 / 失败 / 被拒收；图片、语音、文件、视频换新链接；
+     * 变成已撤回（`isRecalled`，不分本人与对方，App 在这里清掉已下载的附件）。
+     */
+    public val messageUpdatedFlow: SharedFlow<ImMessage> = messageUpdated.asSharedFlow()
+
+    /** 会话列表快照：置顶会话在前（按置顶时间倒序），其余按最后消息时间倒序。 */
+    public val conversationsChangedFlow: SharedFlow<List<ImConversation>> = conversationsChanged.asSharedFlow()
+
+    /** 总未读；登录时先推一次初始值，之后变化才推。 */
+    public val totalUnreadFlow: SharedFlow<Long> = totalUnreadChanged.asSharedFlow()
+
+    public val connectionFlow: SharedFlow<ImConnectionState> = connection.asSharedFlow()
+
+    /** 被封禁或踢下线。SDK 已停止重连，App 应走登出。 */
+    public val kickedOutFlow: SharedFlow<Unit> = kickedOut.asSharedFlow()
+
+    /** 对方「正在输入」的变化；约 6 秒没有新的、或收到他的消息时自动收起。 */
+    public val typingFlow: SharedFlow<ImTyping> = typing.asSharedFlow()
+
+    /**
+     * 图片、语音、文件、视频的上传进度（不含视频封面），只报正在传的；结果看 [messageUpdatedFlow]。换令牌重传时从头计。
+     */
+    public val sendProgressFlow: SharedFlow<ImSendProgress> = sendProgress.asSharedFlow()
+
+    /** 有人向我发了好友申请。 */
+    public val friendRequestFlow: SharedFlow<ImFriendRequest> = friendRequest.asSharedFlow()
+
+    /** 好友快照（按 userId 升序）：推送、本设备操作、对账后都会发。 */
+    public val friendsChangedFlow: SharedFlow<List<ImFriend>> = friendsChanged.asSharedFlow()
+
+    /** 分组有增删改，请重拉好友分组。 */
+    public val friendGroupsChangedFlow: SharedFlow<Unit> = friendGroupsChanged.asSharedFlow()
+
+    /** 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。 */
+    public val groupChangedFlow: SharedFlow<ImGroupChange> = groupChanged.asSharedFlow()
+
+    /** 内部协程与同步队列都排空时返回（测试用，对应 Dart 的 `idle`）。 */
+    internal suspend fun idle() {
+        while (true) {
+            spawned.values.toList().joinAll()
+            withContext(serial) { current }?.sync?.idle()
+            if (spawned.isEmpty()) return
+        }
+    }
+
+    // MARK: - 登录 / 登出
+
+    /**
+     * 打开该用户本地库 → 推一次本地快照与总未读初始值 → 取令牌 → 连接；连上后自动对账。
+     *
+     * 不等对账完成就返回。取令牌失败不抛：provider 抛 [ImKickedOutError] 走 [kickedOutFlow]，
+     * 抛其他错误报 `DISCONNECTED`；本地数据照常可读。只有开库失败会抛，状态保持未登录。
+     * 已登录同一用户且已断开时再调一次即重连。同一用户的登录还没完成时再调，共用同一次。
+     */
+    public suspend fun login(userId: String) {
+        startLogin(userId).await()
+    }
+
+    /** `login` 的同步前缀：进串行调度器当下就核会话、自增 gen、作废旧会话，其余放进返回的 `Deferred`。 */
+    internal suspend fun startLogin(userId: String): Deferred<Unit> = withContext(serial) {
+        if (disposed) throw ImStateError("GuokitIM 已 dispose")
+        loggingIn?.let { if (loggingUser == userId) return@withContext it.second }
+        val id = ++loginSeq
+        val body = beginLogin(userId)
+        val t = scope.async {
+            try {
+                body.await()
+            } finally {
+                if (loggingIn?.first == id) loggingIn = null
+            }
+        }
+        loggingUser = userId
+        loggingIn = id to t
+        t
+    }
+
+    private fun beginLogin(userId: String): Deferred<Unit> {
+        val cur = current
+        if (cur != null && cur.me == userId && !cur.kicked) {
+            if (state == ImConnectionState.DISCONNECTED) {
+                cur.authRetries = 0 // App 主动重连，3500 重试次数重新算
+                return scope.async { connect(cur) }
+            }
+            return CompletableDeferred(Unit)
+        }
+        val g = ++gen
+        val closed = cur?.let { close(it, clearCache = false) }
+        return scope.async {
+            closed?.await()
+            // 打开失败直接抛，状态保持未登录。开库前后各核一次：被更新的登录 / 登出取代的不再继续。
+            val s = serialOp<ImSession?> {
+                if (g != gen) return@serialOp null
+                store.open(userId)
+                if (g != gen) {
+                    store.close()
+                    return@serialOp null
+                }
+                val s = newSession(userId)
+                current = s
+                s
+            }.await() ?: return@async
+            emitSnapshot(s, forceTotal = true)
+            connect(s)
+        }
+    }
+
+    private fun newSession(me: String): ImSession {
+        val tokens = TokenManager(config.tokenProvider)
+        val s = ImSession(
+            me = me,
+            store = SessionStore(store),
+            tokens = tokens,
+            api = ImApi(config.baseUrl, tokens, client),
+        )
+        // 下面的回调都先核会话：登出后不再发事件。
+        val sync = ImSync(
+            api = s.api,
+            store = s.store,
+            me = me,
+            onNewMessage = { m -> withContext(serial) { syncNewMessage(s, m) } },
+            onMessageUpdated = { m -> withContext(serial) { updated(s, m) } },
+            onChanged = { withContext(serial) { emitSnapshot(s) } },
+            onError = { e -> if (e is ImKickedOutError) withContext(serial) { kick(s) } },
+            onTyping = { id, from, ttl -> withContext(serial) { showTyping(s, id, from, ttl) } },
+            scope = scope,
+        )
+        s.sync = sync
+        s.sender = ImSender(
+            api = s.api,
+            store = s.store,
+            ingest = { id, raw -> sync.ingest(id, raw, notify = false) },
+            me = me,
+            onUpdated = { m -> withContext(serial) { updated(s, m) } },
+            onSnapshot = { withContext(serial) { emitSnapshot(s) } },
+            onKickedOut = { withContext(serial) { kick(s) } },
+            onProgress = { p -> if (!s.closed && !disposed) sendProgress.tryEmit(p) },
+        )
+        watchLifecycle(s)
+        return s
+    }
+
+    /**
+     * 断开、清令牌、关闭本地库。[clearCache] 为 true 时删除该用户本地库。
+     * 还没返回的调用抛 [ImStateError]，还在发的消息以 failed / `UNKNOWN` 完成、不发事件。
+     *
+     * 还没完成的 `login` 一并取消，那次调用正常返回但不会登录上。
+     */
+    public suspend fun logout(clearCache: Boolean = false) {
+        startLogout(clearCache).await()
+    }
+
+    /** `logout` 的同步前缀，其余放进返回的 `Deferred`。 */
+    internal suspend fun startLogout(clearCache: Boolean = false): Deferred<Unit> =
+        withContext(serial) { doLogout(clearCache) }
+
+    // 片 9：加 unbindPush 参数（dispose 不解绑），登出时同步取缓存令牌另发解绑。
+    private fun doLogout(clearCache: Boolean): Deferred<Unit> {
+        gen++
+        loggingIn = null
+        current?.let { return close(it, clearCache) }
+        // 上一次登出还在收尾（或收尾失败）：等它，要清缓存的接着清。
+        val left = closing
+        if (!clearCache || left == null) return serialOp {}
+        return serialOp {
+            store.deleteAll(left)
+            if (closing == left) closing = null
+        }
+    }
+
+    /** 先整套作废（同步），再排队断连接、关库。 */
+    private fun close(s: ImSession, clearCache: Boolean): Deferred<Unit> {
+        current = null
+        s.closed = true
+        closing = s.me
+        unwatchLifecycle(s)
+        s.sync.close()
+        s.api.invalidate()
+        s.store.invalidate()
+        s.tokens.clear()
+        for (t in s.typingTimers.values) t.second.cancel()
+        s.typingTimers.clear()
+        return serialOp {
+            var failure: Exception? = null
+            try {
+                closeRealtime(s)
+                if (clearCache) store.deleteAll(s.me) else store.close()
+                if (closing == s.me) closing = null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                failure = e
+            }
+            if (totalUnreadValue != 0L) {
+                totalUnreadValue = 0
+                publish(totalUnreadChanged, 0L)
+            }
+            setState(ImConnectionState.DISCONNECTED)
+            if (failure != null) throw failure
+        }
+    }
+
+    /** 开库、关库、删库一个接一个：并发会把别的账号刚打开的库关掉或换掉。调用方在串行调度器上。 */
+    private fun <T> serialOp(f: suspend () -> T): Deferred<T> {
+        val prev = storeOps
+        val t = scope.async {
+            prev?.join() // 前一个失败也照样往下走（join 不抛）
+            f()
+        }
+        storeOps = t
+        return t
+    }
+
+    private suspend fun closeRealtime(s: ImSession) {
+        val rt = s.rt
+        s.rt = null
+        s.rtJob?.cancel()
+        s.rtJob = null
+        rt?.close()
+    }
+
+    /** 登出并关闭 HTTP 客户端，之后不能再用，各事件流不再发。不解绑推送设备：销毁实例不等于用户登出。 */
+    public suspend fun dispose() {
+        try {
+            withContext(serial) { doLogout(clearCache = false) }.await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 收尾失败也照样销毁（同 iOS）。
+        }
+        withContext(serial) { disposed = true }
+        if (config.httpClient == null) {
+            client.dispatcher.executorService.shutdown()
+            client.connectionPool.evictAll()
+        }
+        scope.cancel()
+    }
+
+    // MARK: - 前后台
+
+    private fun watchLifecycle(s: ImSession) {
+        if (!config.disconnectInBackground) return
+        val app = config.context as? Application ?: return
+        s.background = !appInForeground()
+        val ch = Channel<Boolean>(Channel.UNLIMITED)
+        val tracker = ImForegroundTracker { foreground -> ch.trySend(foreground) }
+        app.registerActivityLifecycleCallbacks(tracker)
+        s.lifecycleCallbacks = tracker
+        s.lifecycleJob = scope.launch {
+            for (fg in ch) onLifecycle(s, if (fg) ImLifecycleState.RESUMED else ImLifecycleState.PAUSED)
+        }
+    }
+
+    private fun unwatchLifecycle(s: ImSession) {
+        s.lifecycleCallbacks?.let { (config.context as? Application)?.unregisterActivityLifecycleCallbacks(it) }
+        s.lifecycleCallbacks = null
+        s.lifecycleJob?.cancel()
+        s.lifecycleJob = null
+    }
+
+    /** 本进程当前是否有界面可见（对应 Dart 登录时读 `lifecycleState`）。读不到按前台。 */
+    private fun appInForeground(): Boolean = try {
+        val info = ActivityManager.RunningAppProcessInfo()
+        ActivityManager.getMyMemoryState(info)
+        info.importance == 0 || info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_VISIBLE
+    } catch (_: Exception) {
+        true
+    }
+
+    /** 只认 paused / resumed。 */
+    private suspend fun onLifecycle(s: ImSession, st: ImLifecycleState) {
+        if (!live(s)) return
+        when (st) {
+            ImLifecycleState.PAUSED -> {
+                if (s.background) return
+                s.background = true
+                s.rt?.let { rt -> spawn { rt.disconnect() } }
+                setState(ImConnectionState.DISCONNECTED)
+            }
+            ImLifecycleState.RESUMED -> {
+                if (!s.background) return
+                s.background = false
+                if (s.kicked) return // 被踢的不再连，否则状态卡在 connecting
+                s.authRetries = 0
+                spawn { connect(s) }
+            }
+        }
+    }
+
+    /** 测试用：模拟前后台切换（对应 Dart 的 `debugLifecycle`）。不看 `disconnectInBackground`，与 Dart 一致。 */
+    internal suspend fun debugLifecycle(st: ImLifecycleState) {
+        withContext(serial) { current?.let { onLifecycle(it, st) } }
+    }
+
+    // MARK: - 会话与消息
+
+    /** 先返回本地快照，同时在后台排一次对账（结果经 [conversationsChangedFlow] 推出）。 */
+    public suspend fun conversations(): List<ImConversation> = withContext(serial) {
+        val s = session()
+        val list = s.store.listConversations()
+        s.sync.reconcile()
+        list
+    }
+
+    /** 只查本地。null 可能是还没会话，也可能是还没同步到；聊天页照样可以直接发消息。 */
+    public suspend fun conversationWith(peerId: String): ImConversation? =
+        withContext(serial) { session() }.store.conversationByPeer(peerId)
+
+    /** 只查本地的群会话（群号大小写不敏感）。 */
+    public suspend fun conversationWithGroup(groupId: String): ImConversation? =
+        withContext(serial) { session() }.store.conversationByGroup(groupId)
+
+    /** 发到群 [groupId] 的未确认消息，按 `createdAt` 升序，只查本地。 */
+    public suspend fun pendingToGroup(groupId: String): List<ImMessage> =
+        withContext(serial) { session() }.store.unconfirmedGroupMessages(groupId).sortedBy { it.createdAt }
+
+    /**
+     * 发给 [peerId] 的未确认消息（发送中 / 失败 / 被拒收），按 `createdAt` 升序，只查本地。
+     *
+     * 会话建立前第一条消息就发失败时，`conversationWith` 为 null、`messages` 也取不到它；
+     * 聊天页这时调本方法显示这些消息，并可对 failed 的调 `resend`（rejected 不能重发）。已有会话时 `messages` 的最新一页已经附带它们。
+     */
+    public suspend fun pendingTo(peerId: String): List<ImMessage> =
+        withContext(serial) { session() }.store.unconfirmedMessages(peerId).sortedBy { it.createdAt }
+
+    /**
+     * 按关键词搜本人能看到的消息：文字、文件名、位置的地点名与地址、custom 的 desc（接入文档 §5.19），新的在前。
+     *
+     * 传 [conversationId] 只搜这个会话；翻页把上次的 `nextCursor` 传回 [cursor]。撤回的、清空前的不会出现。
+     * **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 `messages` 的 `before`。
+     */
+    public suspend fun searchMessages(
+        keyword: String,
+        conversationId: Long? = null,
+        cursor: String? = null,
+        limit: Int = 20,
+    ): ImSearchResult = call { s ->
+        val r = s.api.searchMessages(keyword, conversationId = conversationId, cursor = cursor, limit = limit)
+        val items = ArrayList<ImSearchHit>()
+        for (it in r.items) {
+            val convId = (it["conversation_id"] as? Number)?.toLong()
+            @Suppress("UNCHECKED_CAST")
+            val raw = it["message"] as? Map<String, Any?>
+            if (convId == null || raw == null) throw ImParseError("搜索结果缺 conversation_id 或 message")
+            val conv = s.store.getConversation(convId)
+            items += ImSearchHit(conv, ImMessage.fromServer(raw, me = s.me, peerId = conv?.peer?.userId))
+        }
+        ImSearchResult(items, r.nextCursor)
+    }
+
+    /**
+     * 按 seq 升序返回一页消息，本地优先，本地不连续或不足时从服务端补齐。
+     *
+     * - [before] 为 null（或是未确认消息）：最新一页，末尾按 `createdAt` 追加发给该会话对方的未确认消息；
+     *   从没拉过的会话拉服务端最新一页并记下 `syncedSeq`；拉过但落后的先补拉追平。
+     * - [before] 非 null：`seq < before.seq` 的 [limit] 条，不含未确认消息。
+     */
+    public suspend fun messages(conversationId: Long, before: ImMessage? = null, limit: Int = 30): List<ImMessage> =
+        call { s ->
+            val sync = s.sync
+            val store = s.store
+            val beforeSeq = before?.seq
+            // 清空记录后，能看到的第一条是 clearSeq + 1。
+            val conv = store.getConversation(conversationId)
+            val firstSeq = (conv?.clearSeq ?: 0) + 1
+
+            if (beforeSeq != null) {
+                if (beforeSeq <= firstSeq) return@call emptyList()
+                var local = store.messages(conversationId, beforeSeq = beforeSeq, limit = limit)
+                if (!complete(local, limit, firstSeq, beforeSeq)) {
+                    val r = s.api.messages(conversationId, beforeSeq = beforeSeq, limit = limit)
+                    sync.ingest(conversationId, r.items, notify = false)
+                    local = store.messages(conversationId, beforeSeq = beforeSeq, limit = limit)
+                }
+                return@call local
+            }
+
+            var fetched = false
+            suspend fun fetchLatest() {
+                fetched = true
+                val r = s.api.messages(conversationId, limit = limit)
+                sync.ingest(conversationId, r.items, notify = false)
+                val last = r.items.lastOrNull()
+                if (last != null && store.syncedSeq(conversationId) == 0L) {
+                    store.setSyncedSeq(conversationId, (last["seq"] as? Number)?.toLong() ?: 0)
+                }
+            }
+
+            val synced = store.syncedSeq(conversationId)
+            if (synced == 0L) {
+                fetchLatest()
+            } else if (conv != null && synced < conv.maxSeq) {
+                sync.pullAfter(conversationId, synced, notify = false)
+            }
+            var local = store.messages(conversationId, beforeSeq = null, limit = limit)
+            if (!fetched && !complete(local, limit, firstSeq)) {
+                fetchLatest()
+                local = store.messages(conversationId, beforeSeq = null, limit = limit)
+            }
+
+            var pending: List<ImMessage> = emptyList()
+            val now = store.getConversation(conversationId)
+            if (now != null) {
+                val g = now.group
+                val unconfirmed = if (g != null) {
+                    store.unconfirmedGroupMessages(g.groupId)
+                } else {
+                    store.unconfirmedMessages(now.peer.userId)
+                }
+                pending = unconfirmed.sortedBy { it.createdAt }
+            }
+            if (fetched || pending.isNotEmpty()) emitSnapshot(s)
+            local + pending
+        }
+
+    /** 本地这一页是否可直接用：seq 连续，条数够或已到能看到的第一条 [firstSeq]，翻历史时还要紧接 [beforeSeq]。 */
+    private fun complete(l: List<ImMessage>, limit: Int, firstSeq: Long, beforeSeq: Long? = null): Boolean {
+        if (l.isEmpty()) return false
+        for (i in 1 until l.size) {
+            if (l[i].seq != l[i - 1].seq!! + 1) return false
+        }
+        if (beforeSeq != null && l.last().seq != beforeSeq - 1) return false
+        return l.size >= limit || l.first().seq!! <= firstSeq
+    }
+
+    /**
+     * 标已读到该会话当前最大 seq，更新服务端并即时更新本地未读。
+     * 打开会话、会话打开着时收到新消息都要调：对方的「已读」只由它推进。
+     */
+    public suspend fun markRead(conversationId: Long): Unit = call { s ->
+        val conv = s.store.getConversation(conversationId) ?: return@call
+        if (conv.readSeq >= conv.maxSeq && (s.reportedRead[conversationId] ?: 0) >= conv.maxSeq) return@call
+        val r = s.api.markRead(conversationId, conv.maxSeq)
+        s.reportedRead[conversationId] = conv.maxSeq
+        s.store.setReadSeq(conversationId, r.readSeq, readCseq = r.readCseq)
+        emitSnapshot(s)
+    }
+
+    /** 站点开关：能不能撤回、是否显示对方已读、能发多大的文件与视频。登录后取一次即可。 */
+    public suspend fun features(): ImFeatures = call { s -> s.api.features() }
+
+    /**
+     * 撤回自己发的一条消息，双方都变成「已撤回」，经 [messageUpdatedFlow] 发出。需要 IM 服务端 v1.17.0 及以上。
+     *
+     * 未确认（发送中 / 失败）或别人发的抛 [ImArgumentError]；没开启、超过时限抛 [ImApiError]
+     * （`IM_RECALL_NOT_ALLOWED`，直接显示 `message`）。与 `send*` 不同，失败会抛。
+     */
+    public suspend fun recall(message: ImMessage) {
+        val id = message.id
+        if (id == null || !message.isSelf) throw ImArgumentError("只能撤回自己已发送的消息")
+        call { s -> s.sync.applyRecall(s.api.recall(id)).join() }
+    }
+
+    /** 告诉对方自己正在输入，输入框内容变化时调即可，SDK 按会话 3 秒节流。失败静默（旧服务端、断网、超频）。 */
+    public suspend fun sendTyping(conversationId: Long): Unit = withContext(serial) {
+        val s = session()
+        val now = System.nanoTime()
+        val last = s.typingSent[conversationId]
+        if (last != null && now - last < TYPING_THROTTLE_NS) return@withContext
+        s.typingSent[conversationId] = now
+        try {
+            s.api.typing(conversationId)
+        } catch (e: ImKickedOutError) {
+            kick(s)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // 提示性的，失败不打扰。
+        }
+    }
+
+    /** 一键清全部未读。 */
+    public suspend fun markAllRead(): Unit = call { s ->
+        s.api.markAllRead()
+        s.store.markAllRead()
+        emitSnapshot(s)
+    }
+
+    /** 置顶 / 取消置顶。超过 50 个、或会话不在列表里（已删除）时抛 [ImApiError]。多端同步。 */
+    public suspend fun setPinned(conversationId: Long, pinned: Boolean): Unit =
+        change { it.setConversationSettings(conversationId, pinned = pinned) }
+
+    /** 开 / 关免打扰：会话自己的 `unread` 照常计数，但不计入总未读。多端同步。 */
+    public suspend fun setMuted(conversationId: Long, muted: Boolean): Unit =
+        change { it.setConversationSettings(conversationId, muted = muted) }
+
+    /**
+     * 清空本人这一侧的记录：会话留在列表原位，预览为 null、未读为 0。对方与服务端的记录不受影响。
+     * 本设备还没发成功的消息（发送中 / 失败）不清。
+     */
+    public suspend fun clearConversation(conversationId: Long): Unit = change { it.clearConversation(conversationId) }
+
+    /**
+     * 删除会话：从列表消失，并清空本人这一侧的记录（含本设备没发成功的消息）。之后有新消息时会话会重新出现，
+     * 只能看到新消息；客服会话在坐席回复、欢迎语、转接提示、接待超时提示、评价邀请时也会这样重新出现。免打扰设置保留。
+     */
+    public suspend fun deleteConversation(conversationId: Long): Unit = change { it.deleteConversation(conversationId) }
+
+    /** 调会话设置写接口，返回的设置进同步队列应用到本地（顺带推快照）。 */
+    private suspend fun change(request: suspend (ImApi) -> ImRawMap) {
+        call { s -> s.sync.applySettings(request(s.api)).join() }
+    }
+
+    public suspend fun block(userId: String): Unit = call { s -> s.api.block(userId) }
+
+    public suspend fun unblock(userId: String): Unit = call { s -> s.api.unblock(userId) }
+
+    /** 我的黑名单一页，按拉黑时间倒序。 */
+    public suspend fun blocks(offset: Int? = null, limit: Int? = null): ImBlockPage = call { s ->
+        val r = s.api.blocks(offset = offset, limit = limit)
+        ImBlockPage(r.items, r.hasMore)
+    }
+
+    /**
+     * 举报用户（接入文档 §5.16）。[reason] 取 [reportReasons] 之一；[messageIds] 是对方发的消息 id
+     * （最多 10 条，同一会话），作证据存快照；[block] 为 true 时同时拉黑。
+     * 对同一个人已有待处理的举报时返回原单（duplicated 为 true）。每人每天最多新建 20 张，超出是 IM_RATE_LIMITED。
+     */
+    public suspend fun report(
+        target: String,
+        reason: String,
+        detail: String? = null,
+        messageIds: List<Long>? = null,
+        block: Boolean = false,
+    ): ImReportResult = call { s ->
+        val r = s.api.report(target, reason, detail = detail, messageIds = messageIds, block = block)
+        ImReportResult(r.reportId, r.duplicated)
+    }
+
+    // MARK: - 发送
+    //
+    // 都在终态（sent / failed / rejected）返回，本地「发送中」消息立即经 `messageUpdatedFlow` 发出。
+    // **发送失败不抛**，看 `status` 与 `errorCode`（含义见 Sender.kt）。只有未登录（`ImStateError`）、
+    // 参数用错（`ImArgumentError`）这类编程错误会抛。发送本身不占门面的串行调度器，多条可同时发。
+
+    /**
+     * 发文本。发群消息时 [to] 传空串、[groupId] 传群号；[at] 只在群里有效（`@all` 为 @所有人，群主、管理员才能用）。
+     * 下面所有 send* 都有 `groupId`，规则相同。
+     */
+    public suspend fun sendText(to: String, text: String, groupId: String? = null, at: List<String>? = null): ImMessage =
+        sender().sendText(to, text, groupId = groupId, at = at)
+
+    /** 按本地文件发图。 */
+    public suspend fun sendImage(to: String, file: File, groupId: String? = null): ImMessage =
+        sender().sendImage(to, file, groupId = groupId)
+
+    /** 按字节发图。 */
+    public suspend fun sendImage(
+        to: String,
+        bytes: ByteArray,
+        filename: String = "image.jpg",
+        groupId: String? = null,
+    ): ImMessage = sender().sendImage(to, bytes, filename = filename, groupId = groupId)
+
+    /** 按本地文件发语音，m4a（AAC）或 mp3，60 秒、2MB 以内；[duration] 为秒。录音由 App 自己做。需要 IM 服务端 v1.17.0 及以上。 */
+    public suspend fun sendVoice(to: String, file: File, duration: Double, groupId: String? = null): ImMessage =
+        sender().sendVoice(to, file, duration, groupId = groupId)
+
+    /** 按字节发语音。 */
+    public suspend fun sendVoice(
+        to: String,
+        bytes: ByteArray,
+        duration: Double,
+        filename: String = "voice.m4a",
+        groupId: String? = null,
+    ): ImMessage = sender().sendVoice(to, bytes, duration, filename = filename, groupId = groupId)
+
+    /**
+     * 按本地文件发文件，边读边传。[name] 缺省取文件名，扩展名要和内容对得上（可发的类型见接入文档 §5.6）。
+     * 大小上限先看 `features()` 的 `fileMaxMb`，0 = 不能发。需要 IM 服务端 v1.19.0 及以上。
+     */
+    public suspend fun sendFile(to: String, file: File, name: String? = null, groupId: String? = null): ImMessage =
+        sender().sendFile(to, file, name = name, groupId = groupId)
+
+    /** 按字节发文件。[name] 要带扩展名。 */
+    public suspend fun sendFile(to: String, bytes: ByteArray, name: String, groupId: String? = null): ImMessage =
+        sender().sendFile(to, bytes, name, groupId = groupId)
+
+    /**
+     * 按本地文件发视频，边读边传。只收 mp4 与 mov，发送前请转成 H.264 的 MP4。大小上限先看 `features()` 的 `videoMaxMb`。
+     *
+     * [duration] 1 秒–1 小时，[width] / [height] 1–20000，越界抛 [ImArgumentError]；[coverBytes] 是封面图片，由 App 自己截。
+     * 封面只在内存里：还没传上去进程就退出的，重发时不带封面。需要 IM 服务端 v1.19.0 及以上。
+     */
+    public suspend fun sendVideo(
+        to: String,
+        file: File,
+        duration: Double,
+        width: Int,
+        height: Int,
+        coverBytes: ByteArray? = null,
+        groupId: String? = null,
+    ): ImMessage = sender().sendVideo(to, file, duration, width, height, coverBytes = coverBytes, groupId = groupId)
+
+    /** 按字节发视频。 */
+    public suspend fun sendVideo(
+        to: String,
+        bytes: ByteArray,
+        duration: Double,
+        width: Int,
+        height: Int,
+        coverBytes: ByteArray? = null,
+        filename: String = "video.mp4",
+        groupId: String? = null,
+    ): ImMessage = sender().sendVideo(
+        to,
+        bytes,
+        duration,
+        width,
+        height,
+        coverBytes = coverBytes,
+        filename = filename,
+        groupId = groupId,
+    )
+
+    /** 发位置。 */
+    public suspend fun sendLocation(
+        to: String,
+        lat: Double,
+        lng: Double,
+        name: String? = null,
+        address: String? = null,
+        groupId: String? = null,
+    ): ImMessage = sender().sendLocation(to, lat, lng, name = name, address = address, groupId = groupId)
+
+    /** 发自定义消息。[data] 是 JSON 对象，[desc] 用于会话预览与离线推送文字。 */
+    public suspend fun sendCustom(to: String, data: Map<String, Any?>, desc: String, groupId: String? = null): ImMessage =
+        sender().sendCustom(to, data, desc, groupId = groupId)
+
+    /** 重发 failed 消息，沿用原 clientMsgId。传入非 failed（含 rejected）抛 [ImArgumentError]。 */
+    public suspend fun resend(failed: ImMessage): ImMessage = sender().resend(failed)
+
+    /**
+     * 图片可用地址：外链图原样返回；上传图链接过期（取得超过 20 小时或为空）时重拉这条消息，
+     * 更新本地并发 [messageUpdatedFlow] 后返回新地址；重拉失败返回旧地址。非图片返回 null。
+     * 未确认（发送中 / 失败）的上传图返回上传时拿到的临时链接（约 24 小时有效），按路径发的图优先用 `localPath`。
+     */
+    public suspend fun imageUrl(message: ImMessage): String? = sender().imageUrl(message)
+
+    /** 语音可用地址，规则同 [imageUrl]；非语音返回 null。播放由 App 自己做。 */
+    public suspend fun voiceUrl(message: ImMessage): String? = sender().voiceUrl(message)
+
+    /** 文件下载地址（强制下载、带原文件名），规则同 [imageUrl]；非文件返回 null。下载由 App 自己做。 */
+    public suspend fun fileUrl(message: ImMessage): String? = sender().fileUrl(message)
+
+    /** 视频可用地址，规则同 [imageUrl]；非视频返回 null。播放由 App 自己做。 */
+    public suspend fun videoUrl(message: ImMessage): String? = sender().videoUrl(message)
+
+    /** 视频封面可用地址，规则同 [imageUrl]；非视频、没有封面返回 null。 */
+    public suspend fun videoCoverUrl(message: ImMessage): String? = sender().videoCoverUrl(message)
+
+    private suspend fun sender(): ImSender = withContext(serial) { session() }.sender
+
+    // MARK: - 内部（以下都在串行调度器上调用）
+
+    private suspend fun syncNewMessage(s: ImSession, m: ImMessage) {
+        if (!live(s)) return
+        val id = m.conversationId
+        if (!m.isSelf && id != null) stopTyping(s, id, m.from)
+        publish(newMessage, m)
+    }
+
+    private suspend fun showTyping(s: ImSession, conversationId: Long, from: String, ttlSeconds: Long) {
+        if (!live(s)) return
+        s.typingTimers.remove(conversationId)?.second?.cancel()
+        val id = ++typingSeq
+        val t = scope.launch {
+            delay(maxOf(0L, ttlSeconds) * 1000)
+            typingExpired(s, conversationId, from, id)
+        }
+        s.typingTimers[conversationId] = id to t
+        publish(typing, ImTyping(conversationId, from, active = true))
+    }
+
+    /** 在计时器自己的协程里调：只移除、不取消它自己。 */
+    private suspend fun typingExpired(s: ImSession, conversationId: Long, from: String, id: Long) {
+        if (s.typingTimers[conversationId]?.first != id) return
+        s.typingTimers.remove(conversationId)
+        if (!live(s)) return
+        publish(typing, ImTyping(conversationId, from, active = false))
+    }
+
+    private suspend fun stopTyping(s: ImSession, conversationId: Long, from: String) {
+        val t = s.typingTimers.remove(conversationId) ?: return
+        t.second.cancel()
+        if (!live(s)) return
+        publish(typing, ImTyping(conversationId, from, active = false))
+    }
+
+    private fun live(s: ImSession): Boolean = current === s
+
+    private fun session(): ImSession = current ?: throw ImStateError.notLoggedIn
+
+    private suspend fun updated(s: ImSession, m: ImMessage) {
+        if (live(s)) publish(messageUpdated, m)
+    }
+
+    /** 不等结果的内部协程，登记起来给 [idle] 等。调用方在串行调度器上。 */
+    private fun spawn(op: suspend () -> Unit) {
+        val id = ++spawnSeq
+        val job = scope.launch(start = CoroutineStart.LAZY) { op() }
+        spawned[id] = job
+        job.invokeOnCompletion { spawned.remove(id) }
+        job.start()
+    }
+
+    /** HTTP 调用统一入口：在串行调度器上跑；换令牌时 provider 抛 [ImKickedOutError] 先走 [kickedOutFlow] 再上抛。 */
+    private suspend fun <T> call(f: suspend (ImSession) -> T): T = withContext(serial) {
+        val s = session()
+        try {
+            f(s)
+        } catch (e: ImKickedOutError) {
+            kick(s)
+            throw e
+        }
+    }
+
+    /** 发事件：`dispose` 之后不发。缓冲无界，`tryEmit` 恒成功，不挂起。 */
+    private fun <T> publish(flow: MutableSharedFlow<T>, value: T) {
+        if (!disposed) flow.tryEmit(value)
+    }
+
+    private suspend fun setState(st: ImConnectionState) {
+        if (state == st) return
+        state = st
+        publish(connection, st)
+    }
+
+    /** 期间登出了就什么都不发。 */
+    private suspend fun emitSnapshot(s: ImSession, forceTotal: Boolean = false) {
+        if (!live(s)) return
+        val list: List<ImConversation>
+        val total: Long
+        try {
+            list = s.store.listConversations()
+            if (!live(s)) return
+            total = s.store.totalUnread()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return
+        }
+        if (!live(s)) return
+        val totalChanged = forceTotal || total != totalUnreadValue
+        if (totalChanged) totalUnreadValue = total
+        publish(conversationsChanged, list)
+        if (totalChanged) publish(totalUnreadChanged, total)
+    }
+
+    private suspend fun connect(s: ImSession) {
+        if (!live(s) || s.background) return
+        setState(ImConnectionState.CONNECTING)
+        val token = try {
+            s.tokens.current()
+        } catch (e: ImKickedOutError) {
+            kick(s)
+            return
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (live(s)) setState(ImConnectionState.DISCONNECTED)
+            return
+        }
+        if (!live(s) || s.kicked) return
+        if (s.background) {
+            setState(ImConnectionState.DISCONNECTED)
+            return
+        }
+        val existing = s.rt
+        val rt: ImRealtime
+        if (existing != null) {
+            rt = existing
+            rt.setToken(token)
+        } else {
+            val factory = config.realtimeFactory ?: CentrifugeRealtime.factory(client)
+            rt = factory(imWebSocketUrl(config.baseUrl), token)
+            s.rt = rt
+            // UNDISPATCHED：在第一个挂起点之前登记订阅，紧接着的 connect() 产生的事件不会漏。
+            s.rtJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                rt.events.collect { e -> onRealtime(s, e) }
+            }
+        }
+        s.rtToken = token
+        try {
+            rt.connect()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (live(s)) setState(ImConnectionState.DISCONNECTED)
+        }
+    }
+
+    private suspend fun onRealtime(s: ImSession, e: ImRealtimeEvent) {
+        if (!live(s) || s.kicked) return
+        when (e) {
+            ImRealtimeEvent.Connecting -> setState(ImConnectionState.CONNECTING)
+            ImRealtimeEvent.Connected -> {
+                s.authRetries = 0
+                setState(ImConnectionState.CONNECTED)
+                s.sync.reconcile()
+                // 片 9：好友对账、推送设备登记。
+            }
+            is ImRealtimeEvent.Disconnected -> when (e.code) {
+                3503 -> kick(s)
+                3500 -> spawn { reauth(s) }
+                else -> setState(ImConnectionState.DISCONNECTED)
+            }
+            is ImRealtimeEvent.Publication -> s.sync.handlePush(e.data)
+        }
+    }
+
+    /** 3500：换令牌（单次）后 setToken + connect。3500 不触发 centrifuge 的 tokenGetter，要手动做。 */
+    private suspend fun reauth(s: ImSession) {
+        if (s.authRetries >= MAX_AUTH_RETRIES) {
+            // 缓存里还是刚被拒的令牌，丢掉它：否则再调 login 时 connect 会拿它连、又收 3500，
+            // 永远不再调 provider。别的请求已换过新令牌时缓存不等于 rtToken，保留。
+            val rtToken = s.rtToken
+            if (rtToken != null && s.tokens.cached?.token == rtToken) s.tokens.clear()
+            setState(ImConnectionState.DISCONNECTED)
+            return
+        }
+        s.authRetries++
+        setState(ImConnectionState.CONNECTING)
+        try {
+            val t = s.tokens.refresh(stale = s.rtToken)
+            val rt = s.rt
+            if (!live(s) || s.kicked || rt == null) return
+            if (s.background) {
+                setState(ImConnectionState.DISCONNECTED)
+                return
+            }
+            s.rtToken = t
+            rt.setToken(t)
+            rt.connect()
+        } catch (e: ImKickedOutError) {
+            kick(s)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            if (live(s)) setState(ImConnectionState.DISCONNECTED)
+        }
+    }
+
+    /** 被封 / 被踢：停止重连，不再调 provider，发 [kickedOutFlow]。本地库保持打开，等 App 调 `logout`。 */
+    private suspend fun kick(s: ImSession) {
+        if (!live(s) || s.kicked) return
+        s.kicked = true
+        setState(ImConnectionState.DISCONNECTED)
+        publish(kickedOut, Unit)
+        s.rt?.let { rt -> spawn { rt.disconnect() } }
+    }
 }
