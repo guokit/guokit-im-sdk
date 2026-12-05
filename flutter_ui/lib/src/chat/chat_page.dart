@@ -8,6 +8,7 @@ import 'package:guokit_im/guokit_im.dart';
 import '../bubbles/message_row.dart';
 import '../bubbles/tip_text.dart';
 import '../conversation_list/conversation_tile.dart';
+import '../group/group_info_page.dart';
 import '../scope.dart';
 import '../strings.dart';
 import '../util/time_format.dart';
@@ -18,6 +19,7 @@ import '../menu/report_sheet.dart';
 import '../more_item.dart';
 import '../util/platform.dart';
 import '../viewer/image_viewer.dart';
+import '../widgets/page_kit.dart';
 import '../viewer/video_page.dart';
 import 'chat_controller.dart';
 import 'media_actions.dart';
@@ -323,8 +325,15 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
         ),
         centerTitle: true,
         actions: [
-          if (isGroup && groupInfo != null)
-            IconButton(icon: const Icon(Icons.more_horiz), onPressed: () => groupInfo(context, widget.groupId!)),
+          if (isGroup)
+            IconButton(
+              key: const Key('im-chat-group-info'),
+              tooltip: s.groupInfoTitle,
+              icon: const Icon(Icons.more_horiz),
+              onPressed: () => groupInfo != null
+                  ? groupInfo(context, c.groupId!)
+                  : imPush(context, ImGroupInfoPage(groupId: c.groupId!)),
+            ),
         ],
       ),
       body: Column(

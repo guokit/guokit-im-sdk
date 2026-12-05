@@ -126,7 +126,7 @@ class _ImFriendGroupsPageState extends State<ImFriendGroupsPage> {
                 child: Text(s.friendGroupsTip, style: TextStyle(fontSize: 12, color: theme.secondaryText)),
               ),
               Flexible(
-                child: Container(
+                child: Material(
                   color: cs.surface,
                   child: ReorderableListView(
                     shrinkWrap: true,

@@ -25,7 +25,13 @@ void imTip(BuildContext context, String text) =>
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(SnackBar(content: Text(text)));
 
 /// 二次确认，确定返回 true。[danger] 时确定按钮用警示色。
-Future<bool> imConfirm(BuildContext context, {String? title, required String content, String? ok, bool danger = false}) async {
+Future<bool> imConfirm(
+  BuildContext context, {
+  String? title,
+  required String content,
+  String? ok,
+  bool danger = false,
+}) async {
   final s = GuokitImUi.of(context).strings;
   final r = await showDialog<bool>(
     context: context,
@@ -47,7 +53,13 @@ Future<bool> imConfirm(BuildContext context, {String? title, required String con
 }
 
 /// 单行输入框弹窗（新建 / 重命名分组等），取消返回 null，返回值已去首尾空白。
-Future<String?> imPrompt(BuildContext context, {required String title, String initial = '', String? hint, int? maxLength}) {
+Future<String?> imPrompt(
+  BuildContext context, {
+  required String title,
+  String initial = '',
+  String? hint,
+  int? maxLength,
+}) {
   final s = GuokitImUi.of(context).strings;
   final ctrl = TextEditingController(text: initial);
   return showDialog<String>(
@@ -87,15 +99,20 @@ class ImSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = GuokitImUi.themeOf(context);
-    return Container(
-      margin: const EdgeInsets.only(top: 8),
-      color: Theme.of(context).colorScheme.surface,
-      child: Column(children: [
-        for (var i = 0; i < children.length; i++) ...[
-          if (i > 0) Divider(height: 0.5, thickness: 0.5, indent: 16, color: theme.divider),
-          children[i],
-        ],
-      ]),
+    // 用 Material 而不是带底色的 Container：里面的 InkWell / ListTile 水波纹要画在它上面。
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Material(
+        color: Theme.of(context).colorScheme.surface,
+        child: Column(
+          children: [
+            for (var i = 0; i < children.length; i++) ...[
+              if (i > 0) Divider(height: 0.5, thickness: 0.5, indent: 16, color: theme.divider),
+              children[i],
+            ],
+          ],
+        ),
+      ),
     );
   }
 }
@@ -120,24 +137,28 @@ class ImSettingTile extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(minHeight: 54),
         padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Row(children: [
-          Text(title, style: TextStyle(fontSize: 16, color: color)),
-          const SizedBox(width: 16),
-          Expanded(
-            child: value == null
-                ? const SizedBox()
-                : Text(value!,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 15, color: theme.secondaryText)),
-          ),
-          ?trailing,
-          if (onTap != null && trailing == null) ...[
-            const SizedBox(width: 4),
-            Icon(Icons.chevron_right, size: 20, color: theme.secondaryText),
+        child: Row(
+          children: [
+            Text(title, style: TextStyle(fontSize: 16, color: color)),
+            const SizedBox(width: 16),
+            Expanded(
+              child: value == null
+                  ? const SizedBox()
+                  : Text(
+                      value!,
+                      textAlign: TextAlign.right,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 15, color: theme.secondaryText),
+                    ),
+            ),
+            ?trailing,
+            if (onTap != null && trailing == null) ...[
+              const SizedBox(width: 4),
+              Icon(Icons.chevron_right, size: 20, color: theme.secondaryText),
+            ],
           ],
-        ]),
+        ),
       ),
     );
   }

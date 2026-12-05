@@ -5,6 +5,7 @@ import 'package:guokit_im/guokit_im.dart';
 
 import '../chat/chat_page.dart';
 import '../contacts/add_friend_page.dart';
+import '../group/select_friends_page.dart';
 import '../widgets/page_kit.dart';
 import '../scope.dart';
 import 'conversation_tile.dart';
@@ -20,7 +21,7 @@ class ImConversationListPage extends StatefulWidget {
   /// 宿主自己有标题栏时传 false，只渲染列表（「+」菜单也不画，宿主想要入口就自己 push `ImAddFriendPage` 等页面）。
   final bool showAppBar;
 
-  /// 标题栏「全部已读」右边的「+」菜单（添加朋友等）。
+  /// 标题栏「全部已读」右边的「+」菜单：发起群聊、添加朋友。
   final bool showAddMenu;
 
   @override
@@ -194,8 +195,17 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
               position: PopupMenuPosition.under,
               onSelected: (v) {
                 if (v == 'friend') imPush(context, const ImAddFriendPage());
+                if (v == 'group') imPush(context, const ImSelectFriendsPage.create());
               },
               itemBuilder: (_) => [
+                PopupMenuItem(
+                  value: 'group',
+                  child: Row(children: [
+                    const Icon(Icons.add_comment_outlined, size: 20),
+                    const SizedBox(width: 12),
+                    Text(s.startGroupChat),
+                  ]),
+                ),
                 PopupMenuItem(
                   value: 'friend',
                   child: Row(children: [

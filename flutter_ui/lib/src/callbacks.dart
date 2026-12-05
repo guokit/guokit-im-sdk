@@ -22,7 +22,7 @@ class ImUiCallbacks {
   /// 点位置消息。
   final void Function(BuildContext context, ImMessage message)? onLocationTap;
 
-  /// 点群聊右上角的群资料按钮。
+  /// 点群聊右上角的群资料按钮。不传时打开内置群资料页 `ImGroupInfoPage`。
   final void Function(BuildContext context, String groupId)? onGroupInfoTap;
 
   /// 当前账号在别处登录或被服务端踢下线。宿主一般回登录页。
