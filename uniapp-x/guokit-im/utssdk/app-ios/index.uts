@@ -1,27 +1,34 @@
 import { ImNativeEventListener, ImNativeTokenListener } from '../interface.uts'
 
-/** 原生层占位实现：第 2 片只定形状，各端真实桥接在后续切片填。 */
+/** iOS 原生层：薄包一层 GuokitImBridge.swift，形状见 ../interface.uts。 */
 export class GuokitImNative {
-	private eventListener : ImNativeEventListener | null = null
-	private tokenListener : ImNativeTokenListener | null = null
+	private bridge : GuokitImBridge
 
 	constructor(configJson : string) {
-		console.log("[guokit-im] GuokitImNative 占位实现", configJson)
+		this.bridge = new GuokitImBridge(configJson)
 	}
 
 	call(method : string, argsJson : string) : Promise<string> {
-		return Promise.resolve(JSON.stringify({ ok: false, error: { name: "Error", code: null, message: "guokit-im：本端原生层尚未实现（" + method + "）", httpStatus: null } })!)
+		return new Promise<string>((resolve, reject) => {
+			this.bridge.call(method, argsJson, (envelope : string) => {
+				resolve(envelope)
+			})
+		})
 	}
 
 	onEvent(callback : ImNativeEventListener) : void {
-		this.eventListener = callback
+		this.bridge.setEventListener((type : string, json : string) => {
+			callback(type, json)
+		})
 	}
 
 	onTokenRequest(callback : ImNativeTokenListener) : void {
-		this.tokenListener = callback
+		this.bridge.setTokenListener((reqId : string) => {
+			callback(reqId)
+		})
 	}
 
 	provideToken(reqId : string, tokenJson : string | null, errorJson : string | null) : void {
+		this.bridge.provideToken(reqId, tokenJson, errorJson)
 	}
 }
-
