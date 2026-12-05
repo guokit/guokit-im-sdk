@@ -4,3 +4,6 @@ unpackage/
 guokit-im/utssdk/app-ios/Resources/
 .build/
 Package.resolved
+tests/android/.gradle/
+tests/android/build/
+tests/android/local.properties
