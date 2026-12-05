@@ -18,7 +18,8 @@ guokit IM 的 uni-app x 客户端插件，一套代码跑在四个平台。令�
 
 - HBuilderX ≥ 5.0
 - Android minSdk 24（Android 7.0）；iOS 15
-- **App 端要打自定义基座**：插件带了原生依赖（Android 的 Maven 包、iOS 的 CocoaPods 包），标准基座跑不起来。在 HBuilderX「运行 → 运行到手机或模拟器 → 制作自定义调试基座」打一次，之后运行时选「使用自定义基座」
+- **App 端要打自定义基座**：插件带了原生依赖（Android 的 Maven 包、iOS 的 CocoaPods 包），标准基座跑不起来。在 HBuilderX「运行 → 运行到手机或模拟器 → 制作自定义调试基座」打一次，之后运行时选「使用自定义基座」。**升级插件后要重打一次**：插件的原生代码与依赖是打进基座的，本机编译拿不到 Maven / CocoaPods 依赖
+- 基座按代码里用到的 API 裁剪模块：打基座前代码里没用到的模块（如 `uni.request` 所在的 uni-network）不会打进去，之后再用就报「模块不存在，请重新打自定义基座」
 - Mac 上本机运行 iOS（不走云打包）要装 CocoaPods：`brew install cocoapods`
 
 ## 安装
