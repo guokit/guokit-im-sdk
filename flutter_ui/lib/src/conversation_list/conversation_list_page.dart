@@ -6,6 +6,7 @@ import 'package:guokit_im/guokit_im.dart';
 import '../chat/chat_page.dart';
 import '../contacts/add_friend_page.dart';
 import '../group/select_friends_page.dart';
+import '../search/search_page.dart';
 import '../widgets/page_kit.dart';
 import '../scope.dart';
 import 'conversation_tile.dart';
@@ -14,7 +15,7 @@ import 'conversation_tile.dart';
 ///
 /// 点会话时调 [onOpen]；不传时 push [ImChatPage]。
 class ImConversationListPage extends StatefulWidget {
-  const ImConversationListPage({super.key, this.onOpen, this.showAppBar = true, this.showAddMenu = true});
+  const ImConversationListPage({super.key, this.onOpen, this.showAppBar = true, this.showAddMenu = true, this.showSearch = true});
 
   final void Function(BuildContext context, ImConversation conversation)? onOpen;
 
@@ -23,6 +24,9 @@ class ImConversationListPage extends StatefulWidget {
 
   /// 标题栏「全部已读」右边的「+」菜单：发起群聊、添加朋友。
   final bool showAddMenu;
+
+  /// 列表顶部的搜索框，点了进 [ImSearchPage]；与 [showAppBar] 无关。
+  final bool showSearch;
 
   @override
   State<ImConversationListPage> createState() => _ImConversationListPageState();
@@ -154,6 +158,27 @@ class _ImConversationListPageState extends State<ImConversationListPage> {
                     style: TextStyle(fontSize: 13, color: Theme.of(context).colorScheme.onErrorContainer)),
               ),
             ]),
+          ),
+        ),
+      if (widget.showSearch)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(8),
+            child: InkWell(
+              key: const Key('im-conversation-search'),
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => imPush(context, const ImSearchPage()),
+              child: SizedBox(
+                height: 36,
+                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(Icons.search, size: 18, color: theme.secondaryText),
+                  const SizedBox(width: 6),
+                  Text(s.search, style: TextStyle(fontSize: 15, color: theme.secondaryText)),
+                ]),
+              ),
+            ),
           ),
         ),
       Expanded(

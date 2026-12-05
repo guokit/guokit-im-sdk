@@ -6,6 +6,7 @@ import 'package:guokit_im/guokit_im.dart';
 import '../chat/chat_page.dart';
 import '../menu/report_sheet.dart';
 import '../scope.dart';
+import '../search/conversation_search_page.dart';
 import '../widgets/avatar.dart';
 import '../widgets/page_kit.dart';
 import 'friend_settings_page.dart';
@@ -28,6 +29,9 @@ class ImUserCardPage extends StatefulWidget {
 class _ImUserCardPageState extends State<ImUserCardPage> {
   GuokitIm? _im;
   ImFriend? _friend;
+
+  /// 与对方的本地会话，「查找聊天记录」要它的 id；没有就不显示那一行。
+  ImConversation? _conv;
   List<ImFriendGroup> _groups = const [];
   final _subs = <StreamSubscription<Object?>>[];
   final _message = TextEditingController();
@@ -56,6 +60,10 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
     } catch (_) {}
     _syncFriend();
     _loadGroups();
+    // 未登录时 conversationWith 同步抛错，包进 Future 一并吞掉。
+    Future.sync(() => im.conversationWith(widget.userId)).then((c) {
+      if (mounted) setState(() => _conv = c);
+    }, onError: (Object _) {});
   }
 
   void _syncFriend() {
@@ -213,6 +221,12 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
             onTap: () => imPush(context, ImFriendSettingsPage(friend: f)),
           ),
           if (f.createdAt != null) ImSettingTile(title: s.friendSince, value: imDate(f.createdAt!)),
+          if (_conv case final conv?)
+            ImSettingTile(
+              key: const Key('im-card-find-history'),
+              title: s.findChatHistory,
+              onTap: () => imPush(context, ImConversationSearchPage.of(conv, s)),
+            ),
         ]),
         ImSection(children: [
           InkWell(

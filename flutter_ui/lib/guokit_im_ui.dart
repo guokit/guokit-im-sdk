@@ -14,6 +14,7 @@ export 'src/conversation_list/conversation_list_page.dart';
 export 'src/group/group_info_page.dart' show ImGroupInfoPage;
 export 'src/conversation_list/conversation_tile.dart' show ImConversationTile, conversationTitle;
 export 'src/more_item.dart';
+export 'src/search/search_page.dart' show ImSearchPage;
 export 'src/scope.dart' show GuokitImUi, ImUiScopeData, ImMessageBuilder, ImMessageMenuBuilder;
 export 'src/strings.dart';
 export 'src/theme.dart';

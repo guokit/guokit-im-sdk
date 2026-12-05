@@ -9,6 +9,7 @@ import '../scope.dart';
 import '../widgets/avatar.dart';
 import '../widgets/group_avatar.dart';
 import '../widgets/page_kit.dart';
+import '../search/conversation_search_page.dart';
 import 'group_members_page.dart';
 import 'group_notice_page.dart';
 import 'select_friends_page.dart';
@@ -373,6 +374,12 @@ class _ImGroupInfoPageState extends State<ImGroupInfoPage> {
                 ),
               ),
             ),
+            if (conv != null)
+              ImSettingTile(
+                key: const Key('im-group-find-history'),
+                title: s.findChatHistory,
+                onTap: () => imPush(context, ImConversationSearchPage.of(conv, s)),
+              ),
           ],
         ),
       if (conv != null && active)
