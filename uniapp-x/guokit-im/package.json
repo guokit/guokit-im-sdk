@@ -1,0 +1,27 @@
+{
+  "id": "guokit-im",
+  "displayName": "guokit IM 即时通讯",
+  "version": "0.23.0",
+  "description": "guokit IM 客户端 SDK 的 uni-app x 插件：App 端调原生 SDK，Web 与微信小程序调 JS SDK",
+  "keywords": ["im", "即时通讯", "聊天", "客服", "guokit"],
+  "repository": "https://github.com/guokit/guokit-im-sdk",
+  "engines": { "HBuilderX": "^5.0.0", "uni-app": "", "uni-app-x": "^5.0.0" },
+  "dcloudext": {
+    "type": "uts",
+    "sale": { "regular": { "price": "0.00" }, "sourcecode": { "price": "0.00" } },
+    "contact": { "qq": "" },
+    "declaration": { "ads": "无", "data": "插件不采集任何数据；消息经开发者自己的 guokit IM 服务端收发", "permissions": "网络" },
+    "npmurl": "https://www.npmjs.com/package/@guokit-dev/im"
+  },
+  "uni_modules": {
+    "dependencies": [],
+    "encrypt": [],
+    "platforms": {
+      "cloud": { "tcb": "", "aliyun": "", "alipay": "" },
+      "client": {
+        "uni-app": { "vue": { "vue2": "", "vue3": "" }, "web": { "safari": "", "chrome": "" }, "app": { "vue": "", "nvue": "", "android": "", "ios": "", "harmony": "" }, "mp": {} },
+        "uni-app-x": { "web": { "safari": "y", "chrome": "y" }, "app": { "android": "y", "ios": "y", "harmony": "n" }, "mp": { "weixin": "y" } }
+      }
+    }
+  }
+}

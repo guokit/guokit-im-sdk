@@ -1,0 +1,5 @@
+{
+	"dependencies": {
+		"@guokit-dev/im": "^0.20.1"
+	}
+}

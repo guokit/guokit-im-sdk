@@ -1,0 +1,62 @@
+<template>
+	<scroll-view class="page">
+		<button @click="runAll">跑探针</button>
+		<text v-for="(l, i) in lines" :key="i" class="line">{{ l }}</text>
+	</scroll-view>
+</template>
+
+<script setup>
+	import { GuokitImProbe } from '@/uni_modules/guokit-im'
+
+	const lines = ref<string[]>([])
+	const log = (s : string) => {
+		console.log('[probe] ' + s)
+		lines.value.push(s)
+	}
+
+	const probe = new GuokitImProbe({
+		tokenProvider: () : Promise<string> => {
+			return new Promise<string>((resolve) => {
+				setTimeout(() => { resolve('tk-123') }, 100)
+			})
+		}
+	})
+	probe.onTokenRequest((reqId : number) => {
+		log('tokenRequest ' + reqId)
+		setTimeout(() => { probe.provideToken(reqId, 'tk-' + reqId, null) }, 100)
+	})
+
+	const runAll = async () => {
+		try { log('native: ' + probe.nativeInfo()) } catch (e) { log('native ERR ' + JSON.stringify(e)) }
+		try { log('hello: ' + (await probe.hello('x'))) } catch (e) { log('hello ERR ' + JSON.stringify(e)) }
+		try { log('handshake#1: ' + (await probe.callHandshake())) } catch (e) { log('handshake#1 ERR ' + JSON.stringify(e)) }
+		try { log('handshake#2: ' + (await probe.callHandshake())) } catch (e) { log('handshake#2 ERR ' + JSON.stringify(e)) }
+		try { await probe.fail(); log('fail: 没抛') } catch (e) { log('fail OK: ' + JSON.stringify(e) + ' / ' + typeof e + ' / ' + (e as Error).message + ' / ' + (e instanceof Error)) }
+		let got = 0
+		const off = probe.onTick((n : number) => {
+			got++
+			log('tick ' + n)
+			if (got >= 3) {
+				off()
+				setTimeout(async () => {
+					log('ticks after off: ' + (got - 3))
+					try { log('provider: ' + (await probe.callProvider())) } catch (e) { log('provider ERR ' + JSON.stringify(e)) }
+				}, 1500)
+			}
+		})
+	}
+
+	onReady(() => { runAll() })
+</script>
+
+<style>
+	.page {
+		flex: 1;
+		padding: 12px;
+	}
+
+	.line {
+		font-size: 13px;
+		margin-top: 4px;
+	}
+</style>

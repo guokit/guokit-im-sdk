@@ -13,3 +13,5 @@
 /Package.resolved export-ignore
 /android export-ignore
 *.bat text eol=crlf
+/uniapp-x export-ignore
+/GuokitIM.podspec export-ignore

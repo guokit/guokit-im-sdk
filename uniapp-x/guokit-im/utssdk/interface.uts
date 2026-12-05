@@ -1,0 +1,6 @@
+// 探针接口（片 1），片 2 换成正式接口。
+export type ProbeOptions = {
+	tokenProvider : () => Promise<string>
+}
+
+export type ProbeUnsubscribe = () => void

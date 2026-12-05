@@ -1,0 +1,13 @@
+{
+	"deploymentTarget": "15.0",
+	"dependencies-pods": [
+		{
+			"name": "SwiftCentrifuge",
+			"repo": { "git": "https://github.com/centrifugal/centrifuge-swift.git", "tag": "0.11.0" }
+		},
+		{
+			"name": "GuokitIM",
+			"repo": { "git": "https://github.com/guokit/guokit-im-sdk.git", "tag": "v0.23.0" }
+		}
+	]
+}
