@@ -1,0 +1,1211 @@
+/**
+ * guokit IM 的 uni-app x 对外接口（页面侧）。
+ *
+ * 业务代码从这里引入：`import { GuokitIm } from '@/uni_modules/guokit-im/js_sdk/index.uts'`。
+ * 接口照 JS SDK `@guokit-dev/im`：类名、方法名、参数、模型字段一致；差异见插件 readme。
+ *
+ * 为什么分两层：页面与插件之间的桥在 App 端有限制——页面传进插件的回调不能有返回值、
+ * 插件 reject 的 Error 到页面变成字符串、插件返回的函数页面调不了。所以对外的 GuokitIm 写在这里
+ * （和页面一起编译，没有这些限制），原生层 `GuokitImNative` 只用桥安全的形状：
+ * 方法一律 resolve 一个 JSON 信封字符串、一个事件通道、token 握手。
+ */
+import { GuokitImNative } from '@/uni_modules/guokit-im'
+
+// ---------------- 模型 ----------------
+
+/** 用户令牌：接入方后端签令牌接口的 `data` 原样返回即可。`expires_at` 是东八区 `YYYY-MM-DD HH:mm:ss`。 */
+export type ImToken = {
+	token : string
+	expires_at : string
+}
+
+/** `sending` 发送中；`sent` 服务端已接收；`failed` 可 resend；`rejected` 被拉黑或被审核拒绝，不要重发。 */
+export type ImMessageStatus = 'sending' | 'sent' | 'failed' | 'rejected'
+
+export type ImConnectionState = 'connecting' | 'connected' | 'disconnected'
+
+export type ImMessage = {
+	/** 服务端消息 id；未确认（发送中 / 失败）时为 null。 */
+	id : number | null
+	/** 客户端生成的幂等 id，重发沿用。 */
+	clientMsgId : string
+	conversationId : number | null
+	/** 会话内序号；未确认时为 null。 */
+	seq : number | null
+	/** 计数序号：群变动消息不自增，未读按它算。未确认、老服务端为 null。 */
+	cseq : number | null
+	from : string
+	/** 本人在别的设备发、而本地还不知道会话对方时为空串；群消息恒为空串（看 groupId）。 */
+	to : string
+	/** 群消息的群号，单聊、客服为 null。 */
+	groupId : string | null
+	isSelf : boolean
+	/** `text` `image` `voice` `file` `video` `location` `custom` `recalled` `group_tip`，将来可能增加，不认识的请兜底显示。 */
+	type : string
+	/** 按 type 的内容，形状见接入文档 §5.1。 */
+	content : UTSJSONObject
+	status : ImMessageStatus
+	errorCode : string | null
+	errorMessage : string | null
+	createdAt : number
+	/** 本设备按路径发的附件的本地路径。 */
+	localPath : string | null
+	/** 上传附件的临时链接何时取得。 */
+	urlFetchedAt : number | null
+	/** 客服消息的发送者：`agent` / `bot` / `system`；普通消息为 null。 */
+	senderRole : string | null
+	/** 机器人发的，内容由 AI 生成，界面上要标识。 */
+	isBot : boolean
+	isRecalled : boolean
+	/** 谁撤回的：`sender` / `agent` / `server` / `admin`；没撤回为 null。 */
+	recalledBy : string | null
+	/** 语音、视频的秒数，其余为 null。 */
+	duration : number | null
+	/** 文件名，不是文件为 null。 */
+	fileName : string | null
+	/** 文件、视频的字节数；还没上传完可能为 null。 */
+	fileSize : number | null
+}
+
+export type ImMessagePreview = {
+	seq : number
+	from : string
+	type : string
+	preview : string
+	createdAt : number
+}
+
+/** 会话对方。资料以接入方自家用户系统为准，昵称头像可能是空串。 */
+export type ImPeer = {
+	userId : string
+	nickname : string
+	avatarUrl : string
+	/** 本人给他设的好友备注，没有为空串；有就优先显示。 */
+	remark : string
+}
+
+export type ImGroupRole = 0 | 1 | 2
+
+/** 会话列表里的群信息（我的视角）。 */
+export type ImConversationGroup = {
+	groupId : string
+	/** 可能是空串，请自己拼成员名。 */
+	name : string
+	avatarUrl : string
+	memberCount : number
+	/** 我的角色：2 群主、1 管理员、0 成员。 */
+	role : ImGroupRole
+	/** 我已退群、被移出或群已解散。 */
+	quit : boolean
+}
+
+export type ImConversation = {
+	id : number
+	/** `c2c` 单聊 / `service` 客服 / `group` 群，将来可能增加。 */
+	type : string
+	/** 会话对方；群会话为 null，请判空。 */
+	peer : ImPeer | null
+	/** 群会话的群信息，其余为 null。 */
+	group : ImConversationGroup | null
+	/** 群会话里有未读的 @ 我的消息。 */
+	atMe : boolean
+	/** 客服主体标识：平台客服是空串；不是客服会话为 null。 */
+	serviceId : string | null
+	lastMessage : ImMessagePreview | null
+	maxSeq : number
+	readSeq : number
+	maxCseq : number | null
+	readCseq : number | null
+	/** 未读数，群变动消息不计。 */
+	unread : number
+	lastMsgAt : number
+	pinnedAt : number | null
+	pinned : boolean
+	/** 免打扰：unread 照常计数，但不计入总未读。 */
+	muted : boolean
+	clearSeq : number
+	/** 自己发的 `seq <= peerReadSeq` 的消息对方已读；为 null 时不要显示「已读 / 未读」。 */
+	peerReadSeq : number | null
+	isService : boolean
+}
+
+/** 加好友方式：0 需要验证、1 任何人直接加、2 不允许任何人加。 */
+export type ImFriendAddPolicy = 0 | 1 | 2
+
+/** 站点开关。旧版服务端没有的按没开启。 */
+export type ImFeatures = {
+	/** 撤回时限（分钟），0 = 没开启。 */
+	recallMinutes : number
+	readReceipt : boolean
+	/** 文件大小上限（MB），0 = 不能发。 */
+	fileMaxMb : number
+	videoMaxMb : number
+	/** 只允许好友互发。 */
+	friendOnly : boolean
+	/** 本人的加好友方式。 */
+	addPolicy : ImFriendAddPolicy
+}
+
+/** 好友。mutual 为 false 表示对方已单向删了我。 */
+export type ImFriend = {
+	userId : string
+	nickname : string
+	avatarUrl : string
+	remark : string
+	/** 本人分组 id；可能残留已删分组的 id，按 friendGroups() 过滤。 */
+	groupIds : number[]
+	mutual : boolean
+	createdAt : number
+}
+
+export type ImFriendRequestStatus = 'pending' | 'accepted' | 'rejected' | 'expired'
+
+/** 好友申请。userId 是对方：收到的是申请人，发出的是被申请人。 */
+export type ImFriendRequest = {
+	requestId : number
+	userId : string
+	nickname : string
+	avatarUrl : string
+	message : string
+	status : ImFriendRequestStatus
+	createdAt : number
+	updatedAt : number
+}
+
+export type ImFriendGroup = {
+	id : number
+	name : string
+	sort : number
+}
+
+/** friend：已经是或直接成为好友；pending：已发申请，requestId 是申请 id。 */
+export type ImAddFriendResult = {
+	status : 'friend' | 'pending'
+	requestId : number | null
+}
+
+/** 群资料（我的视角）。 */
+export type ImGroup = {
+	groupId : string
+	conversationId : number
+	name : string
+	avatarUrl : string
+	ownerId : string
+	notice : string
+	/** 公告发布人，接入方后端发布为 `@system`。 */
+	noticeBy : string
+	noticeAt : number | null
+	muteAll : boolean
+	inviteAdminOnly : boolean
+	memberCount : number
+	dismissed : boolean
+	createdAt : number
+	role : ImGroupRole
+	quit : boolean
+	/** 我的禁言到期时间，没禁言为 null。 */
+	muteUntil : number | null
+}
+
+export type ImGroupMember = {
+	userId : string
+	nickname : string
+	avatarUrl : string
+	role : ImGroupRole
+	muteUntil : number | null
+	joinedAt : number
+}
+
+/** 拉人时被跳过的人：`not_found` / `disabled` / `blocked` / `not_friend`。 */
+export type ImGroupSkipped = {
+	userId : string
+	reason : string
+}
+
+/** 一条搜索结果：conversation 取本地会话，本地还没有的为 null。 */
+export type ImSearchHit = {
+	conversation : ImConversation | null
+	message : ImMessage
+}
+
+/** 搜索一页结果；nextCursor 为 null 表示没有更多。 */
+export type ImSearchResult = {
+	items : ImSearchHit[]
+	nextCursor : string | null
+}
+
+/** 群变动（收到 `group_tip` 消息时发）。 */
+export type ImGroupChange = {
+	conversationId : number
+	groupId : string
+	action : string
+	/** 操作人；接入方后端操作为 `@system`。 */
+	operator : string
+	targets : string[]
+	message : ImMessage
+}
+
+/** 发群消息的目标。发单聊直接传对方 user_id 字符串。 */
+export type ImGroupTarget = {
+	groupId : string
+}
+
+export type ImSendProgress = {
+	clientMsgId : string
+	sent : number
+	total : number
+}
+
+export type ImTyping = {
+	conversationId : number
+	from : string
+	/** true 显示，false 收起。 */
+	active : boolean
+}
+
+export type ImBlockItem = {
+	userId : string
+	createdAt : number
+}
+
+/** 举报原因编码：色情低俗、诈骗、骚扰辱骂、广告营销、违法违规、其他。 */
+export type ImReportReason = 'porn' | 'fraud' | 'harass' | 'ad' | 'illegal' | 'other'
+
+export type ImReportResult = {
+	reportId : number
+	/** true：对同一个人已有待处理的举报，返回的是原单。 */
+	duplicated : boolean
+}
+
+export type ImCsStatus = 'none' | 'bot' | 'queued' | 'active'
+
+export type ImCsState = {
+	status : ImCsStatus
+	sessionId : number
+	/** 排队名次（含自己），非排队为 0。 */
+	queuePosition : number
+	agentsOnline : boolean
+	leaveEnabled : boolean
+	/** 现在可以给用户「留联系方式」的表单。 */
+	canLeave : boolean
+}
+
+export type ImCardField = {
+	label : string
+	value : string
+}
+
+export type ImCard = {
+	title : string
+	kind : string | null
+	subtitle : string | null
+	image : string | null
+	fields : ImCardField[]
+	webLink : string | null
+	appLink : string | null
+	mpPath : string | null
+	mpAppid : string | null
+}
+
+/** 要发送的本地文件：`uni.chooseImage` 等给的临时路径（Web 端是 blob 地址）。 */
+export type ImFile = {
+	path : string
+	/** 文件名；不传取路径最后一段。 */
+	name ?: string | null
+}
+
+export type ImBlockPage = {
+	items : ImBlockItem[]
+	hasMore : boolean
+}
+
+export type ImFriendRequestPage = {
+	items : ImFriendRequest[]
+	nextCursor : string | null
+}
+
+export type ImGroupMemberPage = {
+	items : ImGroupMember[]
+	nextCursor : string | null
+}
+
+export type ImCreateGroupResult = {
+	group : ImGroup
+	skipped : ImGroupSkipped[]
+}
+
+export type ImAddGroupMembersResult = {
+	added : string[]
+	skipped : ImGroupSkipped[]
+}
+
+/** IM 离线推送通知附带的跳转参数（接入文档 §5.20）。 */
+export type ImPushPayload = {
+	conversationId : number
+	/** `c2c` / `group` / `service`。 */
+	type : string
+	/** 单聊与客服：对方 user_id。 */
+	peer : string | null
+	/** 群聊：群号。 */
+	groupId : string | null
+}
+
+// ---------------- 参数 ----------------
+
+export type ImConfig = {
+	/** IM 服务地址，如 `https://im.example.com`。 */
+	baseUrl : string
+	/** 向自家后端取 IM 令牌，原样返回签令牌接口的 `{ token, expires_at }`。用户已封禁 / 登出时抛 `ImKickedOutError`。 */
+	tokenProvider : () => Promise<ImToken>
+	/** 本地缓存落盘，默认开。传 false 只用内存。 */
+	cache ?: boolean | null
+}
+
+export type ImLogoutOptions = {
+	clearCache ?: boolean | null
+}
+
+export type ImMessagesOptions = {
+	before ?: ImMessage | null
+	limit ?: number | null
+}
+
+export type ImSearchOptions = {
+	conversationId ?: number | null
+	cursor ?: string | null
+	limit ?: number | null
+}
+
+export type ImOffsetOptions = {
+	offset ?: number | null
+	limit ?: number | null
+}
+
+export type ImCursorOptions = {
+	cursor ?: string | null
+	limit ?: number | null
+}
+
+export type ImReportOptions = {
+	detail ?: string | null
+	messageIds ?: number[] | null
+	block ?: boolean | null
+}
+
+export type ImSetFriendPatch = {
+	remark ?: string | null
+	groupIds ?: number[] | null
+}
+
+export type ImFriendGroupPatch = {
+	name ?: string | null
+	sort ?: number | null
+}
+
+export type ImCreateGroupOptions = {
+	name ?: string | null
+	avatarUrl ?: string | null
+	members : string[]
+}
+
+export type ImUpdateGroupPatch = {
+	name ?: string | null
+	avatarUrl ?: string | null
+	notice ?: string | null
+	muteAll ?: boolean | null
+	inviteAdminOnly ?: boolean | null
+}
+
+export type ImSetGroupMemberPatch = {
+	/** 只能设 0 / 1，转让群主用 transferGroup。 */
+	role ?: number | null
+	muteMinutes ?: number | null
+}
+
+export type ImCsStateOptions = {
+	serviceId ?: string | null
+}
+
+export type ImLeaveCsContact = {
+	name ?: string | null
+	phone ?: string | null
+	email ?: string | null
+}
+
+export type ImSendTextOptions = {
+	/** 群里 @ 的人：user_id，或 `@all`。 */
+	at ?: string[] | null
+}
+
+export type ImSendImageOptions = {
+	/** App 端忽略（原生没有这两个参数）。 */
+	width ?: number | null
+	height ?: number | null
+}
+
+export type ImSendVoiceOptions = {
+	durationMs : number
+}
+
+export type ImSendFileOptions = {
+	name ?: string | null
+}
+
+export type ImSendVideoOptions = {
+	durationMs : number
+	width : number
+	height : number
+	cover ?: ImFile | null
+}
+
+export type ImSendLocationOptions = {
+	name ?: string | null
+	address ?: string | null
+}
+
+// ---------------- 错误 ----------------
+
+/**
+ * IM 接口调用失败。`code` 是服务端的字符串错误码，或 SDK 自己的：
+ * `NETWORK`（没拿到 HTTP 响应，`httpStatus` 为 0）、`BAD_RESPONSE`（响应不是合法的响应包）。
+ */
+export class ImApiError extends Error {
+	code : string
+	httpStatus : number
+
+	constructor(code : string, message : string, httpStatus : number) {
+		super(message)
+		this.name = 'ImApiError'
+		this.code = code
+		this.httpStatus = httpStatus
+	}
+
+	/** 令牌缺失 / 过期 / 用户被封或被踢。 */
+	get isTokenInvalid() : boolean {
+		return this.code == 'IM_TOKEN_INVALID'
+	}
+
+	get isNetwork() : boolean {
+		return this.code == 'NETWORK'
+	}
+
+	/** 稍后重试可能成功。 */
+	get isTemporary() : boolean {
+		return this.isNetwork || this.httpStatus >= 500 || this.code == 'IM_RATE_LIMITED'
+	}
+}
+
+/** 接入方的 `tokenProvider` 发现用户已封禁 / 已登出时抛它：SDK 发 `kickedOut` 并停止重连。 */
+export class ImKickedOutError extends Error {
+	constructor(message : string = '用户已被封禁或已登出') {
+		super(message)
+		this.name = 'ImKickedOutError'
+	}
+}
+
+// ---------------- 工具 ----------------
+
+/** 举报原因编码。 */
+export const reportReasons : ImReportReason[] = ['porn', 'fraud', 'harass', 'ad', 'illegal', 'other']
+
+/** 从客服号取主体标识：`@cs` 是空串，`@cs:<主体标识>` 是主体标识，不是客服为 null。 */
+export function csServiceId(userId : string) : string | null {
+	if (userId == '@cs') return ''
+	return userId.startsWith('@cs:') ? userId.substring(4) : null
+}
+
+/** 客服号，发消息时当对方 id 用；不传主体标识是平台客服。 */
+export function csUserId(serviceId : string | null = null) : string {
+	return serviceId != null && serviceId != '' ? '@cs:' + serviceId : '@cs'
+}
+
+function objectOf(v : any | null) : UTSJSONObject | null {
+	if (v == null) return null
+	return JSON.parseObject(JSON.stringify(v))
+}
+
+function filledString(o : UTSJSONObject, key : string) : string | null {
+	const v = o[key]
+	if (typeof v == 'string' && (v as string) != '') return v as string
+	return null
+}
+
+/** 业务卡片（接入文档 §5.9）；不是 custom、没带卡片或缺 title 为 null，退回显示 desc。 */
+export function messageCard(m : ImMessage) : ImCard | null {
+	if (m.type != 'custom') return null
+	const data = objectOf(m.content['data'])
+	if (data == null) return null
+	const c = objectOf(data['im_card'])
+	if (c == null) return null
+	const title = filledString(c, 'title')
+	if (title == null || title.trim() == '') return null
+	const fields : ImCardField[] = []
+	const raw = c['fields']
+	if (Array.isArray(raw)) {
+		(raw as any[]).forEach((f : any) => {
+			const o = objectOf(f)
+			if (o == null) return
+			const label = filledString(o, 'label')
+			const value = filledString(o, 'value')
+			if (label != null && value != null) fields.push({ label: label, value: value } as ImCardField)
+		})
+	}
+	return {
+		title: title,
+		kind: filledString(c, 'kind'),
+		subtitle: filledString(c, 'subtitle'),
+		image: filledString(c, 'image'),
+		fields: fields,
+		webLink: filledString(c, 'web_link'),
+		appLink: filledString(c, 'app_link'),
+		mpPath: filledString(c, 'mp_path'),
+		mpAppid: filledString(c, 'mp_appid'),
+	} as ImCard
+}
+
+/** 把推送参数里的值转成字符串：null 为空串，整数不带小数点。 */
+function pushString(v : any | null) : string {
+	if (v == null) return ''
+	if (typeof v == 'number') {
+		const n = v as number
+		return Number.isInteger(n) ? n.toFixed(0) : n.toString()
+	}
+	if (typeof v == 'string') return v as string
+	return JSON.stringify(v)
+}
+
+function pushObject(v : any | null) : UTSJSONObject | null {
+	if (v == null) return null
+	if (typeof v == 'string') return JSON.parseObject(v as string)
+	return objectOf(v)
+}
+
+/**
+ * 解析推送 SDK 给的通知参数：对象或 JSON 字符串都接，也可以直接传回调里的整条消息（参数在它的 `extras` 里）。
+ * 不是 IM 的通知（没有 `im=1`）或缺会话号返回 null。照原生 SDK 的 `ImPushPayload.tryParse`。
+ */
+export function parsePushPayload(extras : any | null) : ImPushPayload | null {
+	let data = pushObject(extras)
+	if (data != null && data['im'] == null) {
+		let inner = data['extras']
+		if (inner == null) inner = data['Extras']
+		if (inner == null) inner = data['extra']
+		data = pushObject(inner)
+	}
+	if (data == null) return null
+	if (pushString(data['im']) != '1') return null
+	const idText = pushString(data['conversation_id'])
+	if (!/^[0-9]+$/.test(idText)) return null
+	const id = parseInt(idText)
+	if (id <= 0) return null
+	const convType = filledString(data, 'conv_type')
+	return {
+		conversationId: id,
+		type: convType != null ? convType : 'c2c',
+		peer: filledString(data, 'peer'),
+		groupId: filledString(data, 'group_id'),
+	} as ImPushPayload
+}
+
+// ---------------- 客户端 ----------------
+
+/** 原生层错误信封里的 error 字段。 */
+type ImNativeError = {
+	name : string
+	code : string | null
+	message : string
+	httpStatus : number | null
+}
+
+function errorFrom(e : ImNativeError) : Error {
+	if (e.name == 'ImApiError') {
+		const code = e.code
+		const status = e.httpStatus
+		return new ImApiError(code != null ? code : 'BAD_RESPONSE', e.message, status != null ? status : 0)
+	}
+	if (e.name == 'ImKickedOutError') return new ImKickedOutError(e.message)
+	return new Error(e.message)
+}
+
+/** 取信封的 data；失败按 error 字段抛出对应的错误类。 */
+function unwrap(envelope : string) : any | null {
+	const env = JSON.parseObject(envelope)
+	if (env == null) throw new ImApiError('BAD_RESPONSE', '原生层返回了无法解析的结果', 0)
+	if (env['ok'] == true) return env['data']
+	const err = JSON.parseObject<ImNativeError>(JSON.stringify(env['error']))
+	if (err == null) throw new Error('原生层返回了失败但没有错误信息')
+	throw errorFrom(err)
+}
+
+function asObject<T>(data : any | null) : T {
+	return JSON.parseObject<T>(JSON.stringify(data))!
+}
+
+/** 发送目标拆成原生层要的 to + groupId：单聊 to 是对方，群 to 是空串。 */
+type ImTargetArgs = {
+	to : string
+	groupId : string | null
+}
+
+function targetArgs(to : any) : ImTargetArgs {
+	if (typeof to == 'string') return { to: to as string, groupId: null } as ImTargetArgs
+	const o = objectOf(to)
+	const groupId = o != null ? filledString(o, 'groupId') : null
+	if (groupId == null) throw new Error('发送目标要传对方 user_id 字符串或 { groupId }')
+	return { to: '', groupId: groupId } as ImTargetArgs
+}
+
+/**
+ * guokit IM 客户端。实例放在 App 级（如 `App.uvue` 或全局模块），页面卸载不要 dispose。
+ *
+ * 与 JS SDK 的差异：JS 里同步的 7 个读方法与 logout、dispose 在这里返回 Promise；
+ * 事件用 `onXxx(fn)` 订阅（返回取消函数）而不是 `on('xxx', fn)`；
+ * 同步读只留 `currentUserId`、`totalUnread`、`connectionState` 三个 getter。
+ */
+export class GuokitIm {
+	private native : GuokitImNative
+	private tokenProvider : () => Promise<ImToken>
+	private nextListenerId : number = 1
+	private _currentUserId : string | null = null
+	private _totalUnread : number = 0
+	private _connectionState : ImConnectionState = 'disconnected'
+
+	private newMessageFns : Map<number, (m : ImMessage) => void> = new Map<number, (m : ImMessage) => void>()
+	private messageUpdatedFns : Map<number, (m : ImMessage) => void> = new Map<number, (m : ImMessage) => void>()
+	private conversationsFns : Map<number, (list : ImConversation[]) => void> = new Map<number, (list : ImConversation[]) => void>()
+	private totalUnreadFns : Map<number, (n : number) => void> = new Map<number, (n : number) => void>()
+	private connectionFns : Map<number, (s : ImConnectionState) => void> = new Map<number, (s : ImConnectionState) => void>()
+	private kickedOutFns : Map<number, () => void> = new Map<number, () => void>()
+	private typingFns : Map<number, (t : ImTyping) => void> = new Map<number, (t : ImTyping) => void>()
+	private sendProgressFns : Map<number, (p : ImSendProgress) => void> = new Map<number, (p : ImSendProgress) => void>()
+	private friendRequestFns : Map<number, (r : ImFriendRequest) => void> = new Map<number, (r : ImFriendRequest) => void>()
+	private friendsChangedFns : Map<number, (list : ImFriend[]) => void> = new Map<number, (list : ImFriend[]) => void>()
+	private friendGroupsChangedFns : Map<number, () => void> = new Map<number, () => void>()
+	private groupChangedFns : Map<number, (c : ImGroupChange) => void> = new Map<number, (c : ImGroupChange) => void>()
+
+	constructor(config : ImConfig) {
+		this.tokenProvider = config.tokenProvider
+		const cache = config.cache
+		this.native = new GuokitImNative(JSON.stringify({ baseUrl: config.baseUrl, cache: cache != false }))
+		this.native.onEvent((type : string, json : string) => {
+			this.dispatch(type, json)
+		})
+		this.native.onTokenRequest((reqId : string) => {
+			this.supplyToken(reqId)
+		})
+	}
+
+	// ---- 同步状态 ----
+
+	/** 已登录的用户 id，没登录为 null。 */
+	get currentUserId() : string | null {
+		return this._currentUserId
+	}
+
+	/** 总未读（免打扰会话不计）。 */
+	get totalUnread() : number {
+		return this._totalUnread
+	}
+
+	get connectionState() : ImConnectionState {
+		return this._connectionState
+	}
+
+	// ---- 事件 ----
+
+	/** 新入库的消息：别人发来的，以及本人在其他设备发的。 */
+	onNewMessage(fn : (m : ImMessage) => void) : () => void {
+		const id = this.nextListenerId++
+		this.newMessageFns.set(id, fn)
+		return () => { this.newMessageFns.delete(id) }
+	}
+
+	/** 本地消息变化：新建「发送中」、到终态、附件换新链接、变成已撤回。 */
+	onMessageUpdated(fn : (m : ImMessage) => void) : () => void {
+		const id = this.nextListenerId++
+		this.messageUpdatedFns.set(id, fn)
+		return () => { this.messageUpdatedFns.delete(id) }
+	}
+
+	/** 会话列表快照，置顶在前。 */
+	onConversations(fn : (list : ImConversation[]) => void) : () => void {
+		const id = this.nextListenerId++
+		this.conversationsFns.set(id, fn)
+		return () => { this.conversationsFns.delete(id) }
+	}
+
+	onTotalUnread(fn : (n : number) => void) : () => void {
+		const id = this.nextListenerId++
+		this.totalUnreadFns.set(id, fn)
+		return () => { this.totalUnreadFns.delete(id) }
+	}
+
+	onConnection(fn : (s : ImConnectionState) => void) : () => void {
+		const id = this.nextListenerId++
+		this.connectionFns.set(id, fn)
+		return () => { this.connectionFns.delete(id) }
+	}
+
+	/** 被封禁或踢下线，SDK 已停止重连，请走登出。 */
+	onKickedOut(fn : () => void) : () => void {
+		const id = this.nextListenerId++
+		this.kickedOutFns.set(id, fn)
+		return () => { this.kickedOutFns.delete(id) }
+	}
+
+	onTyping(fn : (t : ImTyping) => void) : () => void {
+		const id = this.nextListenerId++
+		this.typingFns.set(id, fn)
+		return () => { this.typingFns.delete(id) }
+	}
+
+	onSendProgress(fn : (p : ImSendProgress) => void) : () => void {
+		const id = this.nextListenerId++
+		this.sendProgressFns.set(id, fn)
+		return () => { this.sendProgressFns.delete(id) }
+	}
+
+	/** 有人向我发了好友申请。 */
+	onFriendRequest(fn : (r : ImFriendRequest) => void) : () => void {
+		const id = this.nextListenerId++
+		this.friendRequestFns.set(id, fn)
+		return () => { this.friendRequestFns.delete(id) }
+	}
+
+	/** 好友快照（按 userId 升序）。 */
+	onFriendsChanged(fn : (list : ImFriend[]) => void) : () => void {
+		const id = this.nextListenerId++
+		this.friendsChangedFns.set(id, fn)
+		return () => { this.friendsChangedFns.delete(id) }
+	}
+
+	/** 分组有增删改，请重拉 friendGroups()。 */
+	onFriendGroupsChanged(fn : () => void) : () => void {
+		const id = this.nextListenerId++
+		this.friendGroupsChangedFns.set(id, fn)
+		return () => { this.friendGroupsChangedFns.delete(id) }
+	}
+
+	/** 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。 */
+	onGroupChanged(fn : (c : ImGroupChange) => void) : () => void {
+		const id = this.nextListenerId++
+		this.groupChangedFns.set(id, fn)
+		return () => { this.groupChangedFns.delete(id) }
+	}
+
+	private dispatch(type : string, json : string) : void {
+		if (type == 'newMessage') {
+			const m = JSON.parseObject<ImMessage>(json)
+			if (m != null) this.newMessageFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) })
+		} else if (type == 'messageUpdated') {
+			const m = JSON.parseObject<ImMessage>(json)
+			if (m != null) this.messageUpdatedFns.forEach((fn : (m : ImMessage) => void, _ : number) => { fn(m) })
+		} else if (type == 'conversations') {
+			const list = JSON.parseArray<ImConversation>(json)
+			if (list != null) this.conversationsFns.forEach((fn : (list : ImConversation[]) => void, _ : number) => { fn(list) })
+		} else if (type == 'totalUnread') {
+			const n = parseInt(json)
+			this._totalUnread = n
+			this.totalUnreadFns.forEach((fn : (n : number) => void, _ : number) => { fn(n) })
+		} else if (type == 'connection') {
+			const s = JSON.parse(json) as ImConnectionState
+			this._connectionState = s
+			this.connectionFns.forEach((fn : (s : ImConnectionState) => void, _ : number) => { fn(s) })
+		} else if (type == 'kickedOut') {
+			this.kickedOutFns.forEach((fn : () => void, _ : number) => { fn() })
+		} else if (type == 'typing') {
+			const t = JSON.parseObject<ImTyping>(json)
+			if (t != null) this.typingFns.forEach((fn : (t : ImTyping) => void, _ : number) => { fn(t) })
+		} else if (type == 'sendProgress') {
+			const p = JSON.parseObject<ImSendProgress>(json)
+			if (p != null) this.sendProgressFns.forEach((fn : (p : ImSendProgress) => void, _ : number) => { fn(p) })
+		} else if (type == 'friendRequest') {
+			const r = JSON.parseObject<ImFriendRequest>(json)
+			if (r != null) this.friendRequestFns.forEach((fn : (r : ImFriendRequest) => void, _ : number) => { fn(r) })
+		} else if (type == 'friendsChanged') {
+			const list = JSON.parseArray<ImFriend>(json)
+			if (list != null) this.friendsChangedFns.forEach((fn : (list : ImFriend[]) => void, _ : number) => { fn(list) })
+		} else if (type == 'friendGroupsChanged') {
+			this.friendGroupsChangedFns.forEach((fn : () => void, _ : number) => { fn() })
+		} else if (type == 'groupChanged') {
+			const c = JSON.parseObject<ImGroupChange>(json)
+			if (c != null) this.groupChangedFns.forEach((fn : (c : ImGroupChange) => void, _ : number) => { fn(c) })
+		}
+	}
+
+	/** 原生层要令牌时调接入方的 tokenProvider，结果经 provideToken 交回。 */
+	private supplyToken(reqId : string) : void {
+		this.tokenProvider().then((t : ImToken) => {
+			this.native.provideToken(reqId, JSON.stringify(t), null)
+		}).catch((e : any | null) => {
+			let name = 'Error'
+			let message = '取令牌失败'
+			if (e instanceof ImKickedOutError) {
+				name = 'ImKickedOutError'
+				message = (e as ImKickedOutError).message
+			} else if (e instanceof Error) {
+				name = (e as Error).name
+				message = (e as Error).message
+			} else if (e != null) {
+				message = '' + e
+			}
+			this.native.provideToken(reqId, null, JSON.stringify({ name: name, message: message }))
+		})
+	}
+
+	private async call(method : string, args : UTSJSONObject) : Promise<any | null> {
+		const envelope = await this.native.call(method, JSON.stringify(args))
+		return unwrap(envelope)
+	}
+
+	// ---- 登录 ----
+
+	/** 登录并建立长连接。换号前先 logout。 */
+	async login(userId : string) : Promise<void> {
+		await this.call('login', { userId: userId })
+		this._currentUserId = userId
+	}
+
+	/** 登出：断开长连接，停止重连。clearCache 为 true 时同时删本地缓存。 */
+	async logout(opts : ImLogoutOptions | null = null) : Promise<void> {
+		const clear = opts != null ? opts.clearCache : null
+		await this.call('logout', { clearCache: clear == true })
+		this._currentUserId = null
+		this._totalUnread = 0
+		this._connectionState = 'disconnected'
+	}
+
+	/** 释放实例（关连接、关本地库）。之后不能再用。 */
+	async dispose() : Promise<void> {
+		await this.call('dispose', {})
+		this._currentUserId = null
+	}
+
+	/** 回到前台时调用：Web / 小程序立即重连并补拉；App 端原生 SDK 自己监听前后台，这里是空操作。 */
+	foreground() : void {
+		this.native.call('foreground', '{}')
+	}
+
+	/** 推送设备登记（只在 App 端有效）：`platform` 是 `'android'` 或 `'ios'`。登出后仍保留，下次登录自动登记。 */
+	async registerPushDevice(deviceId : string, platform : 'android' | 'ios', appVersion : string | null = null) : Promise<void> {
+		await this.call('registerPushDevice', { deviceId: deviceId, platform: platform, appVersion: appVersion })
+	}
+
+	async unregisterPushDevice() : Promise<void> {
+		await this.call('unregisterPushDevice', {})
+	}
+
+	// ---- 会话与消息 ----
+
+	/** 会话列表，置顶在前。 */
+	async conversations() : Promise<ImConversation[]> {
+		return asObject<ImConversation[]>(await this.call('conversations', {}))
+	}
+
+	async conversationWith(peerId : string) : Promise<ImConversation | null> {
+		const d = await this.call('conversationWith', { peerId: peerId })
+		return d == null ? null : asObject<ImConversation>(d)
+	}
+
+	async conversationWithGroup(groupId : string) : Promise<ImConversation | null> {
+		const d = await this.call('conversationWithGroup', { groupId: groupId })
+		return d == null ? null : asObject<ImConversation>(d)
+	}
+
+	/** 发给对方、还没确认的消息（发送中与失败）。 */
+	async pendingTo(peerId : string) : Promise<ImMessage[]> {
+		return asObject<ImMessage[]>(await this.call('pendingTo', { peerId: peerId }))
+	}
+
+	async pendingToGroup(groupId : string) : Promise<ImMessage[]> {
+		return asObject<ImMessage[]>(await this.call('pendingToGroup', { groupId: groupId }))
+	}
+
+	/** 历史消息，按 seq 升序；before 传当前最早一条往前翻。 */
+	async messages(conversationId : number, opts : ImMessagesOptions | null = null) : Promise<ImMessage[]> {
+		const before = opts != null ? opts.before : null
+		const limit = opts != null ? opts.limit : null
+		return asObject<ImMessage[]>(await this.call('messages', { conversationId: conversationId, before: before, limit: limit }))
+	}
+
+	async searchMessages(keyword : string, opts : ImSearchOptions | null = null) : Promise<ImSearchResult> {
+		return asObject<ImSearchResult>(await this.call('searchMessages', {
+			keyword: keyword,
+			conversationId: opts != null ? opts.conversationId : null,
+			cursor: opts != null ? opts.cursor : null,
+			limit: opts != null ? opts.limit : null,
+		}))
+	}
+
+	async markRead(conversationId : number) : Promise<void> {
+		await this.call('markRead', { conversationId: conversationId })
+	}
+
+	async markAllRead() : Promise<void> {
+		await this.call('markAllRead', {})
+	}
+
+	async setPinned(conversationId : number, pinned : boolean) : Promise<void> {
+		await this.call('setPinned', { conversationId: conversationId, pinned: pinned })
+	}
+
+	async setMuted(conversationId : number, muted : boolean) : Promise<void> {
+		await this.call('setMuted', { conversationId: conversationId, muted: muted })
+	}
+
+	async clearConversation(conversationId : number) : Promise<void> {
+		await this.call('clearConversation', { conversationId: conversationId })
+	}
+
+	async deleteConversation(conversationId : number) : Promise<void> {
+		await this.call('deleteConversation', { conversationId: conversationId })
+	}
+
+	async recall(message : ImMessage) : Promise<void> {
+		await this.call('recall', { message: message })
+	}
+
+	async sendTyping(conversationId : number) : Promise<void> {
+		await this.call('sendTyping', { conversationId: conversationId })
+	}
+
+	async features() : Promise<ImFeatures> {
+		return asObject<ImFeatures>(await this.call('features', {}))
+	}
+
+	// ---- 拉黑与举报 ----
+
+	async block(userId : string) : Promise<void> {
+		await this.call('block', { userId: userId })
+	}
+
+	async unblock(userId : string) : Promise<void> {
+		await this.call('unblock', { userId: userId })
+	}
+
+	async blocks(opts : ImOffsetOptions | null = null) : Promise<ImBlockPage> {
+		return asObject<ImBlockPage>(await this.call('blocks', {
+			offset: opts != null ? opts.offset : null,
+			limit: opts != null ? opts.limit : null,
+		}))
+	}
+
+	/** 举报用户。messageIds 是对方发的消息 id（最多 10 条，同一会话）；block 为 true 时同时拉黑。 */
+	async report(target : string, reason : ImReportReason, opts : ImReportOptions | null = null) : Promise<ImReportResult> {
+		return asObject<ImReportResult>(await this.call('report', {
+			target: target,
+			reason: reason,
+			detail: opts != null ? opts.detail : null,
+			messageIds: opts != null ? opts.messageIds : null,
+			block: opts != null ? opts.block == true : false,
+		}))
+	}
+
+	// ---- 好友 ----
+
+	/** 好友列表（按 userId 升序）。 */
+	async friends() : Promise<ImFriend[]> {
+		return asObject<ImFriend[]>(await this.call('friends', {}))
+	}
+
+	async friend(userId : string) : Promise<ImFriend | null> {
+		const d = await this.call('friend', { userId: userId })
+		return d == null ? null : asObject<ImFriend>(d)
+	}
+
+	async friendRequests(box : 'in' | 'out' = 'in', opts : ImCursorOptions | null = null) : Promise<ImFriendRequestPage> {
+		return asObject<ImFriendRequestPage>(await this.call('friendRequests', {
+			box: box,
+			cursor: opts != null ? opts.cursor : null,
+			limit: opts != null ? opts.limit : null,
+		}))
+	}
+
+	async addFriend(target : string, message : string = '') : Promise<ImAddFriendResult> {
+		return asObject<ImAddFriendResult>(await this.call('addFriend', { target: target, message: message }))
+	}
+
+	async acceptFriend(requestId : number) : Promise<ImFriend> {
+		return asObject<ImFriend>(await this.call('acceptFriend', { requestId: requestId }))
+	}
+
+	async rejectFriend(requestId : number) : Promise<void> {
+		await this.call('rejectFriend', { requestId: requestId })
+	}
+
+	async deleteFriend(target : string) : Promise<void> {
+		await this.call('deleteFriend', { target: target })
+	}
+
+	async setFriend(target : string, patch : ImSetFriendPatch) : Promise<ImFriend> {
+		return asObject<ImFriend>(await this.call('setFriend', { target: target, remark: patch.remark, groupIds: patch.groupIds }))
+	}
+
+	async friendGroups() : Promise<ImFriendGroup[]> {
+		return asObject<ImFriendGroup[]>(await this.call('friendGroups', {}))
+	}
+
+	async createFriendGroup(name : string) : Promise<ImFriendGroup> {
+		return asObject<ImFriendGroup>(await this.call('createFriendGroup', { name: name }))
+	}
+
+	async updateFriendGroup(id : number, patch : ImFriendGroupPatch) : Promise<ImFriendGroup> {
+		return asObject<ImFriendGroup>(await this.call('updateFriendGroup', { id: id, name: patch.name, sort: patch.sort }))
+	}
+
+	async deleteFriendGroup(id : number) : Promise<void> {
+		await this.call('deleteFriendGroup', { id: id })
+	}
+
+	async setFriendAddPolicy(policy : ImFriendAddPolicy) : Promise<void> {
+		await this.call('setFriendAddPolicy', { policy: policy })
+	}
+
+	// ---- 群 ----
+
+	async createGroup(opts : ImCreateGroupOptions) : Promise<ImCreateGroupResult> {
+		return asObject<ImCreateGroupResult>(await this.call('createGroup', {
+			name: opts.name, avatarUrl: opts.avatarUrl, members: opts.members,
+		}))
+	}
+
+	async group(groupId : string) : Promise<ImGroup> {
+		return asObject<ImGroup>(await this.call('group', { groupId: groupId }))
+	}
+
+	async updateGroup(groupId : string, patch : ImUpdateGroupPatch) : Promise<ImGroup> {
+		return asObject<ImGroup>(await this.call('updateGroup', {
+			groupId: groupId, name: patch.name, avatarUrl: patch.avatarUrl, notice: patch.notice,
+			muteAll: patch.muteAll, inviteAdminOnly: patch.inviteAdminOnly,
+		}))
+	}
+
+	async dismissGroup(groupId : string) : Promise<void> {
+		await this.call('dismissGroup', { groupId: groupId })
+	}
+
+	async groupMembers(groupId : string, opts : ImCursorOptions | null = null) : Promise<ImGroupMemberPage> {
+		return asObject<ImGroupMemberPage>(await this.call('groupMembers', {
+			groupId: groupId,
+			cursor: opts != null ? opts.cursor : null,
+			limit: opts != null ? opts.limit : null,
+		}))
+	}
+
+	async addGroupMembers(groupId : string, userIds : string[]) : Promise<ImAddGroupMembersResult> {
+		return asObject<ImAddGroupMembersResult>(await this.call('addGroupMembers', { groupId: groupId, userIds: userIds }))
+	}
+
+	async removeGroupMember(groupId : string, userId : string) : Promise<void> {
+		await this.call('removeGroupMember', { groupId: groupId, userId: userId })
+	}
+
+	async setGroupMember(groupId : string, userId : string, patch : ImSetGroupMemberPatch) : Promise<void> {
+		await this.call('setGroupMember', { groupId: groupId, userId: userId, role: patch.role, muteMinutes: patch.muteMinutes })
+	}
+
+	async quitGroup(groupId : string) : Promise<void> {
+		await this.call('quitGroup', { groupId: groupId })
+	}
+
+	async transferGroup(groupId : string, userId : string) : Promise<void> {
+		await this.call('transferGroup', { groupId: groupId, userId: userId })
+	}
+
+	// ---- 客服 ----
+
+	async csState(opts : ImCsStateOptions | null = null) : Promise<ImCsState> {
+		return asObject<ImCsState>(await this.call('csState', { serviceId: opts != null ? opts.serviceId : null }))
+	}
+
+	async handoffCs() : Promise<ImCsState> {
+		return asObject<ImCsState>(await this.call('handoffCs', {}))
+	}
+
+	async rateCs(sessionId : number, rating : number, comment : string = '') : Promise<void> {
+		await this.call('rateCs', { sessionId: sessionId, rating: rating, comment: comment })
+	}
+
+	/** 留联系方式，返回服务端的提示语。 */
+	async leaveCs(contact : ImLeaveCsContact) : Promise<string> {
+		return (await this.call('leaveCs', { name: contact.name, phone: contact.phone, email: contact.email })) as string
+	}
+
+	// ---- 发送 ----
+
+	/** 发文本。to 是对方 user_id，或 `{ groupId }` 发群。 */
+	async sendText(to : any, text : string, opts : ImSendTextOptions | null = null) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendText', {
+			to: t.to, groupId: t.groupId, text: text, at: opts != null ? opts.at : null,
+		}))
+	}
+
+	async sendImage(to : any, file : ImFile, opts : ImSendImageOptions | null = null) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendImage', {
+			to: t.to, groupId: t.groupId, file: file,
+			width: opts != null ? opts.width : null, height: opts != null ? opts.height : null,
+		}))
+	}
+
+	async sendVoice(to : any, file : ImFile, opts : ImSendVoiceOptions) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendVoice', { to: t.to, groupId: t.groupId, file: file, durationMs: opts.durationMs }))
+	}
+
+	async sendFile(to : any, file : ImFile, opts : ImSendFileOptions | null = null) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendFile', {
+			to: t.to, groupId: t.groupId, file: file, name: opts != null ? opts.name : null,
+		}))
+	}
+
+	async sendVideo(to : any, file : ImFile, opts : ImSendVideoOptions) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendVideo', {
+			to: t.to, groupId: t.groupId, file: file,
+			durationMs: opts.durationMs, width: opts.width, height: opts.height, cover: opts.cover,
+		}))
+	}
+
+	async sendLocation(to : any, lat : number, lng : number, opts : ImSendLocationOptions | null = null) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendLocation', {
+			to: t.to, groupId: t.groupId, lat: lat, lng: lng,
+			name: opts != null ? opts.name : null, address: opts != null ? opts.address : null,
+		}))
+	}
+
+	/** 发自定义消息：data 是业务数据（可带 im_card 业务卡片），desc 是会话列表与推送里显示的文字。 */
+	async sendCustom(to : any, data : UTSJSONObject, desc : string) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asObject<ImMessage>(await this.call('sendCustom', { to: t.to, groupId: t.groupId, data: data, desc: desc }))
+	}
+
+	/** 重发失败的消息（status 为 failed）。 */
+	async resend(failed : ImMessage) : Promise<ImMessage> {
+		return asObject<ImMessage>(await this.call('resend', { message: failed }))
+	}
+
+	// ---- 附件地址 ----
+
+	async imageUrl(m : ImMessage) : Promise<string | null> {
+		return (await this.call('imageUrl', { message: m })) as string | null
+	}
+
+	async voiceUrl(m : ImMessage) : Promise<string | null> {
+		return (await this.call('voiceUrl', { message: m })) as string | null
+	}
+
+	async fileUrl(m : ImMessage) : Promise<string | null> {
+		return (await this.call('fileUrl', { message: m })) as string | null
+	}
+
+	async videoUrl(m : ImMessage) : Promise<string | null> {
+		return (await this.call('videoUrl', { message: m })) as string | null
+	}
+
+	async videoCoverUrl(m : ImMessage) : Promise<string | null> {
+		return (await this.call('videoCoverUrl', { message: m })) as string | null
+	}
+}

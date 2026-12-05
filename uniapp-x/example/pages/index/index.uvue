@@ -1,49 +1,47 @@
 <template>
 	<scroll-view class="page">
-		<button @click="runAll">跑探针</button>
+		<button @click="runAll">自检</button>
 		<text v-for="(l, i) in lines" :key="i" class="line">{{ l }}</text>
 	</scroll-view>
 </template>
 
-<script setup>
-	import { GuokitImProbe } from '@/uni_modules/guokit-im'
+<script setup lang="uts">
+	import { GuokitIm, ImApiError, ImMessage, ImToken, csServiceId, csUserId, messageCard, parsePushPayload, reportReasons } from '@/uni_modules/guokit-im/js_sdk/index.uts'
 
 	const lines = ref<string[]>([])
 	const log = (s : string) => {
-		console.log('[probe] ' + s)
+		console.log('[selftest] ' + s)
 		lines.value.push(s)
 	}
 
-	const probe = new GuokitImProbe({
-		tokenProvider: () : Promise<string> => {
-			return new Promise<string>((resolve) => {
-				setTimeout(() => { resolve('tk-123') }, 100)
-			})
-		}
+	const im = new GuokitIm({
+		baseUrl: 'http://127.0.0.1:8080',
+		tokenProvider: () : Promise<ImToken> => {
+			return Promise.resolve({ token: 'tk', expires_at: '2099-01-01 00:00:00' } as ImToken)
+		},
 	})
-	probe.onTokenRequest((reqId : number) => {
-		log('tokenRequest ' + reqId)
-		setTimeout(() => { probe.provideToken(reqId, 'tk-' + reqId, null) }, 100)
-	})
+	im.onConnection((s) => { log('connection ' + s) })
 
 	const runAll = async () => {
-		try { log('native: ' + probe.nativeInfo()) } catch (e) { log('native ERR ' + JSON.stringify(e)) }
-		try { log('hello: ' + (await probe.hello('x'))) } catch (e) { log('hello ERR ' + JSON.stringify(e)) }
-		try { log('handshake#1: ' + (await probe.callHandshake())) } catch (e) { log('handshake#1 ERR ' + JSON.stringify(e)) }
-		try { log('handshake#2: ' + (await probe.callHandshake())) } catch (e) { log('handshake#2 ERR ' + JSON.stringify(e)) }
-		try { await probe.fail(); log('fail: 没抛') } catch (e) { log('fail OK: ' + JSON.stringify(e) + ' / ' + typeof e + ' / ' + (e as Error).message + ' / ' + (e instanceof Error)) }
-		let got = 0
-		const off = probe.onTick((n : number) => {
-			got++
-			log('tick ' + n)
-			if (got >= 3) {
-				off()
-				setTimeout(async () => {
-					log('ticks after off: ' + (got - 3))
-					try { log('provider: ' + (await probe.callProvider())) } catch (e) { log('provider ERR ' + JSON.stringify(e)) }
-				}, 1500)
-			}
-		})
+		log('csServiceId: ' + csServiceId('@cs:shop1') + ' / csUserId: ' + csUserId('shop1') + ' / reasons: ' + reportReasons.length)
+		const card = messageCard({
+			id: 1, clientMsgId: 'c1', conversationId: 1, seq: 1, cseq: 1, from: 'u1', to: 'u2', groupId: null, isSelf: false,
+			type: 'custom', content: { data: { im_card: { title: '订单', fields: [{ label: '金额', value: '9.9' }, { label: '' }] } }, desc: '订单' },
+			status: 'sent', errorCode: null, errorMessage: null, createdAt: 0, localPath: null, urlFetchedAt: null, senderRole: null,
+			isBot: false, isRecalled: false, recalledBy: null, duration: null, fileName: null, fileSize: null,
+		} as ImMessage)
+		log('messageCard: ' + (card != null ? card.title + ' fields=' + card.fields.length : 'null'))
+		const push = parsePushPayload({ extras: '{"im":"1","conversation_id":"42","conv_type":"group","group_id":"g1"}' })
+		log('push: ' + (push != null ? push.conversationId + ' ' + push.type + ' ' + push.groupId : 'null'))
+		const e = new ImApiError('IM_TOKEN_INVALID', '令牌过期', 401)
+		log('ImApiError: ' + (e instanceof Error) + ' ' + e.isTokenInvalid + ' ' + e.isTemporary + ' ' + e.name)
+		try {
+			await im.login('u1')
+			log('login: 没抛')
+		} catch (err) {
+			log('login 失败（占位原生层，预期）: ' + (err as Error).message)
+		}
+		log('currentUserId: ' + im.currentUserId + ' state: ' + im.connectionState)
 	}
 
 	onReady(() => { runAll() })

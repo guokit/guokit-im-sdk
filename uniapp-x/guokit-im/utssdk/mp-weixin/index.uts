@@ -1,83 +1,27 @@
-import { ProbeOptions, ProbeUnsubscribe } from '../interface.uts'
-import { GuokitIm } from '@guokit-dev/im'
+import { ImNativeEventListener, ImNativeTokenListener } from '../interface.uts'
 
-export class GuokitImProbe {
-	private provider : () => Promise<string>
-	private tokenListener : ((reqId : number) => void) | null = null
-	private pending : Map<string, (token : string | null, error : string | null) => void> = new Map<string, (token : string | null, error : string | null) => void>()
-	private reqSeq : number = 0
-	private timer : number = -1
-	private n : number = 0
+/** 原生层占位实现：第 2 片只定形状，各端真实桥接在后续切片填。 */
+export class GuokitImNative {
+	private eventListener : ImNativeEventListener | null = null
+	private tokenListener : ImNativeTokenListener | null = null
 
-	constructor(options : ProbeOptions) {
-		this.provider = options.tokenProvider
+	constructor(configJson : string) {
+		console.log("[guokit-im] GuokitImNative 占位实现", configJson)
 	}
 
-	// 1. Promise 能否交到页面
-	async hello(name : string) : Promise<string> {
-		return "hello " + name
+	call(method : string, argsJson : string) : Promise<string> {
+		return Promise.resolve(JSON.stringify({ ok: false, error: { name: "Error", code: null, message: "guokit-im：本端原生层尚未实现（" + method + "）", httpStatus: null } }))
 	}
 
-	// 2. 页面传进来的返回 Promise 的回调，插件里能否 await 到值
-	async callProvider() : Promise<string> {
-		const t = await this.provider()
-		return "token=" + t
+	onEvent(callback : ImNativeEventListener) : void {
+		this.eventListener = callback
 	}
 
-	// 2b. 握手式取 token：插件发事件，页面调 provideToken 回填
-	onTokenRequest(callback : (reqId : number) => void) : ProbeUnsubscribe {
+	onTokenRequest(callback : ImNativeTokenListener) : void {
 		this.tokenListener = callback
-		return () : void => {
-			this.tokenListener = null
-		}
 	}
 
-	provideToken(reqId : number, token : string | null, error : string | null) : void {
-		const cb = this.pending.get('' + reqId)
-		console.log('[plugin] cb found=' + (cb != null))
-		if (cb != null) {
-			this.pending.delete('' + reqId)
-			cb(token, error)
-		}
-	}
-
-	callHandshake() : Promise<string> {
-		return new Promise<string>((resolve, reject) => {
-			const l = this.tokenListener
-			if (l == null) {
-				reject(new Error("no listener"))
-				return
-			}
-			this.reqSeq++
-			const id = this.reqSeq
-			this.pending.set('' + id, (token : string | null, error : string | null) => {
-				if (error != null) {
-					reject(new Error(error))
-				} else {
-					resolve("token=" + token!)
-				}
-			})
-			l(id)
-		})
-	}
-
-	// 3. reject 能否带错误对象到页面
-	async fail() : Promise<string> {
-		throw new Error("probe-fail")
-	}
-
-	// 4. onXxx 事件能否多次回调并返回退订函数
-	onTick(callback : (n : number) => void) : ProbeUnsubscribe {
-		this.timer = setInterval(() => {
-			this.n++
-			callback(this.n)
-		}, 500)
-		return () : void => {
-			clearInterval(this.timer)
-		}
-	}
-
-	nativeInfo() : string {
-		return "mp-weixin js GuokitIm=" + typeof GuokitIm
+	provideToken(reqId : string, tokenJson : string | null, errorJson : string | null) : void {
 	}
 }
+

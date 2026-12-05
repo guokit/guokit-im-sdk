@@ -1,6 +1,70 @@
-// 探针接口（片 1），片 2 换成正式接口。
-export type ProbeOptions = {
-	tokenProvider : () => Promise<string>
-}
+/**
+ * 原生层（桥安全形状）。业务代码不要直接用，用 `js_sdk/index.uts` 的 GuokitIm。
+ *
+ * 四端各一个 `index.uts` 导出同名类 `GuokitImNative`，形状一致：
+ *
+ * - `constructor(configJson)`：`{ "baseUrl": string, "cache": boolean }`。
+ * - `call(method, argsJson): Promise<string>`：**永远 resolve，不 reject**（App 端 reject 的 Error 到页面会变成字符串）。
+ *   结果是 JSON 信封：成功 `{ "ok": true, "data": <JSON 值或 null> }`，
+ *   失败 `{ "ok": false, "error": { "name", "code", "message", "httpStatus" } }`。
+ *   name 取 `ImApiError`（code、httpStatus 有值）、`ImKickedOutError` 或 `Error`；
+ *   原生的格式 / 解析错误归成 `ImApiError` + `BAD_RESPONSE`，其余异常归成 `Error`。
+ * - `onEvent((type, json) => void)`：只注册一次，十二个事件都从这里出。
+ *   type 与 JS SDK 的事件名一致（newMessage、messageUpdated、conversations、totalUnread、connection、kickedOut、
+ *   typing、sendProgress、friendRequest、friendsChanged、friendGroupsChanged、groupChanged），
+ *   json 是事件负载的 JSON（totalUnread 是数字，connection 是字符串，kickedOut / friendGroupsChanged 是 `null`）。
+ * - `onTokenRequest((reqId) => void)` + `provideToken(reqId, tokenJson, errorJson)`：原生要令牌时发请求，
+ *   页面侧调接入方的 tokenProvider 后交回 `{ token, expires_at }`，或错误 `{ name, message }`（name 为 `ImKickedOutError` 时按封禁处理）。
+ *   reqId 用字符串：跨桥的 number 做 Map 键会对不上。
+ *
+ * method 与 JS SDK 的方法同名；argsJson 是对象，字段如下（可空字段传 null 表示用默认值）：
+ *
+ * | method | args |
+ * |---|---|
+ * | login | userId |
+ * | logout | clearCache |
+ * | dispose / foreground / unregisterPushDevice / markAllRead / features / friends / friendGroups / handoffCs / conversations | （无） |
+ * | registerPushDevice | deviceId, platform（android / ios）, appVersion |
+ * | conversationWith / pendingTo | peerId |
+ * | conversationWithGroup / pendingToGroup / group / dismissGroup / quitGroup | groupId |
+ * | messages | conversationId, before（ImMessage 或 null）, limit |
+ * | searchMessages | keyword, conversationId, cursor, limit |
+ * | markRead / clearConversation / deleteConversation / sendTyping | conversationId |
+ * | setPinned | conversationId, pinned |
+ * | setMuted | conversationId, muted |
+ * | recall / resend / imageUrl / voiceUrl / fileUrl / videoUrl / videoCoverUrl | message（ImMessage） |
+ * | block / unblock / friend | userId |
+ * | blocks | offset, limit |
+ * | report | target, reason, detail, messageIds, block |
+ * | friendRequests | box（in / out）, cursor, limit |
+ * | addFriend | target, message |
+ * | acceptFriend / rejectFriend | requestId |
+ * | deleteFriend | target |
+ * | setFriend | target, remark, groupIds |
+ * | createFriendGroup | name |
+ * | updateFriendGroup | id, name, sort |
+ * | deleteFriendGroup | id |
+ * | setFriendAddPolicy | policy |
+ * | createGroup | name, avatarUrl, members |
+ * | updateGroup | groupId, name, avatarUrl, notice, muteAll, inviteAdminOnly |
+ * | groupMembers | groupId, cursor, limit |
+ * | addGroupMembers | groupId, userIds |
+ * | removeGroupMember / transferGroup | groupId, userId |
+ * | setGroupMember | groupId, userId, role, muteMinutes |
+ * | csState | serviceId |
+ * | rateCs | sessionId, rating, comment |
+ * | leaveCs | name, phone, email |
+ * | sendText | to, groupId, text, at |
+ * | sendImage | to, groupId, file（{ path, name }）, width, height |
+ * | sendVoice | to, groupId, file, durationMs |
+ * | sendFile | to, groupId, file, name |
+ * | sendVideo | to, groupId, file, durationMs, width, height, cover（{ path } 或 null） |
+ * | sendLocation | to, groupId, lat, lng, name, address |
+ * | sendCustom | to, groupId, data, desc |
+ *
+ * 发送类方法：单聊 to 是对方、groupId 为 null；群 to 是空串、groupId 是群号。
+ * data 是 JS SDK 形状的模型（驼峰、时间毫秒、duration 秒、群会话 peer 为 null，见 js_sdk 的类型）。
+ */
+export type ImNativeEventListener = (type : string, json : string) => void
 
-export type ProbeUnsubscribe = () => void
+export type ImNativeTokenListener = (reqId : string) => void
