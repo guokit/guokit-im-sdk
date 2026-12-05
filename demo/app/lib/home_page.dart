@@ -3,7 +3,7 @@ import 'package:guokit_im_ui/guokit_im_ui.dart';
 
 import 'demo_api.dart';
 
-/// 主页：底部「消息」「我」两个 Tab。消息页在第 2 片接入会话列表。
+/// 主页：底部「消息」「我」两个 Tab。
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -36,7 +36,11 @@ class _HomePageState extends State<HomePage> {
         selectedIndex: _tab,
         onDestinationSelected: (i) => setState(() => _tab = i),
         destinations: const [
-          NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: '消息'),
+          NavigationDestination(
+            icon: ImUnreadBadge(child: Icon(Icons.chat_bubble_outline)),
+            selectedIcon: ImUnreadBadge(child: Icon(Icons.chat_bubble)),
+            label: '消息',
+          ),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '我'),
         ],
       ),
@@ -48,13 +52,7 @@ class _MessagesTab extends StatelessWidget {
   const _MessagesTab();
 
   @override
-  Widget build(BuildContext context) {
-    final im = GuokitImUi.of(context).im;
-    return Scaffold(
-      appBar: AppBar(title: const Text('消息')),
-      body: Center(child: Text('已登录 ${im.currentUserId}，会话列表在第 2 片接入')),
-    );
-  }
+  Widget build(BuildContext context) => const ImConversationListPage();
 }
 
 class _MeTab extends StatelessWidget {

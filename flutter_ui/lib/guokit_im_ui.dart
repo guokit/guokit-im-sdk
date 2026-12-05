@@ -4,6 +4,8 @@
 library;
 
 export 'src/callbacks.dart';
+export 'src/conversation_list/conversation_list_page.dart';
+export 'src/conversation_list/conversation_tile.dart' show ImConversationTile, conversationTitle;
 export 'src/scope.dart';
 export 'src/strings.dart';
 export 'src/theme.dart';
