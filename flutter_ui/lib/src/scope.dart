@@ -21,6 +21,7 @@ class GuokitImUi extends StatefulWidget {
     this.callbacks = const ImUiCallbacks(),
     this.messageBuilders = const {},
     this.morePanelItems = const [],
+    this.messageMenuItems,
     this.myNickname = '',
     this.myAvatarUrl = '',
   });
@@ -38,6 +39,9 @@ class GuokitImUi extends StatefulWidget {
 
   /// 「+」面板里接在内置项（相册、拍摄、文件）后面的宿主扩展项。
   final List<ImMoreItem> morePanelItems;
+
+  /// 长按消息菜单里接在内置项（复制、撤回、举报）后面的宿主扩展项，按消息返回；返回空列表不追加。
+  final ImMessageMenuBuilder? messageMenuItems;
 
   /// 本人昵称与头像，聊天页里本人头像用（SDK 不提供本人资料，群聊里优先用群成员资料）。
   final String myNickname;
@@ -67,6 +71,9 @@ class GuokitImUi extends StatefulWidget {
 /// 自定义气泡：返回 null 时走默认渲染。
 typedef ImMessageBuilder = Widget? Function(BuildContext context, ImMessage message);
 
+/// 长按菜单的宿主扩展项。
+typedef ImMessageMenuBuilder = List<ImMenuItem> Function(ImMessage message);
+
 /// [GuokitImUi] 向下提供的数据。
 @immutable
 class ImUiScopeData {
@@ -77,6 +84,7 @@ class ImUiScopeData {
     required this.callbacks,
     this.messageBuilders = const {},
     this.morePanelItems = const [],
+    this.messageMenuItems,
     this.myNickname = '',
     this.myAvatarUrl = '',
   });
@@ -87,6 +95,7 @@ class ImUiScopeData {
   final ImUiCallbacks callbacks;
   final Map<String, ImMessageBuilder> messageBuilders;
   final List<ImMoreItem> morePanelItems;
+  final ImMessageMenuBuilder? messageMenuItems;
   final String myNickname;
   final String myAvatarUrl;
 }
@@ -132,6 +141,7 @@ class _GuokitImUiState extends State<GuokitImUi> {
       callbacks: widget.callbacks,
       messageBuilders: widget.messageBuilders,
       morePanelItems: widget.morePanelItems,
+      messageMenuItems: widget.messageMenuItems,
       myNickname: widget.myNickname,
       myAvatarUrl: widget.myAvatarUrl,
     ),
@@ -152,6 +162,7 @@ class _ImUiInherited extends InheritedWidget {
       old.data.callbacks != data.callbacks ||
       old.data.messageBuilders != data.messageBuilders ||
       old.data.morePanelItems != data.morePanelItems ||
+      old.data.messageMenuItems != data.messageMenuItems ||
       old.data.myNickname != data.myNickname ||
       old.data.myAvatarUrl != data.myAvatarUrl;
 }

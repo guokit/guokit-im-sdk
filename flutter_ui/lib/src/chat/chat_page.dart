@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:guokit_im/guokit_im.dart';
 
 import '../bubbles/message_row.dart';
@@ -12,6 +13,9 @@ import '../strings.dart';
 import '../util/time_format.dart';
 import '../input/input_bar.dart';
 import '../input/more_panel.dart';
+import '../menu/message_menu.dart';
+import '../menu/report_sheet.dart';
+import '../more_item.dart';
 import '../util/platform.dart';
 import '../viewer/image_viewer.dart';
 import '../viewer/video_page.dart';
@@ -207,6 +211,56 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     );
   }
 
+  /// 撤回入口：自己的已确认消息、站点开了撤回、且没超时限（按 createdAt 算，服务端仍会再判）。
+  bool _canRecall(ImMessage m) {
+    final minutes = _c!.features?.recallMinutes ?? 0;
+    return m.isSelf &&
+        m.id != null &&
+        m.status == ImMessageStatus.sent &&
+        minutes > 0 &&
+        DateTime.now().difference(m.createdAt) < Duration(minutes: minutes);
+  }
+
+  void _onLongPress(ImMessage m, Rect bubble) {
+    final scope = GuokitImUi.of(context);
+    final s = scope.strings;
+    final entries = <ImPanelEntry>[
+      if (m.type == 'text')
+        ImPanelEntry(Icons.copy_outlined, s.copy, () async {
+          // Web 上页面没焦点时浏览器会拒绝写剪贴板。
+          try {
+            await Clipboard.setData(ClipboardData(text: m.content['text'] as String? ?? ''));
+            _tip(s.copied);
+          } catch (_) {
+            _tip(s.operationFailed);
+          }
+        }),
+      if (_canRecall(m)) ImPanelEntry(Icons.undo, s.recall, () => _recall(m)),
+      if (!m.isSelf && m.id != null) ImPanelEntry(Icons.flag_outlined, s.report, () => _report(m)),
+      for (final item in scope.messageMenuItems?.call(m) ?? const <ImMenuItem>[])
+        ImPanelEntry(item.icon, item.label, () => item.onTap(context, m)),
+    ];
+    if (entries.isEmpty) return;
+    showMessageMenu(context, anchor: bubble, alignRight: m.isSelf, entries: entries);
+  }
+
+  Future<void> _recall(ImMessage m) async {
+    final s = GuokitImUi.of(context).strings;
+    try {
+      await _c!.im.recall(m);
+    } on ImApiException catch (e) {
+      _tip(e.message.isEmpty ? s.operationFailed : e.message);
+    } catch (_) {
+      _tip(s.operationFailed);
+    }
+  }
+
+  Future<void> _report(ImMessage m) async {
+    final scope = GuokitImUi.of(context);
+    final tip = await showReportSheet(context, im: scope.im, message: m, strings: scope.strings);
+    if (tip != null) _tip(tip);
+  }
+
   Widget _morePanel(ImUiStrings s) {
     final scope = GuokitImUi.of(context);
     final c = _c!;
@@ -338,6 +392,7 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
           showName: c.isGroup,
           read: m.isSelf && peerReadSeq != null && seq != null ? seq <= peerReadSeq : null,
           onResend: _resend,
+          onLongPress: _onLongPress,
           onImageTap: _openImage,
           onVideoTap: _openVideo,
           onVoiceTap: _toggleVoice,

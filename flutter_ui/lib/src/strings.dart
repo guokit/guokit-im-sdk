@@ -80,6 +80,22 @@ class ImUiStrings {
     this.voiceInput = '语音输入',
     this.fileTooLarge = '文件过大，最大 {mb} MB',
     this.videoUnreadable = '读不了这个视频',
+    this.copy = '复制',
+    this.copied = '已复制',
+    this.recall = '撤回',
+    this.report = '举报',
+    this.reportReasons = const {
+      'porn': '色情低俗',
+      'fraud': '诈骗',
+      'harass': '骚扰辱骂',
+      'ad': '广告营销',
+      'illegal': '违法违规',
+      'other': '其他',
+    },
+    this.alsoBlock = '同时拉黑对方',
+    this.submit = '提交',
+    this.reported = '已提交，我们会尽快处理',
+    this.reportDuplicated = '已有一条待处理的举报',
   });
 
   final String conversationsTitle;
@@ -185,4 +201,17 @@ class ImUiStrings {
   /// 超过站点上限，`{mb}` 换成上限。
   final String fileTooLarge;
   final String videoUnreadable;
+
+  /// 长按消息菜单。
+  final String copy;
+  final String copied;
+  final String recall;
+  final String report;
+
+  /// 举报原因显示名，key 是 SDK `reportReasons`；举报弹窗按 SDK 列表顺序显示。
+  final Map<String, String> reportReasons;
+  final String alsoBlock;
+  final String submit;
+  final String reported;
+  final String reportDuplicated;
 }

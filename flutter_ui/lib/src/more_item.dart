@@ -1,4 +1,5 @@
 import 'package:flutter/widgets.dart';
+import 'package:guokit_im/guokit_im.dart';
 
 /// 当前聊天的对象，给「+」面板的宿主扩展项用：`im.sendCustom(target.to, data, desc, groupId: target.groupId)`。
 @immutable
@@ -26,4 +27,14 @@ class ImMoreItem {
   final IconData icon;
   final String label;
   final void Function(BuildContext context, ImChatTarget target) onTap;
+}
+
+/// 长按消息菜单里宿主追加的一项。
+@immutable
+class ImMenuItem {
+  const ImMenuItem({required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final void Function(BuildContext context, ImMessage message) onTap;
 }

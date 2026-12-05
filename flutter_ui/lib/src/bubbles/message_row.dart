@@ -59,7 +59,9 @@ class ImMessageRow extends StatelessWidget {
 
   /// 点 failed 消息的「!」。rejected 的不走这里，直接提示原因。
   final void Function(ImMessage message)? onResend;
-  final void Function(ImMessage message)? onLongPress;
+
+  /// 长按（桌面右键）气泡。[bubble] 是气泡在屏幕上的位置，菜单贴着它弹。
+  final void Function(ImMessage message, Rect bubble)? onLongPress;
   final void Function(ImMessage message)? onImageTap;
   final void Function(ImMessage message)? onVideoTap;
   final void Function(ImMessage message)? onVoiceTap;
@@ -116,17 +118,29 @@ class ImMessageRow extends StatelessWidget {
         status = null;
     }
 
-    final content = GestureDetector(
-      onLongPress: onLongPress == null ? null : () => onLongPress!(m),
-      child: ImMessageContent(
-        message: m,
-        onImageTap: onImageTap,
-        onVideoTap: onVideoTap,
-        onVoiceTap: onVoiceTap,
-        localBytes: localBytes,
-        progress: progress,
-        playing: playing,
-      ),
+    final content = Builder(
+      builder: (ctx) {
+        void open() {
+          final box = ctx.findRenderObject() as RenderBox?;
+          if (box == null || !box.hasSize) return;
+          onLongPress!(m, box.localToGlobal(Offset.zero) & box.size);
+        }
+
+        return GestureDetector(
+          key: const Key('im-bubble'),
+          onLongPress: onLongPress == null ? null : open,
+          onSecondaryTap: onLongPress == null ? null : open,
+          child: ImMessageContent(
+            message: m,
+            onImageTap: onImageTap,
+            onVideoTap: onVideoTap,
+            onVoiceTap: onVoiceTap,
+            localBytes: localBytes,
+            progress: progress,
+            playing: playing,
+          ),
+        );
+      },
     );
 
     final column = Column(
