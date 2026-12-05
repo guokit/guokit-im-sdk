@@ -109,6 +109,12 @@ class _MeTab extends StatelessWidget {
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImPrivacyPage())),
         ),
         ListTile(
+          leading: const Icon(Icons.support_agent),
+          title: const Text('联系客服'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => ImChatPage.service())),
+        ),
+        ListTile(
           leading: const Icon(Icons.logout),
           title: const Text('切换账号'),
           onTap: onLogout,
