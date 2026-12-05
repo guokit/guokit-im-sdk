@@ -37,6 +37,8 @@ kotlin {
 
 dependencies {
     api(libs.kotlinx.coroutines.android)
+    // 公开接口里有 OkHttpClient（ImConfig.httpClient、长连接工厂），显式以 api 暴露；版本与 centrifuge-java 传递的一致。
+    api(libs.okhttp)
     implementation(libs.centrifuge.java)
 
     testImplementation(libs.junit)
