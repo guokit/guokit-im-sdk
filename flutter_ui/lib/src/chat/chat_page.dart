@@ -115,9 +115,9 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     super.dispose();
   }
 
-  Future<void> _send(String text) async {
+  Future<void> _send(String text, List<String> at) async {
     final c = _c!;
-    final m = await c.sendText(text);
+    final m = await c.sendText(text, at: at.isEmpty ? null : at);
     if (_scroll.hasClients) _scroll.jumpTo(0);
     if (m.status == ImMessageStatus.rejected && mounted) _tip(m.errorMessage);
   }
@@ -180,6 +180,8 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
           onSend: _send,
           onChanged: c.typing,
           disabledHint: c.quit ? s.notInGroup : null,
+          members: _members == null ? null : () => _members!.members,
+          canAtAll: (c.conversation?.group?.role ?? 0) >= 1,
         ),
       ]),
     );

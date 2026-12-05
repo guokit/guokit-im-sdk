@@ -53,6 +53,12 @@ class ImUiStrings {
     this.tipMute = '{targets}被禁言',
     this.tipUnmute = '{targets}被解除禁言',
     this.tipOther = '[群通知]',
+    this.mentionTitle = '选择提醒的人',
+    this.search = '搜索',
+    this.atAll = '所有人',
+    this.emoji = '表情',
+    this.keyboard = '键盘',
+    this.more = '更多',
   });
 
   final String conversationsTitle;
@@ -126,4 +132,14 @@ class ImUiStrings {
   final String tipMute;
   final String tipUnmute;
   final String tipOther;
+
+  /// @ 选成员面板。
+  final String mentionTitle;
+  final String search;
+  final String atAll;
+
+  /// 输入栏按钮的无障碍标签。
+  final String emoji;
+  final String keyboard;
+  final String more;
 }
