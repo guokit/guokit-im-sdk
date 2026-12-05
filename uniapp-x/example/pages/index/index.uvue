@@ -1,6 +1,6 @@
 <template>
 	<scroll-view class="page">
-		<text class="tip">先在电脑上跑 IM 服务与 dev-token-server.mjs（见 README），再点下面的按钮。</text>
+		<text class="tip">先在电脑上跑 IM 服务与 dev-token-server.mjs（见插件 readme 的「示例工程」），再点下面的按钮。</text>
 		<button :disabled="running" @click="start">{{ running ? '自检中…' : '端到端自检' }}</button>
 		<text v-for="(l, i) in lines" :key="i" class="line">{{ l }}</text>
 	</scroll-view>

@@ -9,6 +9,8 @@ guokit IM 的客户端 SDK，一套代码用在浏览器、uni-app（微信小�
 | uni-app 微信小程序 | `platform: uniPlatform(uni)` | 已验证（开发者工具） |
 | uni-app H5 | `platform: uniPlatform(uni)` | 已验证（正式构建，Chromium） |
 | uni-app App（iOS / Android）、抖音等小程序 | `platform: uniPlatform(uni)` | 未验证 |
+
+uni-app x 用 [uni-app x 插件](../uniapp-x/guokit-im/readme.md)（App 端调原生 SDK，Web 与微信小程序内部就是本 SDK），接口与本 SDK 相同。
 | 支付宝、快手、京东小程序 | — | 不支持：请求接口没有 PUT / DELETE |
 
 需要 IM 服务端 ≥ v1.17.0（文件与视频 ≥ v1.19.0，客服主体 ≥ v1.20.0）。微信小程序基础库 ≥ 2.30.0，更低的要自己转译。
@@ -157,7 +159,7 @@ const more = nextCursor ? await im.searchMessages('周五', { conversationId: co
 - 本地缓存只存最近的一部分（见「本地缓存」），没发成功的附件消息冷启动后会丢；自己实现 `ImPlatform` 时不给 `storage` 就只在内存。
 - 录音、播放、选文件、转码、截封面由你自己做。
 - 群里没有对方已读与正在输入（服务端第一期不做）。
-- 不支持服务端的内置离线推送（接入文档 §5.20，只有 Flutter 与 iOS 原生 App）：小程序与网页没有厂商通道；uni-app App 端切后台不断开长连接，连接还在时服务端按在线算、不推。
+- 不支持服务端的内置离线推送（接入文档 §5.20，只有 Flutter、iOS / Android 原生 App 与 uni-app x 插件的 App 端）：小程序与网页没有厂商通道；uni-app App 端切后台不断开长连接，连接还在时服务端按在线算、不推。
 
 ## 排查
 
