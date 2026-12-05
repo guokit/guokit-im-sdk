@@ -31,8 +31,8 @@ try {
 | 方法 | 说明 |
 |---|---|
 | `ping()` | 连通与 Key 自检，返回 `app_id`、`name` |
-| `upsertUser($userId, $nickname = '', $avatarUrl = '')` | 导入或更新单个用户（传空串即清空） |
-| `importUsers(array $users)` | 批量导入，1–100 个，任一项不合法整批拒绝 |
+| `upsertUser($userId, $nickname = '', $avatarUrl = '', $searchKey = null)` | 导入或更新单个用户（昵称头像传空串即清空）；`$searchKey` 搜索号，App 端「添加朋友」可按它精确找到这个人，`null` 不改、空串清掉，被别人占用抛 `IM_SEARCH_KEY_TAKEN`（需服务端 ≥ v1.30.0） |
+| `importUsers(array $users)` | 批量导入，1–100 个，任一项不合法整批拒绝；每项可带 `search_key`，任一项被占用整批回滚 |
 | `issueToken($userId)` | 签令牌，返回 `token` 与 `expires_at` |
 | `setUserStatus($userId, int $status)` | `0` 封禁、`1` 解封 |
 | `kick($userId)` | 踢下线，旧令牌全部作废 |

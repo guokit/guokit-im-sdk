@@ -502,6 +502,13 @@ class ImApi {
     );
   }
 
+  /// `GET /users/search`：按完整账号或搜索号精确查人，没找到返回 null（服务端 ≥ v1.30.0）。
+  Future<ImUserSearchResult?> searchUser(String q) async {
+    final d = _asMap(await _json('GET', '/users/search', query: {'q': q}));
+    final u = d['user'];
+    return u is Map ? ImUserSearchResult.fromServer(u) : null;
+  }
+
   // ---------------- 群（服务端 ≥ v1.25.0） ----------------
 
   String _groupPath(String groupId) =>

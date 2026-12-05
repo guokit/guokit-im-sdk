@@ -37,6 +37,26 @@ class ClientTest extends TestCase
         $this->assertSame(['user_ids' => ['u1', 'u2']], json_decode((string) $req->getBody(), true));
     }
 
+    public function testUpsertUserSearchKey(): void
+    {
+        $ok = json_encode(['code' => 0, 'message' => 'ok', 'data' => ['user_id' => 'u1']]);
+        $im = $this->client(new Response(200, [], $ok));
+        $im->upsertUser('u1', '张三');
+        $this->assertSame(['nickname' => '张三', 'avatar_url' => ''], json_decode((string) $this->history[0]['request']->getBody(), true));
+
+        $im = $this->client(new Response(200, [], $ok));
+        $im->upsertUser('u1', '张三', '', 'zhangsan');
+        $this->assertSame('zhangsan', json_decode((string) $this->history[0]['request']->getBody(), true)['search_key']);
+
+        $im = $this->client(new Response(200, [], json_encode(['code' => 'IM_SEARCH_KEY_TAKEN', 'message' => '搜索号已被占用', 'data' => []])));
+        try {
+            $im->upsertUser('u2', '', '', 'zhangsan');
+            $this->fail('撞号应抛异常');
+        } catch (ImException $e) {
+            $this->assertSame('IM_SEARCH_KEY_TAKEN', $e->getErrorCode());
+        }
+    }
+
     public function testFriends(): void
     {
         $im = $this->client(new Response(200, [], json_encode(['code' => 0, 'message' => 'ok', 'data' => ['user_id' => 'u2', 'remark' => '老李']])));

@@ -41,14 +41,23 @@ class Client
         return $this->call('GET', '/ping');
     }
 
-    public function upsertUser(string $userId, string $nickname = '', string $avatarUrl = ''): array
+    /**
+     * 导入或更新单个用户。$searchKey 是搜索号（服务端 ≥ v1.30.0）：null 不改、空串清掉；
+     * 已被别人占用抛 IM_SEARCH_KEY_TAKEN。
+     */
+    public function upsertUser(string $userId, string $nickname = '', string $avatarUrl = '', ?string $searchKey = null): array
     {
-        return $this->call('PUT', '/users/' . rawurlencode($userId), [
-            'json' => ['nickname' => $nickname, 'avatar_url' => $avatarUrl],
-        ]);
+        $body = ['nickname' => $nickname, 'avatar_url' => $avatarUrl];
+        if ($searchKey !== null) {
+            $body['search_key'] = $searchKey;
+        }
+        return $this->call('PUT', '/users/' . rawurlencode($userId), ['json' => $body]);
     }
 
-    /** @param array $users 1–100 个 ['user_id'=>…, 'nickname'=>…, 'avatar_url'=>…] */
+    /**
+     * @param array $users 1–100 个 ['user_id'=>…, 'nickname'=>…, 'avatar_url'=>…, 'search_key'=>…]；
+     *                     search_key 可省（不改）或空串（清掉），任一项被占用整批回滚并抛 IM_SEARCH_KEY_TAKEN
+     */
     public function importUsers(array $users): array
     {
         return $this->call('POST', '/users/batch', ['json' => ['users' => array_values($users)]]);

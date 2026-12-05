@@ -1082,19 +1082,64 @@ class ImTyping {
   final bool active;
 }
 
-/// 黑名单的一项。只有 user_id，昵称头像请用 App 自家资料展示。
+/// 黑名单的一项。
 class ImBlockItem {
-  const ImBlockItem({required this.userId, required this.createdAt});
+  const ImBlockItem({
+    required this.userId,
+    required this.createdAt,
+    this.nickname = '',
+    this.avatarUrl = '',
+  });
 
   factory ImBlockItem.fromServer(Map json) => ImBlockItem(
     userId: json['user_id'] as String,
     createdAt: parseCst(json['created_at'] as String),
+    nickname: (json['nickname'] as String?) ?? '',
+    avatarUrl: (json['avatar_url'] as String?) ?? '',
   );
 
   final String userId;
 
   /// 拉黑时间（UTC）。
   final DateTime createdAt;
+
+  /// 被拉黑方的 IM 昵称、头像；对方没导入过 IM 或服务端早于 v1.30.0 时为空串。
+  final String nickname;
+  final String avatarUrl;
+}
+
+/// [GuokitIm.searchUser] 搜到的人（服务端 ≥ v1.30.0）。
+class ImUserSearchResult {
+  const ImUserSearchResult({
+    required this.userId,
+    required this.nickname,
+    required this.avatarUrl,
+    required this.matchedBy,
+    required this.isFriend,
+    required this.isSelf,
+  });
+
+  factory ImUserSearchResult.fromServer(Map json) => ImUserSearchResult(
+    userId: json['user_id'] as String,
+    nickname: (json['nickname'] as String?) ?? '',
+    avatarUrl: (json['avatar_url'] as String?) ?? '',
+    matchedBy: (json['matched_by'] as String?) ?? 'user_id',
+    isFriend: (json['is_friend'] as bool?) ?? false,
+    isSelf: (json['is_self'] as bool?) ?? false,
+  );
+
+  final String userId;
+  final String nickname;
+  final String avatarUrl;
+
+  /// 按哪个字段命中：`user_id` 或 `search_key`。服务端不返回搜索号本身，界面显示用户输入的那串即可。
+  final String matchedBy;
+
+  /// 他是否已在我的好友列表里。
+  final bool isFriend;
+
+  /// 搜到的是不是我自己。
+  final bool isSelf;
 }
 
 /// 举报原因编码（接入文档 §5.16）：色情低俗、诈骗、骚扰辱骂、广告营销、违法违规、其他。

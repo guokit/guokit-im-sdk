@@ -488,12 +488,14 @@ class GuokitIm {
     _pendingLoaded = true;
     final prev = _unbinding ?? Future<void>.value();
     late final Future<void> f;
-    f = prev.then((_) async {
-      await writePendingUnbind(p);
-      await _sendPendingUnbind(p);
-    }).whenComplete(() {
-      if (identical(_unbinding, f)) _unbinding = null;
-    });
+    f = prev
+        .then((_) async {
+          await writePendingUnbind(p);
+          await _sendPendingUnbind(p);
+        })
+        .whenComplete(() {
+          if (identical(_unbinding, f)) _unbinding = null;
+        });
     _unbinding = f;
     unawaited(f);
   }
@@ -820,6 +822,12 @@ class GuokitIm {
     int? offset,
     int? limit,
   }) => _call((s) => s.api.blocks(offset: offset, limit: limit));
+
+  /// 「添加朋友」查人：[q] 是对方完整的账号（user_id）或搜索号，大小写不敏感，不做昵称模糊搜索。
+  /// 没找到返回 null；封禁、已注销的用户与网页访客也当搜不到。
+  /// 每人每分钟 20 次、每天 300 次，超出抛 IM_RATE_LIMITED 的 [ImApiException]。服务端 ≥ v1.30.0。
+  Future<ImUserSearchResult?> searchUser(String q) =>
+      _call((s) => s.api.searchUser(q.trim()));
 
   /// 举报用户（接入文档 §5.16）。[reason] 取 [reportReasons] 之一；[messageIds] 是对方发的消息 id
   /// （最多 10 条，同一会话），作证据存快照；[block] 为 true 时同时拉黑。

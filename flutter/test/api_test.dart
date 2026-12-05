@@ -248,4 +248,85 @@ void main() {
       'POST https://im.example.com/api/imcs/v1/sessions/305/rating',
     ]);
   });
+
+  test('searchUser：命中解析字段、没找到返回 null、限流抛业务码', () async {
+    final tokens = TokenManager(() async => ImToken('t', _week));
+    final api = ImApi(
+      baseUrl: 'https://im.example.com',
+      tokens: tokens,
+      client: MockClient((req) async {
+        expect(req.url.path, '/api/im/v1/users/search');
+        switch (req.url.queryParameters['q']) {
+          case 'linxiao':
+            return _res({
+              'code': 0,
+              'message': 'ok',
+              'data': {
+                'user': {
+                  'user_id': 'demo_lin',
+                  'nickname': '林晓',
+                  'avatar_url': '',
+                  'matched_by': 'search_key',
+                  'is_friend': true,
+                  'is_self': false,
+                },
+              },
+            });
+          case 'nobody':
+            return _res({
+              'code': 0,
+              'message': 'ok',
+              'data': {'user': null},
+            });
+          default:
+            return _res({
+              'code': 'IM_RATE_LIMITED',
+              'message': '搜索过于频繁',
+              'data': {},
+            });
+        }
+      }),
+    );
+    final r = await api.searchUser('linxiao');
+    expect(r!.userId, 'demo_lin');
+    expect(r.matchedBy, 'search_key');
+    expect(r.isFriend, isTrue);
+    expect(await api.searchUser('nobody'), isNull);
+    await expectLater(
+      api.searchUser('x'),
+      throwsA(
+        isA<ImApiException>().having((e) => e.code, 'code', 'IM_RATE_LIMITED'),
+      ),
+    );
+  });
+
+  test('blocks：带昵称头像，旧服务端缺字段时为空串', () async {
+    final tokens = TokenManager(() async => ImToken('t', _week));
+    final api = ImApi(
+      baseUrl: 'https://im.example.com',
+      tokens: tokens,
+      client: MockClient(
+        (req) async => _res({
+          'code': 0,
+          'message': 'ok',
+          'data': {
+            'items': [
+              {
+                'user_id': 'u1',
+                'nickname': '李四',
+                'avatar_url': 'https://a/b.png',
+                'created_at': '2026-12-05 10:00:00',
+              },
+              {'user_id': 'u2', 'created_at': '2026-12-05 09:00:00'},
+            ],
+            'has_more': false,
+          },
+        }),
+      ),
+    );
+    final page = await api.blocks();
+    expect(page.items.first.nickname, '李四');
+    expect(page.items.first.avatarUrl, 'https://a/b.png');
+    expect(page.items.last.nickname, '');
+  });
 }
