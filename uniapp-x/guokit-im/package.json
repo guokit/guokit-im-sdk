@@ -3,24 +3,101 @@
   "displayName": "guokit IM 即时通讯",
   "version": "0.23.0",
   "description": "guokit IM 客户端 SDK 的 uni-app x 插件：App 端调原生 SDK，Web 与微信小程序调 JS SDK",
-  "keywords": ["im", "即时通讯", "聊天", "客服", "guokit"],
+  "keywords": [
+    "im",
+    "即时通讯",
+    "聊天",
+    "客服",
+    "guokit"
+],
   "repository": "https://github.com/guokit/guokit-im-sdk",
-  "engines": { "HBuilderX": "^5.0.0", "uni-app": "", "uni-app-x": "^5.0.0" },
+  "engines": {
+    "HBuilderX": "^5.0.0",
+    "uni-app": "",
+    "uni-app-x": "^5.0"
+  },
   "dcloudext": {
     "type": "uts",
-    "sale": { "regular": { "price": "0.00" }, "sourcecode": { "price": "0.00" } },
-    "contact": { "qq": "" },
-    "declaration": { "ads": "无", "data": "插件不采集任何数据；消息经开发者自己的 guokit IM 服务端收发", "permissions": "网络" },
-    "npmurl": "https://www.npmjs.com/package/@guokit-dev/im"
+    "sale": {
+      "regular": {
+        "price": "0.00"
+      },
+      "sourcecode": {
+        "price": "0.00"
+      }
+    },
+    "contact": {
+      "qq": ""
+    },
+    "declaration": {
+      "ads": "无",
+      "data": "插件不采集任何数据；消息经开发者自己的 guokit IM 服务端收发",
+      "permissions": "网络"
+    },
+    "npmurl": "https://www.npmjs.com/package/@guokit-dev/im",
+    "vapor": "√",
+    "darkmode": "x",
+    "i18n": "x",
+    "widescreen": "x"
   },
   "uni_modules": {
     "dependencies": [],
     "encrypt": [],
     "platforms": {
-      "cloud": { "tcb": "", "aliyun": "", "alipay": "" },
+      "cloud": {
+        "tcb": "x",
+        "aliyun": "x",
+        "alipay": "x"
+      },
       "client": {
-        "uni-app": { "vue": { "vue2": "", "vue3": "" }, "web": { "safari": "", "chrome": "" }, "app": { "vue": "", "nvue": "", "android": "", "ios": "", "harmony": "" }, "mp": {} },
-        "uni-app-x": { "web": { "safari": "y", "chrome": "y" }, "app": { "android": "y", "ios": "y", "harmony": "n" }, "mp": { "weixin": "y" } }
+        "uni-app": {
+          "vue": {
+            "vue2": "",
+            "vue3": ""
+          },
+          "web": {
+            "safari": "",
+            "chrome": ""
+          },
+          "app": {
+            "vue": "",
+            "nvue": "",
+            "android": "",
+            "ios": "",
+            "harmony": ""
+          },
+          "mp": {}
+        },
+        "uni-app-x": {
+          "web": {
+            "safari": {
+                "extVersion": "0.23.0",
+                "minVersion": ""
+            },
+            "chrome": {
+                "extVersion": "0.23.0",
+                "minVersion": ""
+            }
+          },
+          "app": {
+            "android": {
+                "extVersion": "0.23.0",
+                "minVersion": "24"
+            },
+            "ios": {
+                "extVersion": "0.23.0",
+                "minVersion": "15"
+            },
+            "harmony": "x"
+          },
+          "mp": {
+            "weixin": {
+                "extVersion": "0.23.0",
+                "minVersion": ""
+            },
+            "alipay": "x"
+          }
+        }
       }
     }
   }
