@@ -858,7 +858,14 @@ export class GuokitIm {
 
 	/** 原生层要令牌时调接入方的 tokenProvider，结果经 provideToken 交回。 */
 	private supplyToken(reqId : string) : void {
-		this.tokenProvider().then((t : ImToken) => {
+		let p : Promise<ImToken>
+		try {
+			p = this.tokenProvider()
+		} catch (e) {
+			// 接入方同步抛错（没返回 Promise）也要交回原生层，否则原生的令牌请求一直挂着、login 卡住
+			p = Promise.reject(e)
+		}
+		p.then((t : ImToken) => {
 			this.native.provideToken(reqId, JSON.stringify(t), null)
 		}).catch((e : any | null) => {
 			let name = 'Error'
