@@ -22,7 +22,7 @@ jobs:
       run:
         working-directory: android
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: 版本已在 Central 上就跳过
         id: check
@@ -53,13 +53,16 @@ jobs:
           done
 
       - if: steps.check.outputs.skip == 'false'
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 17
 
       - if: steps.check.outputs.skip == 'false'
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          # v6 默认的 Enhanced Caching 是专有组件，用它即接受 gradle.com 的 Terms of Use；改用 MIT 许可的 Basic Caching。
+          cache-provider: basic
 
       - if: steps.check.outputs.skip == 'false'
         name: 单元测试
