@@ -31,16 +31,21 @@ type Account struct {
 	UserID    string `json:"user_id"`
 	Nickname  string `json:"nickname"`
 	AvatarURL string `json:"avatar_url"`
+	// SearchKey 搜索号，「添加好友」按它精确查人；不下发给客户端。
+	SearchKey string `json:"-"`
+	// Loner 不进两两好友与演示群，留着演示「搜索号加好友」。
+	Loner bool `json:"-"`
 }
 
 // accounts 是全部演示账号。user_id 须匹配 ^[A-Za-z0-9_-]{1,64}$。
 var accounts = []Account{
-	{UserID: "demo_lin", Nickname: "林晓"},
-	{UserID: "demo_wang", Nickname: "王磊"},
-	{UserID: "demo_chen", Nickname: "陈思远"},
-	{UserID: "demo_zhou", Nickname: "周婷"},
-	{UserID: "demo_liu", Nickname: "刘洋"},
-	{UserID: "demo_zhao", Nickname: "赵敏"},
+	{UserID: "demo_lin", Nickname: "林晓", SearchKey: "linxiao"},
+	{UserID: "demo_wang", Nickname: "王磊", SearchKey: "wanglei"},
+	{UserID: "demo_chen", Nickname: "陈思远", SearchKey: "chensiyuan"},
+	{UserID: "demo_zhou", Nickname: "周婷", SearchKey: "zhouting"},
+	{UserID: "demo_liu", Nickname: "刘洋", SearchKey: "liuyang"},
+	{UserID: "demo_zhao", Nickname: "赵敏", SearchKey: "zhaomin"},
+	{UserID: "demo_feng", Nickname: "冯雪", SearchKey: "fengxue", Loner: true},
 }
 
 // demoGroupID 是演示群的固定群号，群主是第一个账号。

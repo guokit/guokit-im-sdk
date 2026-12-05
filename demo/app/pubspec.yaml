@@ -9,7 +9,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  guokit_im: ^0.20.0
+  guokit_im: ^0.25.0
   guokit_im_ui:
     path: ../../flutter_ui
   http: ^1.2.0

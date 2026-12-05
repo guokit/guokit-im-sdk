@@ -45,33 +45,41 @@ var seedMessages = []seedMessage{
 		Content: map[string]any{"text": "@林晓 明天的评审改到下午三点，会议室不变", "at": []string{"demo_lin"}}},
 }
 
-// seed 灌演示数据：6 个用户、两两好友、一个演示群、几条开场消息。每一步都可重跑。
+// seed 灌演示数据：7 个用户（都有搜索号）、除冯雪外两两好友、一个演示群、几条开场消息。每一步都可重跑。
+// 好友分组没有开放接口，不灌。
 func seed(im *IMClient) error {
 	for _, a := range accounts {
 		if err := im.Call(http.MethodPut, "/users/"+a.UserID,
-			map[string]string{"nickname": a.Nickname, "avatar_url": a.AvatarURL}, nil); err != nil {
+			map[string]string{"nickname": a.Nickname, "avatar_url": a.AvatarURL, "search_key": a.SearchKey}, nil); err != nil {
 			return fmt.Errorf("建用户 %s：%w", a.UserID, err)
+		}
+	}
+
+	var social []Account
+	for _, a := range accounts {
+		if !a.Loner {
+			social = append(social, a)
 		}
 	}
 
 	// 好友是双向的，一对只建一次。
 	var pairs []map[string]string
-	for i := range accounts {
-		for j := i + 1; j < len(accounts); j++ {
-			pairs = append(pairs, map[string]string{"user_id": accounts[i].UserID, "friend_id": accounts[j].UserID})
+	for i := range social {
+		for j := i + 1; j < len(social); j++ {
+			pairs = append(pairs, map[string]string{"user_id": social[i].UserID, "friend_id": social[j].UserID})
 		}
 	}
 	if err := im.Call(http.MethodPost, "/friends/batch", map[string]any{"pairs": pairs}, nil); err != nil {
 		return fmt.Errorf("建好友：%w", err)
 	}
 
-	members := make([]string, 0, len(accounts)-1)
-	for _, a := range accounts[1:] {
+	members := make([]string, 0, len(social)-1)
+	for _, a := range social[1:] {
 		members = append(members, a.UserID)
 	}
 	err := im.Call(http.MethodPost, "/groups", map[string]any{
 		"group_id": demoGroupID,
-		"owner_id": accounts[0].UserID,
+		"owner_id": social[0].UserID,
 		"name":     "产品交流群",
 		"members":  members,
 	}, nil)

@@ -14,7 +14,7 @@ class GroupMemberCache extends ChangeNotifier {
     reload();
   }
 
-  static const _max = 500;
+  static const max = 500;
 
   final GuokitIm im;
   final String groupId;
@@ -45,7 +45,7 @@ class GroupMemberCache extends ChangeNotifier {
           next[m.userId] = m;
         }
         cursor = page.nextCursor;
-      } while (cursor != null && next.length < _max);
+      } while (cursor != null && next.length < max);
     } catch (_) {
       // 拉不到就沿用旧的；名字退回显示 userId。
       return;

@@ -8,6 +8,7 @@ export 'src/chat/chat_page.dart';
 export 'src/contacts/add_friend_page.dart' show ImAddFriendPage;
 export 'src/contacts/contacts_page.dart' show ImContactsPage;
 export 'src/contacts/new_friends_page.dart' show ImNewFriendsPage;
+export 'src/contacts/privacy_page.dart' show ImPrivacyPage;
 export 'src/contacts/user_card_page.dart' show ImUserCardPage;
 export 'src/conversation_list/conversation_list_page.dart';
 export 'src/group/group_info_page.dart' show ImGroupInfoPage;

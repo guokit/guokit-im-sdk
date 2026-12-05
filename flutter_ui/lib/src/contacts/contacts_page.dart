@@ -12,9 +12,10 @@ import '../widgets/indexed_list.dart';
 import '../widgets/page_kit.dart';
 import 'add_friend_page.dart';
 import 'new_friends_page.dart';
+import 'privacy_page.dart';
 import 'user_card_page.dart';
 
-/// 通讯录：本地搜索、「新的朋友 / 群聊」入口、分组筛选、好友按首字母分节 + 索引条。
+/// 通讯录：本地搜索、「新的朋友 / 群聊 / 黑名单」入口、分组筛选、好友按首字母分节 + 索引条。
 ///
 /// 好友来自 [GuokitIm.friends]（内存快照，冷启动先空，对账完经 `onFriendsChanged` 刷新）。
 /// 宿主放进自己的 tab；自己有标题栏时传 `showAppBar: false`。
@@ -189,6 +190,8 @@ class _ImContactsPageState extends State<ImContactsPage> {
         }, key: const Key('im-contacts-new-friends'), badge: _pending),
         _entry(s.groupChats, Icons.groups_outlined, const Color(0xFF2563EB), () => imPush(context, const ImGroupChatsPage()),
             key: const Key('im-contacts-groups')),
+        _entry(s.blocklist, Icons.block, const Color(0xFF6B7280), () => imPush(context, const ImBlocklistPage()),
+            key: const Key('im-contacts-blocklist')),
         if (_groups.isNotEmpty)
           Container(
             color: cs.surfaceContainerLow,
@@ -222,6 +225,7 @@ class _ImContactsPageState extends State<ImContactsPage> {
     return Scaffold(
       appBar: AppBar(
         title: Text(s.contactsTitle),
+        centerTitle: true,
         actions: [
           IconButton(
             key: const Key('im-contacts-add'),

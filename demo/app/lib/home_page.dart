@@ -3,7 +3,7 @@ import 'package:guokit_im_ui/guokit_im_ui.dart';
 
 import 'demo_api.dart';
 
-/// 主页：底部「消息」「我」两个 Tab。
+/// 主页：底部「消息」「通讯录」「我」三个 Tab。
 class HomePage extends StatefulWidget {
   const HomePage({
     super.key,
@@ -30,6 +30,7 @@ class _HomePageState extends State<HomePage> {
     return Scaffold(
       body: IndexedStack(index: _tab, children: [
         const _MessagesTab(),
+        const ImContactsPage(),
         _MeTab(account: widget.account, seed: widget.seed, onSeedChanged: widget.onSeedChanged, onLogout: widget.onLogout),
       ]),
       bottomNavigationBar: NavigationBar(
@@ -41,6 +42,7 @@ class _HomePageState extends State<HomePage> {
             selectedIcon: ImUnreadBadge(child: Icon(Icons.chat_bubble)),
             label: '消息',
           ),
+          NavigationDestination(icon: Icon(Icons.contacts_outlined), selectedIcon: Icon(Icons.contacts), label: '通讯录'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: '我'),
         ],
       ),
@@ -99,6 +101,13 @@ class _MeTab extends StatelessWidget {
           ]),
         ),
         const SizedBox(height: 16),
+        ListTile(
+          leading: const Icon(Icons.privacy_tip_outlined),
+          title: const Text('隐私'),
+          trailing: const Icon(Icons.chevron_right),
+          // GuokitImUi 包在 MaterialApp 外面，直接 push 即可拿到作用域。
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const ImPrivacyPage())),
+        ),
         ListTile(
           leading: const Icon(Icons.logout),
           title: const Text('切换账号'),

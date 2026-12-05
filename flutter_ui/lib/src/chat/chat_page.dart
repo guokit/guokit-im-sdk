@@ -297,8 +297,13 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     final conv = _c?.conversation;
     if (conv != null) {
       final title = conversationTitle(conv, s);
-      final n = conv.group?.memberCount ?? 0;
-      return conv.group != null && n > 0 ? '$title（$n）' : title;
+      final g = conv.group;
+      // 会话快照里的人数要等下次会话列表同步才变（SDK 不在本地加减），邀请 / 移出后用成员缓存的实数；
+      // 缓存到上限（可能没拉全）或还没拉到时退回快照。已退群、被移出、已解散不显示人数。
+      var n = g?.memberCount ?? 0;
+      final cached = _members?.members.length ?? 0;
+      if (cached > 0 && cached < GroupMemberCache.max) n = cached;
+      return g != null && !g.quit && n > 0 ? '$title（$n）' : title;
     }
     return widget.groupId ?? widget.peerId ?? '';
   }

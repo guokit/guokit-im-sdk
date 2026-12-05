@@ -58,6 +58,10 @@ void main() {
         'next_cursor': '',
       },
     });
+    tester.view
+      ..physicalSize = const Size(800, 1400)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     final im = await loggedInIm(tester, server);
     await _pump(tester, im, const ImContactsPage());
 
@@ -199,6 +203,45 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
     await tester.pump();
     expect(find.text('等待验证'), findsOneWidget);
+  });
+
+  testWidgets('隐私：读当前加好友方式，点了即保存；黑名单显示人数，无昵称显示「用户 id」，移出后消失', (tester) async {
+    Object? policyBody;
+    var blocks = [
+      {'user_id': 'u_ad', 'nickname': '推广小助手', 'avatar_url': '', 'created_at': '2026-11-30 10:00:00'},
+      {'user_id': 'u_88213', 'nickname': '', 'avatar_url': '', 'created_at': '2026-10-03 10:00:00'},
+    ];
+    final server = FakeServer({
+      'GET /me': (_) => {'user_id': 'me', 'nickname': '我', 'avatar_url': '', 'add_policy': 1},
+      'PUT /me/friend-settings': (req) {
+        policyBody = req.body;
+        return <String, Object>{};
+      },
+      'GET /blocks': (_) => {'items': blocks, 'has_more': false},
+      'DELETE /blocks/u_ad': (_) {
+        blocks = blocks.where((b) => b['user_id'] != 'u_ad').toList();
+        return <String, Object>{};
+      },
+    });
+    final im = await loggedInIm(tester, server);
+    await _pump(tester, im, const ImPrivacyPage());
+    final selected = tester.widget<RadioListTile<int>>(find.byKey(const Key('im-privacy-1')));
+    expect(RadioGroup.maybeOf<int>(tester.element(find.byWidget(selected)))?.groupValue, 1);
+    expect(find.text('2 人'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('im-privacy-2')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    expect(policyBody.toString(), contains('"add_policy":2'));
+
+    await tester.tap(find.byKey(const Key('im-privacy-blocklist')));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(find.text('用户 u_88213'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('im-unblock-u_ad')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+    await tester.pump();
+    expect(find.text('推广小助手'), findsNothing);
   });
 
   group('默认路由', () {

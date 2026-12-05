@@ -103,6 +103,34 @@ void main() {
     expect(find.byType(ImGroupInfoPage), findsNothing);
   });
 
+  testWidgets('群聊标题人数跟成员缓存走：快照还是 3 人，邀请后成员接口已是 4 人', (tester) async {
+    final server = FakeServer({
+      'GET /conversations': (_) => {
+        'items': [
+          {
+            'conversation_id': 7,
+            'type': 'group',
+            'peer': null,
+            'max_seq': 1,
+            'read_seq': 1,
+            'last_msg_at': '2026-12-05 10:00:00',
+            'group': {'group_id': 'g1', 'name': '产品群', 'member_count': 3, 'role': 2, 'quit': false},
+          },
+        ],
+        'next_cursor': '',
+      },
+      'GET /groups/g1': (_) => _group(),
+      'GET /groups/g1/members': (_) => {
+        'items': [..._members['items']! as List, _member('u_zhou', '周婷', 0)],
+        'next_cursor': '',
+      },
+    });
+    final im = await loggedInIm(tester, server);
+    await _pump(tester, im, ImChatPage.group('g1'));
+    await _settle(tester);
+    expect(find.textContaining('（4）'), findsOneWidget);
+  });
+
   testWidgets('群成员：禁言标签显示剩余时间；群主点成员可设管理员、禁言 1 小时、移出、转让', (tester) async {
     final puts = <String>[];
     final server = FakeServer({
