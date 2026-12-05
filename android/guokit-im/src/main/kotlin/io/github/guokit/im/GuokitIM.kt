@@ -231,6 +231,7 @@ public class GuokitIM internal constructor(
     /** `dispose` 之后为 true：不再发任何事件、不能再登录。 */
     @Volatile
     private var disposed = false
+    private val disposeStarted = java.util.concurrent.atomic.AtomicBoolean(false)
 
     /** 同一用户的登录还没完成时，再调 login 共用它。 */
     private var loggingIn: Pair<Long, Deferred<Unit>>? = null
@@ -518,6 +519,8 @@ public class GuokitIM internal constructor(
 
     /** 登出并关闭 HTTP 客户端，之后不能再用，各事件流不再发。不解绑推送设备：销毁实例不等于用户登出。 */
     public suspend fun dispose() {
+        // 重复调用直接返回（同 iOS）：门面作用域已取消，再走一遍会抛 CancellationException。
+        if (!disposeStarted.compareAndSet(false, true)) return
         try {
             withContext(serial) { doLogout(clearCache = false, unbindPush = false) }.await()
         } catch (e: CancellationException) {

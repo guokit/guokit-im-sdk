@@ -422,6 +422,14 @@ class FacadeTest {
     private fun <T> collect(flow: SharedFlow<T>): MutableList<T> = collectScope.facadeCollect(flow)
 
     @Test
+    fun disposeTwiceDoesNotThrow() = runBlocking<Unit> {
+        im.login("u1")
+        settle()
+        im.dispose()
+        im.dispose()
+    }
+
+    @Test
     fun reconcilePullsOnlySyncedConversationsAndPushGapPullsFirst() = runBlocking<Unit> {
         val news = collect(im.newMessageFlow)
         im.login("u1")
