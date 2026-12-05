@@ -1,20 +1,24 @@
 # guokit_im_ui · Flutter UI 组件
 
-guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊天页**（单聊、群聊共用）与**输入框**，视觉跟随宿主主题，可换皮。
+guokit IM 的 Flutter 界面组件：开箱即用的**会话列表页**、**聊天页**（单聊、群聊共用）与**输入框**，加上**通讯录**、**资料卡**、**群资料**与**隐私**页，视觉跟随宿主主题，可换皮。
 收发、缓存、断线补拉都交给 Flutter SDK [`guokit_im`](https://github.com/guokit/guokit-im-sdk/blob/main/flutter/README.md)，本包只管界面。
 
 - 会话列表：置顶、免打扰、删除、全部已读，未读角标（99+）与 `[有人@我]`，连接断开时顶部横条。
 - 聊天页：文字、emoji、按住说话（上滑取消）、图片、拍摄、文件、视频；七种消息与业务卡片 `im_card` 的气泡；时间分隔、已读 / 未读、失败重发；长按复制、撤回、举报；群里 `@成员` 与 `@所有人`；图片大图左右滑、视频播放。
+- 通讯录：首字母分节与右侧索引条、按好友分组筛选、搜索备注或昵称；新的朋友（收到的 / 发出的申请）、群聊列表、黑名单入口。
+- 添加朋友：按账号或搜索号精确查人（不支持昵称模糊查）；资料卡分好友与陌生人两态，好友可改备注与分组、拉黑、举报、删除。
+- 群资料：九宫格群头像、成员格与全部成员、邀请与移出、群公告、免打扰与置顶、全员禁言、仅管理员可邀请、设管理员、禁言、转让、退出与解散；会话列表的群聊也用九宫格头像。
+- 隐私：加好友方式（需要验证 / 允许直接加 / 不允许）与黑名单。
 - 平台：iOS、Android、Web。Web 不显示「按住说话」（能收能播语音）。桌面端不承诺。
-- 不含：群资料与成员管理、联系人与好友、消息搜索、客服会话（后续版本）；发送位置要接地图，宿主可往「+」面板自己加。
-- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0。
+- 不含：消息搜索、客服会话（后续版本）；发送位置要接地图，宿主可往「+」面板自己加。
+- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；通讯录、群资料与隐私页需要 ≥ v1.30.0（按搜索号查人、黑名单带昵称从这版起才有）。
 
 ## 安装
 
 ```yaml
 dependencies:
-  guokit_im: ^0.20.0
-  guokit_im_ui: ^0.24.0
+  guokit_im: ^0.25.0
+  guokit_im_ui: ^0.25.0
 ```
 
 ### 各平台权限
@@ -64,9 +68,10 @@ runApp(GuokitImUi(
   callbacks: ImUiCallbacks(onKickedOut: () { /* 回登录页 */ }),
   child: MaterialApp(
     home: Scaffold(
-      body: const ImConversationListPage(),   // 点会话默认 push 聊天页
+      body: const ImConversationListPage(),   // 点会话默认 push 聊天页；右上角「+」是发起群聊与添加朋友
       bottomNavigationBar: NavigationBar(destinations: [
         NavigationDestination(icon: ImUnreadBadge(child: const Icon(Icons.chat_bubble_outline)), label: '消息'),
+        const NavigationDestination(icon: Icon(Icons.contacts_outlined), label: '通讯录'),
         const NavigationDestination(icon: Icon(Icons.person_outline), label: '我'),
       ]),
     ),
@@ -81,6 +86,21 @@ Navigator.push(context, MaterialPageRoute(builder: (_) => ImChatPage.peer('u1002
 Navigator.push(context, MaterialPageRoute(builder: (_) => ImChatPage.group('g1')));
 ```
 
+通讯录放进自己的 Tab，隐私页挂在「我」页的某一行（`GuokitImUi` 包在 `MaterialApp` 外面，直接 push 就拿得到）：
+
+```dart
+IndexedStack(index: tab, children: const [
+  ImConversationListPage(),
+  ImContactsPage(),          // 宿主已有标题栏时传 showAppBar: false
+  MePage(),
+]);
+
+ListTile(
+  title: const Text('隐私'),
+  onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const ImPrivacyPage())),
+);
+```
+
 `GuokitIm` 实例归宿主所有：组件包不调 `login`、`logout`、`dispose`。账号切换时先换掉 `GuokitImUi` 再 `dispose` 旧实例。
 
 ## 页面与组件
@@ -88,10 +108,17 @@ Navigator.push(context, MaterialPageRoute(builder: (_) => ImChatPage.group('g1')
 | 名称 | 说明 |
 |---|---|
 | `GuokitImUi` | 放在 `MaterialApp` 外层，下发 SDK 实例、主题、文案、回调与插槽 |
-| `ImConversationListPage({onOpen, showAppBar})` | 会话列表页；`onOpen` 不传时点会话 `Navigator.push(ImChatPage.conversation(c))` |
+| `ImConversationListPage({onOpen, showAppBar, showAddMenu})` | 会话列表页；`onOpen` 不传时点会话 `Navigator.push(ImChatPage.conversation(c))`；`showAddMenu: false` 隐藏右上角「+」（发起群聊、添加朋友） |
 | `ImChatPage.conversation(c)` / `.peer(userId)` / `.group(groupId)` | 聊天页；`userId`、`groupId` 传空串抛 `ArgumentError` |
+| `ImContactsPage({showAppBar})` | 通讯录，宿主放进自己的 Tab |
+| `ImNewFriendsPage` / `ImAddFriendPage` | 新的朋友 / 添加朋友 |
+| `ImUserCardPage(userId: …, nickname:, avatarUrl:)` | 资料卡；好友显示备注、分组与发消息，陌生人显示发申请。SDK 没有查陌生人资料的接口，`nickname`、`avatarUrl` 是宿主手里有的话传进来的占位 |
+| `ImGroupInfoPage(groupId: …)` | 群资料；按我的角色显示管理项 |
+| `ImPrivacyPage` | 隐私：加好友方式与黑名单 |
 | `ImUnreadBadge` | 总未读角标，给宿主底部 Tab 用；免打扰会话不计入 |
-| `ImConversationTile` / `ImAvatar` | 列表项与头像，宿主自己拼页面时可复用 |
+| `ImConversationTile` / `ImAvatar` / `ImGroupAvatar` | 列表项、头像与九宫格群头像，宿主自己拼页面时可复用 |
+
+备注与分组、分组管理、群成员、选择好友、群公告、黑名单这几页只从上面几页进入，不单独导出。
 
 ## 换皮
 
@@ -156,16 +183,16 @@ messageMenuItems: (m) => [
 
 ## 回调
 
-组件包不接管路由，跳转都回调给宿主；没传的回调不响应（卡片除外，见上）。
+传了回调就走宿主的；没传时打开组件的内置页（0.25.0 起，之前是不响应）。内置页之间的跳转（资料卡 → 发消息、群资料 → 成员资料卡）都在组件里 push，宿主想接管就传对应回调。
 
-| 回调 | 触发 |
-|---|---|
-| `onAvatarTap(context, userId)` | 点消息里的头像 |
-| `onCardTap(context, card, message)` | 点业务卡片 |
-| `onLocationTap(context, message)` | 点位置消息（A 期只渲染、不发送位置） |
-| `onGroupInfoTap(context, groupId)` | 群聊页右上角 |
-| `onKickedOut()` | 账号在别处登录或被停用，SDK 已断开 |
+| 回调 | 触发 | 没传时 |
+|---|---|---|
+| `onAvatarTap(context, userId)` | 点头像（聊天页、通讯录、群成员等处），点自己不回调 | 打开 `ImUserCardPage` |
+| `onGroupInfoTap(context, groupId)` | 群聊页右上角（按钮始终显示；单聊不加按钮） | 打开 `ImGroupInfoPage` |
+| `onCardTap(context, card, message)` | 点业务卡片 | 按 `app_link`、再按 `web_link` 用系统打开 |
+| `onLocationTap(context, message)` | 点位置消息（只渲染、不发送位置） | 不响应 |
+| `onKickedOut()` | 账号在别处登录或被停用，SDK 已断开 | 不响应 |
 
 ## 演示客户端
 
-仓库 [`demo/`](https://github.com/guokit/guokit-im-sdk/blob/main/demo/README.md) 有一套可直接跑的演示：Go 演示后端（预置 6 个账号、一键灌数据）加 Flutter 演示客户端（Web、Android、iOS），「发商品」与换主色就是上面两类插槽的写法。
+仓库 [`demo/`](https://github.com/guokit/guokit-im-sdk/blob/main/demo/README.md) 有一套可直接跑的演示：Go 演示后端（预置 7 个账号、一键灌数据，每人有搜索号）加 Flutter 演示客户端（Web、Android、iOS，底部消息 / 通讯录 / 我），「发商品」与换主色就是上面两类插槽的写法。

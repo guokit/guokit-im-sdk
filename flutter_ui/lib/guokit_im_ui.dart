@@ -1,4 +1,4 @@
-/// guokit IM Flutter UI 组件：会话列表、聊天页与输入框，跟随宿主主题、可换皮。
+/// guokit IM Flutter UI 组件：会话列表、聊天页与输入框，通讯录、资料卡、群资料与隐私页，跟随宿主主题、可换皮。
 ///
 /// 依赖 Flutter SDK `guokit_im`：宿主创建并登录 `GuokitIm`，再用 [GuokitImUi] 包住页面。
 library;

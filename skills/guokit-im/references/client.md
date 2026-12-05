@@ -217,6 +217,8 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 需要服务端 ≥ v1.24.0，接入文档 §5.17。怎么找到对方（搜手机号、扫码）是你方的事，IM 只认 user_id。
 
+- 「添加朋友」查人 `GET /users/search?q=`（服务端 ≥ v1.30.0，§5.21，SDK 是 `searchUser`）：只认**完整**的 user_id 或搜索号（接入方导入用户时带 `search_key`），不做昵称模糊搜；没找到 `{"user": null}`，每人每分钟 20、每天 300 次。手机号、扫码等其他找人方式仍是你方的事
+
 - 加好友 `POST /api/im/v1/friends` `{target, message?}` → `{status: friend | pending, request_id?}`。`friend` 是已经是 / 直接成为好友（对方还留着我、对方设了任何人可加、对方也申请过我），不要再显示「等待验证」
 - 申请 `GET /friend-requests?box=in|out`，同意 `POST /friend-requests/{id}/accept`（返回好友项）、拒绝 `/reject`（不通知申请人）；待处理 30 天后是 `expired`
 - **删除是单向的**：`DELETE /friends/{target}` 只删我这一侧，对方那边我还在、他看到的 `mutual` 变 false；不要做成「删了双方都没了」

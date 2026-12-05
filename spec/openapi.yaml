@@ -66,7 +66,7 @@ paths:
       tags: [服务端]
       operationId: serverBatchUsers
       summary: 批量导入用户
-      description: 每批 1–100 个，任一项不合法则整批拒绝（`message` 指出第几个），同一事务写入。已存在的用户只覆盖昵称与头像。
+      description: 每批 1–100 个，任一项不合法则整批拒绝（`message` 指出第几个），同一事务写入。已存在的用户只覆盖昵称与头像；带了 `search_key` 的项一并写搜索号，任一项搜索号已被别人占用则整批回滚并回 `IM_SEARCH_KEY_TAKEN`（`message` 指出第几个）。
       security: [{ ApiKey: [] }]
       requestBody:
         required: true
@@ -83,7 +83,7 @@ paths:
                   items: { $ref: '#/components/schemas/UserInput' }
       responses:
         '200':
-          description: 成功返回写入条数；调用超频时为 `IM_RATE_LIMITED`。
+          description: 成功返回写入条数；调用超频时为 `IM_RATE_LIMITED`；搜索号被占用为 `IM_SEARCH_KEY_TAKEN`。
           content:
             application/json:
               schema:
@@ -159,7 +159,9 @@ paths:
       tags: [服务端]
       operationId: serverPutUser
       summary: 导入或更新单个用户
-      description: 用户已存在时只覆盖昵称与头像（传空串即清空），不改封禁状态、不影响已签令牌。
+      description: |
+        用户已存在时只覆盖昵称与头像（传空串即清空），不改封禁状态、不影响已签令牌。
+        `search_key` 不传则不改、传空串则清掉；已被别的用户占用回 `IM_SEARCH_KEY_TAKEN`（HTTP 200）。网页访客、微信用户与已注销用户不写。
       security: [{ ApiKey: [] }]
       requestBody:
         required: true
@@ -170,6 +172,7 @@ paths:
               properties:
                 nickname: { type: string, maxLength: 64, description: 昵称，可空，≤64 字 }
                 avatar_url: { type: string, maxLength: 512, description: 头像，可空，http(s) 链接且 ≤512 字符 }
+                search_key: { $ref: '#/components/schemas/SearchKey' }
       responses:
         '200':
           description: 成功返回 user_id；调用超频时为 `IM_RATE_LIMITED`。
@@ -760,6 +763,44 @@ paths:
                   - type: object
                     properties:
                       data: { $ref: '#/components/schemas/Me' }
+        '401': { $ref: '#/components/responses/TokenInvalid' }
+        '403': { $ref: '#/components/responses/LicenseError' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /api/im/v1/users/search:
+    get:
+      tags: [客户端]
+      operationId: searchUser
+      summary: 按账号或搜索号查人
+      description: |
+        「添加朋友」用：先按 `user_id`、再按搜索号精确匹配（大小写不敏感），不做昵称模糊搜索。
+        只返回正常的普通用户：封禁、已注销、网页访客与微信用户都当搜不到。被对方拉黑也搜得到，加好友时再回 `IM_BLOCKED`。
+        每人每分钟 20 次、每天 300 次，超出回 `IM_RATE_LIMITED`。网页访客与微信用户调用回 400。v1.30.0 起。
+      security: [{ UserToken: [] }]
+      parameters:
+        - name: q
+          in: query
+          required: true
+          description: 完整的账号或搜索号，去首尾空白后 1–64 字
+          schema: { type: string, minLength: 1, maxLength: 64 }
+      responses:
+        '200':
+          description: 成功返回 `user`（没找到为 null）；超频为 `IM_RATE_LIMITED`。
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - allOf:
+                      - $ref: '#/components/schemas/OkEnvelope'
+                      - type: object
+                        properties:
+                          data:
+                            type: object
+                            required: [user]
+                            properties:
+                              user: { oneOf: [{ $ref: '#/components/schemas/UserSearchResult' }, { type: 'null' }], description: 没找到为 null }
+                  - $ref: '#/components/schemas/ErrorEnvelope'
+        '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/TokenInvalid' }
         '403': { $ref: '#/components/responses/LicenseError' }
         '500': { $ref: '#/components/responses/Internal' }
@@ -3164,7 +3205,7 @@ components:
         - `VALIDATION`：400 参数不合法；404 会话不存在（服务端审计查询）、消息不存在（撤回）、好友 / 好友申请 / 好友分组不存在
         - `IM_KEY_INVALID`：401
         - `IM_TOKEN_INVALID`：401
-        - `IM_USER_NOT_FOUND`、`IM_USER_DISABLED`、`IM_MESSAGE_REJECTED`、`IM_RATE_LIMITED`、`IM_BLOCKED`、`IM_RECALL_NOT_ALLOWED`、`IM_NOT_FRIEND`、`IM_FRIEND_ADD_DENIED`、`IM_GROUP_NOT_FOUND`、`IM_NOT_GROUP_MEMBER`、`IM_GROUP_PERMISSION_DENIED`、`IM_GROUP_MUTED`、`IM_GROUP_FULL`、`CS_SERVICE_NOT_FOUND`、`CS_SERVICE_DISABLED`、`CS_AGENT_NOT_FOUND`：200
+        - `IM_USER_NOT_FOUND`、`IM_USER_DISABLED`、`IM_MESSAGE_REJECTED`、`IM_RATE_LIMITED`、`IM_BLOCKED`、`IM_RECALL_NOT_ALLOWED`、`IM_NOT_FRIEND`、`IM_FRIEND_ADD_DENIED`、`IM_SEARCH_KEY_TAKEN`、`IM_GROUP_NOT_FOUND`、`IM_NOT_GROUP_MEMBER`、`IM_GROUP_PERMISSION_DENIED`、`IM_GROUP_MUTED`、`IM_GROUP_FULL`、`CS_SERVICE_NOT_FOUND`、`CS_SERVICE_DISABLED`、`CS_AGENT_NOT_FOUND`：200
         - `FORBIDDEN`：403 不是会话成员
         - `LICENSE_INVALID`、`LICENSE_EXPIRED`、`LICENSE_DOMAIN`：403 站点授权异常
         - `INTERNAL`：500
@@ -3180,6 +3221,7 @@ components:
         - IM_RECALL_NOT_ALLOWED
         - IM_NOT_FRIEND
         - IM_FRIEND_ADD_DENIED
+        - IM_SEARCH_KEY_TAKEN
         - IM_GROUP_NOT_FOUND
         - IM_NOT_GROUP_MEMBER
         - IM_GROUP_PERMISSION_DENIED
@@ -3212,6 +3254,23 @@ components:
         user_id: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$' }
         nickname: { type: string, maxLength: 64, description: 可空，≤64 字 }
         avatar_url: { type: string, maxLength: 512, description: 可空，http(s) 且 ≤512 字符 }
+        search_key: { $ref: '#/components/schemas/SearchKey' }
+
+    SearchKey:
+      type: string
+      pattern: '^[A-Za-z0-9_.-]{0,32}$'
+      description: 搜索号（v1.30.0 起）：App 端「添加朋友」可按它精确找到这个人，全站唯一、大小写不敏感。不传不改，空串清掉。用什么当搜索号由接入方定（比如自家会员号）。
+
+    UserSearchResult:
+      type: object
+      required: [user_id, nickname, avatar_url, matched_by, is_friend, is_self]
+      properties:
+        user_id: { type: string }
+        nickname: { type: string, description: 昵称，可能为空串 }
+        avatar_url: { type: string, description: 头像链接，可能为空串 }
+        matched_by: { type: string, enum: [user_id, search_key], description: 按哪个字段命中的；不返回搜索号本身 }
+        is_friend: { type: boolean, description: 他是否已在我的好友列表里 }
+        is_self: { type: boolean, description: 搜到的是不是我自己 }
 
     UserIdData:
       type: object
@@ -3254,9 +3313,11 @@ components:
 
     BlockItem:
       type: object
-      required: [user_id, created_at]
+      required: [user_id, nickname, avatar_url, created_at]
       properties:
-        user_id: { type: string, description: 被拉黑方 user_id（不带昵称头像，请用自己的用户资料展示） }
+        user_id: { type: string, description: 被拉黑方 user_id }
+        nickname: { type: string, description: 昵称；被拉黑方不在 IM 用户里时为空串（v1.30.0 起） }
+        avatar_url: { type: string, description: 头像；同上为空串（v1.30.0 起） }
         created_at: { $ref: '#/components/schemas/DateTime' }
 
     BlockPage:

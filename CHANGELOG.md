@@ -2,6 +2,48 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im` 与 Flutter UI 组件 `guokit_im_ui` 共用仓库版本号。
 
+## v0.25.0 — 2026-12-06
+
+Flutter UI 组件 B 期：通讯录、资料卡、群资料与隐私。**需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称）。Flutter SDK、UI 组件与 PHP 有改动；JS、iOS、Android、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.25.0，与 0.21.0 相同）。
+
+- **Flutter SDK** `guokit_im` 0.25.0：新增 `searchUser(q)`，按完整账号或搜索号精确查人，返回 `ImUserSearchResult`（`matchedBy`、`isFriend`、`isSelf`），没找到为 null；`ImBlockItem` 加 `nickname`、`avatarUrl`（旧服务端为空串）
+- **Flutter UI** `guokit_im_ui` 0.25.0（依赖改为 `guokit_im ^0.25.0`）：
+  - 新页面：通讯录 `ImContactsPage`（首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友角标、群聊列表、黑名单入口）、`ImNewFriendsPage`、`ImAddFriendPage`、资料卡 `ImUserCardPage`（好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除）、群资料 `ImGroupInfoPage`（成员格、全部成员与操作表——设管理员、禁言、移出、转让——、邀请、群公告、免打扰与置顶、全员禁言、仅管理员可邀请、退出与解散）、隐私 `ImPrivacyPage`（加好友方式与黑名单）
+  - 九宫格群头像 `ImGroupAvatar`，会话列表的群聊改用它；群聊标题人数跟成员变动实时更新
+  - 会话列表右上角「+」菜单：发起群聊、添加朋友，`ImConversationListPage(showAddMenu: false)` 可关
+  - **行为变化**：点头像、群聊右上角没传回调时由「不响应」改为打开内置资料卡与群资料页；群聊右上角按钮改为始终显示；点自己的头像不响应也不回调。传了 `onAvatarTap` / `onGroupInfoTap` 的宿主不受影响
+- **PHP**：`upsertUser` 加末位可空参数 `$searchKey`（null 不改、空串清掉），`importUsers` 可在每项里带 `search_key`
+- **演示**：客户端底部改为消息 / 通讯录 / 我，「我」页加隐私；seed 给每个账号设搜索号，新增谁都不是好友的冯雪（`fengxue`）演示按搜索号加好友；Chrome 与 Android 模拟器端到端实测
+- 文档：`flutter_ui/README.md`（页面表、通讯录接入、回调与默认路由）、`flutter/README.md`、根 README、接入文档 §4.1 / §5.7 / §5.21 / §11、OpenAPI、`llms.txt`、`llms-full.txt`、Skill 同步
+
+## v0.25.0 — 2026-12-06
+
+Flutter UI 组件 B 期：通讯录、资料卡、群资料与隐私。**需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称）。Flutter SDK、UI 组件与 PHP 有改动；JS、iOS、Android、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.25.0，与 0.21.0 相同）。
+
+- **Flutter SDK** `guokit_im` 0.25.0：新增 `searchUser(q)`，按完整账号或搜索号精确查人，返回 `ImUserSearchResult`（`matchedBy`、`isFriend`、`isSelf`），没找到为 null；`ImBlockItem` 加 `nickname`、`avatarUrl`（旧服务端为空串）
+- **Flutter UI** `guokit_im_ui` 0.25.0（依赖改为 `guokit_im ^0.25.0`）：
+  - 新页面：通讯录 `ImContactsPage`（首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友角标、群聊列表、黑名单入口）、`ImNewFriendsPage`、`ImAddFriendPage`、资料卡 `ImUserCardPage`（好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除）、群资料 `ImGroupInfoPage`（成员格、全部成员与操作表——设管理员、禁言、移出、转让——、邀请、群公告、免打扰与置顶、全员禁言、仅管理员可邀请、退出与解散）、隐私 `ImPrivacyPage`（加好友方式与黑名单）
+  - 九宫格群头像 `ImGroupAvatar`，会话列表的群聊改用它；群聊标题人数跟成员变动实时更新
+  - 会话列表右上角「+」菜单：发起群聊、添加朋友，`ImConversationListPage(showAddMenu: false)` 可关
+  - **行为变化**：点头像、群聊右上角没传回调时由「不响应」改为打开内置资料卡与群资料页；群聊右上角按钮改为始终显示；点自己的头像不响应也不回调。传了 `onAvatarTap` / `onGroupInfoTap` 的宿主不受影响
+- **PHP**：`upsertUser` 加末位可空参数 `$searchKey`（null 不改、空串清掉），`importUsers` 可在每项里带 `search_key`
+- **演示**：客户端底部改为消息 / 通讯录 / 我，「我」页加隐私；seed 给每个账号设搜索号，新增谁都不是好友的冯雪（`fengxue`）演示按搜索号加好友；Chrome 与 Android 模拟器端到端实测
+- 文档：`flutter_ui/README.md`（页面表、通讯录接入、回调与默认路由）、`flutter/README.md`、根 README、接入文档 §4.1 / §5.7 / §5.21 / §11、OpenAPI、`llms.txt`、`llms-full.txt`、Skill 同步
+
+## v0.25.0 — 2026-12-06
+
+Flutter UI 组件 B 期：通讯录、资料卡、群资料与隐私。**需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称）。Flutter SDK、UI 组件与 PHP 有改动；JS、iOS、Android、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.25.0，与 0.21.0 相同）。
+
+- **Flutter SDK** `guokit_im` 0.25.0：新增 `searchUser(q)`，按完整账号或搜索号精确查人，返回 `ImUserSearchResult`（`matchedBy`、`isFriend`、`isSelf`），没找到为 null；`ImBlockItem` 加 `nickname`、`avatarUrl`（旧服务端为空串）
+- **Flutter UI** `guokit_im_ui` 0.25.0（依赖改为 `guokit_im ^0.25.0`）：
+  - 新页面：通讯录 `ImContactsPage`（首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友角标、群聊列表、黑名单入口）、`ImNewFriendsPage`、`ImAddFriendPage`、资料卡 `ImUserCardPage`（好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除）、群资料 `ImGroupInfoPage`（成员格、全部成员与操作表——设管理员、禁言、移出、转让——、邀请、群公告、免打扰与置顶、全员禁言、仅管理员可邀请、退出与解散）、隐私 `ImPrivacyPage`（加好友方式与黑名单）
+  - 九宫格群头像 `ImGroupAvatar`，会话列表的群聊改用它；群聊标题人数跟成员变动实时更新
+  - 会话列表右上角「+」菜单：发起群聊、添加朋友，`ImConversationListPage(showAddMenu: false)` 可关
+  - **行为变化**：点头像、群聊右上角没传回调时由「不响应」改为打开内置资料卡与群资料页；群聊右上角按钮改为始终显示；点自己的头像不响应也不回调。传了 `onAvatarTap` / `onGroupInfoTap` 的宿主不受影响
+- **PHP**：`upsertUser` 加末位可空参数 `$searchKey`（null 不改、空串清掉），`importUsers` 可在每项里带 `search_key`
+- **演示**：客户端底部改为消息 / 通讯录 / 我，「我」页加隐私；seed 给每个账号设搜索号，新增谁都不是好友的冯雪（`fengxue`）演示按搜索号加好友；Chrome 与 Android 模拟器端到端实测
+- 文档：`flutter_ui/README.md`（页面表、通讯录接入、回调与默认路由）、`flutter/README.md`、根 README、接入文档 §4.1 / §5.7 / §5.21 / §11、OpenAPI、`llms.txt`、`llms-full.txt`、Skill 同步
+
 ## v0.24.0 — 2026-12-05
 
 Flutter UI 组件首发（A 期）。**需要服务端 ≥ v1.8.0**，撤回、语音、对方已读需 ≥ v1.17.0，文件与视频需 ≥ v1.19.0。五个 SDK 与 uni-app x 插件本版代码无改动、不重发（SPM 随 tag 出现 0.24.0，与 0.21.0 相同）。

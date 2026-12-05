@@ -121,7 +121,7 @@ String imCall(String method, String path, String jsonBody) throws Exception {
 
 | 场景 | 调用 |
 |---|---|
-| 批量导入存量用户 | `POST /users/batch` `{"users":[{"user_id","nickname","avatar_url"}]}`，每批 1–100，任一不合法整批拒绝 |
+| 批量导入存量用户 | `POST /users/batch` `{"users":[{"user_id","nickname","avatar_url","search_key"}]}`，每批 1–100，任一不合法整批拒绝；`search_key` 可选（搜索号，供 C 端 `GET /users/search` 精确查人，服务端 ≥ v1.30.0），撞号回 `IM_SEARCH_KEY_TAKEN` 且整批回滚 |
 | 封号 / 解封 | `PATCH /users/{user_id}` `{"status":0}` / `{"status":1}`；封号让全部令牌立即失效并断开连接，解封后要重新签令牌 |
 | 退出全部设备 | `POST /users/{user_id}/kick` |
 | 自家拉黑后同步 | `PUT /users/{user_id}/blocks/{target}`；解除 `DELETE` 同路径；幂等，失败可直接重试 |
