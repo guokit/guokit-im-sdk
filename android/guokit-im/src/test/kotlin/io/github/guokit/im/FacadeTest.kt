@@ -3,7 +3,8 @@
 // 门面 GuokitIM：MemoryImStore + FakeRealtime + OkHttp Interceptor 拦 HTTP。替身与辅助都带 Facade / facade 前缀。
 //
 // 与 Dart 的不可直译处（同 iOS）：
-// - 客服（rateCs / leaveCs）、好友这三条用例片 9 补上。
+// - 客服（rateCs / leaveCs）两条：先 settle 再记请求数——Dart 在断言之间没有 await，
+//   这里有，登录触发的对账请求可能正好落在中间（同 iOS）。
 // - Dart 的 `settle()`（pumpEventQueue ×3 + idle）改成「睡 20ms + 等门面内部协程与同步队列排空」×3：
 //   OkHttp 与事件投递都是真并发，没有可泵的事件队列。
 // - Dart 的 `listen` 改成在测试作用域里以 UNDISPATCHED 收集 `xxxFlow`（`facadeCollect`）；断言前都先 settle，收集追上。
@@ -177,6 +178,8 @@ private class FacadeServer {
     private var _recalled: List<Map<String, Any?>> = emptyList()
     private var _gate: CompletableDeferred<Unit>? = null
     private var _reportBody = ""
+    private var _friendsServer = true
+    private var _leaveBody = ""
 
     val requests: List<String> get() = locked { _requests.toList() }
     var recalled: List<Map<String, Any?>>
@@ -186,6 +189,10 @@ private class FacadeServer {
         get() = locked { _gate }
         set(v) = locked { _gate = v }
     val reportBody: String get() = locked { _reportBody }
+    var friendsServer: Boolean
+        get() = locked { _friendsServer }
+        set(v) = locked { _friendsServer = v }
+    val leaveBody: String get() = locked { _leaveBody }
 
     fun setMax(conv: Long, seq: Long) = locked { serverMax[conv] = seq }
 
@@ -235,7 +242,25 @@ private class FacadeServer {
         val pathConv = if (ci >= 0 && ci + 1 < parts.size) parts[ci + 1].toLongOrNull() else null
 
         val data: Any?
-        if (path.endsWith("/messages/search")) {
+        if (path.endsWith("/friends")) {
+            if (!friendsServer) return 404 to "not found"
+            data = mapOf(
+                "items" to listOf(
+                    mapOf(
+                        "user_id" to "u9",
+                        "nickname" to "九",
+                        "remark" to "老九",
+                        "group_ids" to listOf(3L),
+                        "mutual" to true,
+                        "created_at" to "2026-11-27 10:00:00",
+                    ),
+                ),
+                "next_cursor" to "",
+            )
+        } else if (path.endsWith("/leave")) {
+            locked { _leaveBody = String(body, Charsets.UTF_8) }
+            data = mapOf("ticket_no" to "T1")
+        } else if (path.endsWith("/messages/search")) {
             if ((q["keyword"] ?: "").isBlank()) {
                 return 400 to facadeJson(mapOf("code" to "VALIDATION", "message" to "keyword 必填", "data" to emptyMap<String, Any?>()))
             }
@@ -685,6 +710,16 @@ class FacadeTest {
     }
 
     @Test
+    fun rateCsOutOfRangeOrLongCommentThrowsArgumentNoRequest() = runBlocking<Unit> {
+        im.login("u1")
+        settle()
+        val before = requests.size
+        facadeThrows<ImArgumentError> { im.rateCs(1, 6) }
+        facadeThrows<ImArgumentError> { im.rateCs(1, 5, comment = "字".repeat(201)) }
+        assertEquals(before, requests.size)
+    }
+
+    @Test
     fun reportSubmitsAndReturnsIdOmittedOptionalsNotSent() = runBlocking<Unit> {
         im.login("u1")
         val r = im.report("u2", "harass", detail = "骚扰", messageIds = listOf(11L, 12L), block = true)
@@ -696,6 +731,47 @@ class FacadeTest {
         )
         im.report("u3", "ad")
         assertEquals(mapOf("target" to "u3", "reason" to "ad"), ImJson.parseObject(server.reportBody))
+    }
+
+    @Test
+    fun leaveCsTrimsSubmitsReturnsTicketInvalidThrowsArgumentNoRequest() = runBlocking<Unit> {
+        im.login("u1")
+        assertEquals("T1", im.leaveCs(name = " 张三 ", phone = " 138 0000 0000 "))
+        assertEquals(
+            mapOf("contact_name" to "张三", "contact_phone" to "138 0000 0000"),
+            ImJson.parseObject(server.leaveBody),
+        )
+        settle()
+        val before = requests.size
+        facadeThrows<ImArgumentError> { im.leaveCs(name = "张三", phone = " ") }
+        facadeThrows<ImArgumentError> { im.leaveCs(phone = "12a45") }
+        facadeThrows<ImArgumentError> { im.leaveCs(phone = "1234") }
+        facadeThrows<ImArgumentError> { im.leaveCs(name = "字".repeat(51), phone = "13800000000") }
+        facadeThrows<ImArgumentError> { im.leaveCs(email = "a".repeat(120) + "@b.cn") }
+        assertEquals(before, requests.size)
+    }
+
+    @Test
+    fun friendsReconcileOnlyAfterFriendsCalledRemovedClearsRemarkOldServerNoFriendsOk() = runBlocking<Unit> {
+        val snaps = collect(im.friendsChangedFlow)
+        im.login("u1")
+        settle()
+        assertTrue(requests.none { it.contains("/friends") })
+        assertTrue(im.friends().isEmpty())
+        settle()
+        assertEquals("老九", im.friend("u9")?.remark)
+        assertEquals("老九", im.conversations().first().peer.remark)
+        assertEquals(listOf("u9"), snaps.last().map { it.userId })
+
+        rt.emit(facadePub(mapOf("event" to "friend_changed", "action" to "removed", "friend" to mapOf("user_id" to "u9"))))
+        settle()
+        assertNull(im.friend("u9"))
+        assertEquals("", im.conversations().first().peer.remark)
+
+        server.friendsServer = false
+        rt.emit(ImRealtimeEvent.Connected)
+        settle()
+        assertTrue(im.conversations().isNotEmpty())
     }
 
     // iOS 片 7 留下的建议：同一条消息发送成功后推送再到，本地只存一条（走真 ImSync）。

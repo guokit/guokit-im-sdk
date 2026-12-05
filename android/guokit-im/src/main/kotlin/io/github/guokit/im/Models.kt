@@ -931,3 +931,28 @@ public data class ImCsState(
         }
     }
 }
+
+// MARK: - 门面返回值
+//
+// Dart 返回 record 的门面方法，这里各用一个 data class，字段名同 Dart。
+
+/** 黑名单一页（`GuokitIM.blocks`）。 */
+public data class ImBlockPage(val items: List<ImBlockItem>, val hasMore: Boolean)
+
+/** 举报结果（`GuokitIM.report`）：[duplicated] 为 true 表示对同一个人已有待处理的举报，返回的是原单。 */
+public data class ImReportResult(val reportId: Long, val duplicated: Boolean)
+
+/** 好友申请一页（`GuokitIM.friendRequests`）；[nextCursor] 为 null 表示没有更多。 */
+public data class ImFriendRequestPage(val items: List<ImFriendRequest>, val nextCursor: String?)
+
+/** 加好友结果（`GuokitIM.addFriend`）：[status] 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。 */
+public data class ImAddFriendResult(val status: String, val requestId: Long?)
+
+/** 建群结果（`GuokitIM.createGroup`）：跳过的人在 [skipped] 里。 */
+public data class ImCreateGroupResult(val group: ImGroup, val skipped: List<ImGroupSkipped>)
+
+/** 群成员一页（`GuokitIM.groupMembers`）；[nextCursor] 为 null 表示没有更多。 */
+public data class ImGroupMemberPage(val items: List<ImGroupMember>, val nextCursor: String?)
+
+/** 拉人进群结果（`GuokitIM.addGroupMembers`）。 */
+public data class ImAddGroupMembersResult(val added: List<String>, val skipped: List<ImGroupSkipped>)

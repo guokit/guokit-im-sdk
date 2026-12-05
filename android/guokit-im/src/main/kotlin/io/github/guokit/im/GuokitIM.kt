@@ -26,10 +26,12 @@
 // - Dart `login` 只有开库失败会抛、`logout` 收尾失败会抛；这里口径相同。`dispose` 不抛（同 iOS）。
 // - Dart 的 `StateError` / `ArgumentError` 改成 `ImStateError` / `ImArgumentError`。
 // - 带文件的发送：路径版收 `java.io.File`，字节版收 `ByteArray`（同名重载，Dart 是 `xxx` / `xxxBytes`）；时长 `Double` 秒（同 iOS）。
-// - Dart 返回 record 的方法改成公开的 data class（[ImBlockPage]、[ImReportResult]），字段名同 Dart。
+// - Dart 返回 record 的方法改成公开的 data class（`ImBlockPage`、`ImFriendRequestPage` 等，见 Models.kt 末尾），字段名同 Dart。
+// - Dart 同步的 `friends()` / `friend()` 这里也是普通函数（好友缓存自带锁）；`setFriendAddPolicy` / `setGroupMember` / `rateCs` / `leaveCs`
+//   的参数校验在发请求、核登录之前，抛 `ImArgumentError`。
+// - 登出解绑推送：在登出的同步前缀里同步读 `tokens.cached` 取令牌、另起协程解绑，不插挂起点（同 Dart）。
+// - 「未解绑记录」文件的目录可注入（内部构造，测试用），默认 `context.filesDir`，见 Push.kt。
 // - 协程取消（`CancellationException`）一律原样上抛，不当作业务失败。
-//
-// 片 8 只做核心；好友、群、客服、推送设备登记在片 9 补（对应的事件流已声明）。
 package io.github.guokit.im
 
 import android.app.Activity
@@ -93,12 +95,6 @@ public class ImConfig(
     public val context: Context = context.applicationContext ?: context
 }
 
-/** 黑名单一页（`GuokitIM.blocks`）。 */
-public data class ImBlockPage(val items: List<ImBlockItem>, val hasMore: Boolean)
-
-/** 举报结果（`GuokitIM.report`）：[duplicated] 为 true 表示对同一个人已有待处理的举报，返回的是原单。 */
-public data class ImReportResult(val reportId: Long, val duplicated: Boolean)
-
 /** 前后台状态，只认这两个（对应 Dart 的 `AppLifecycleState.paused` / `resumed`）。 */
 internal enum class ImLifecycleState { PAUSED, RESUMED }
 
@@ -145,10 +141,14 @@ internal class ImSession(
 ) {
     lateinit var sync: ImSync
     lateinit var sender: ImSender
+    lateinit var friends: FriendBook
     var rt: ImRealtime? = null
     var rtJob: Job? = null
     var rtToken: String? = null
     var kicked = false
+
+    /** 本次登录已登记过推送设备（每次登录连上后登记一次，失败下次连上再试）。 */
+    var pushRegistered = false
 
     /** App 在后台：在途的连接、换令牌回来后都不再连。 */
     var background = false
@@ -180,10 +180,19 @@ internal class ImSession(
  * 收集方应随自身作用域（`lifecycleScope`、`viewModelScope` 等）取消。
  * 缓冲无界（与 Flutter / iOS 一致）：发事件从不等收集方、也不丢，收集方处理得慢时积压的事件会占内存，收集里别做耗时操作。
  */
-public class GuokitIM(public val config: ImConfig) {
+public class GuokitIM internal constructor(
+    public val config: ImConfig,
+    /** 「未解绑记录」放在哪个目录（测试注入临时目录）。 */
+    pushPendingDirectory: () -> File,
+) {
+    public constructor(config: ImConfig) : this(config, { config.context.filesDir })
+
     private companion object {
         const val MAX_AUTH_RETRIES = 2
         const val TYPING_THROTTLE_NS = 3_000_000_000L
+
+        /** `^[0-9+\- ]{5,30}$` */
+        val LEAVE_PHONE = Regex("^[0-9+\\- ]{5,30}$")
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -242,6 +251,21 @@ public class GuokitIM(public val config: ImConfig) {
     private var spawnSeq = 0L
     private var typingSeq = 0L
 
+    /** 推送设备，登出后仍保留：下次登录连上后自动登记。 */
+    private var pushDevice: ImPushDevice? = null
+
+    /** 登出时没解绑掉的设备（内存一份，另落盘一份）。 */
+    private var pending: PendingUnbind? = null
+    private var pendingLoaded = false
+    private val pushPending = PushPendingFile(pushPendingDirectory)
+
+    /** 登出时发出的解绑还没回来：下次登记前要等它，否则同一账号重登时它晚到会删掉刚登记的设备。 */
+    private var unbinding: Pair<Long, Job>? = null
+    private var unbindSeq = 0L
+
+    /** 补发解绑用的接口层：不挂在任何一次登录上，登出时不作废。 */
+    private val detachedApi = ImApi(config.baseUrl, TokenManager({ throw ImStateError("补发解绑不换令牌") }), client)
+
     // MARK: - 状态与事件
 
     /** 当前登录用户，未登录为 null。 */
@@ -292,12 +316,15 @@ public class GuokitIM(public val config: ImConfig) {
     /** 收到群变动消息（`group_tip`）：本地会话的群信息已就地更新，群资料、成员页按需重拉。 */
     public val groupChangedFlow: SharedFlow<ImGroupChange> = groupChanged.asSharedFlow()
 
-    /** 内部协程与同步队列都排空时返回（测试用，对应 Dart 的 `idle`）。 */
+    /** 内部协程、在途解绑、同步队列与好友队列都排空时返回（测试用，对应 Dart 的 `idle`）。 */
     internal suspend fun idle() {
         while (true) {
             spawned.values.toList().joinAll()
-            withContext(serial) { current }?.sync?.idle()
-            if (spawned.isEmpty()) return
+            val (unb, s) = withContext(serial) { unbinding?.second to current }
+            unb?.join()
+            s?.sync?.idle()
+            s?.friends?.idle()
+            if (spawned.isEmpty() && withContext(serial) { unbinding } == null) return
         }
     }
 
@@ -380,9 +407,19 @@ public class GuokitIM(public val config: ImConfig) {
             onChanged = { withContext(serial) { emitSnapshot(s) } },
             onError = { e -> if (e is ImKickedOutError) withContext(serial) { kick(s) } },
             onTyping = { id, from, ttl -> withContext(serial) { showTyping(s, id, from, ttl) } },
+            onFriendPush = { ev -> withContext(serial) { onFriendPush(s, ev) } },
+            onGroupTip = { m -> withContext(serial) { groupTip(s, m) } },
             scope = scope,
         )
         s.sync = sync
+        s.friends = FriendBook(
+            api = s.api,
+            store = s.store,
+            onFriends = { list -> withContext(serial) { if (live(s)) publish(friendsChanged, list) } },
+            onConversations = { withContext(serial) { emitSnapshot(s) } },
+            onKickedOut = { withContext(serial) { kick(s) } },
+            scope = scope,
+        )
         s.sender = ImSender(
             api = s.api,
             store = s.store,
@@ -409,13 +446,15 @@ public class GuokitIM(public val config: ImConfig) {
 
     /** `logout` 的同步前缀，其余放进返回的 `Deferred`。 */
     internal suspend fun startLogout(clearCache: Boolean = false): Deferred<Unit> =
-        withContext(serial) { doLogout(clearCache) }
+        withContext(serial) { doLogout(clearCache, unbindPush = true) }
 
-    // 片 9：加 unbindPush 参数（dispose 不解绑），登出时同步取缓存令牌另发解绑。
-    private fun doLogout(clearCache: Boolean): Deferred<Unit> {
+    private fun doLogout(clearCache: Boolean, unbindPush: Boolean): Deferred<Unit> {
         gen++
         loggingIn = null
-        current?.let { return close(it, clearCache) }
+        current?.let {
+            if (unbindPush) unbindOnLogout(it)
+            return close(it, clearCache)
+        }
         // 上一次登出还在收尾（或收尾失败）：等它，要清缓存的接着清。
         val left = closing
         if (!clearCache || left == null) return serialOp {}
@@ -432,6 +471,7 @@ public class GuokitIM(public val config: ImConfig) {
         closing = s.me
         unwatchLifecycle(s)
         s.sync.close()
+        s.friends.close()
         s.api.invalidate()
         s.store.invalidate()
         s.tokens.clear()
@@ -479,7 +519,7 @@ public class GuokitIM(public val config: ImConfig) {
     /** 登出并关闭 HTTP 客户端，之后不能再用，各事件流不再发。不解绑推送设备：销毁实例不等于用户登出。 */
     public suspend fun dispose() {
         try {
-            withContext(serial) { doLogout(clearCache = false) }.await()
+            withContext(serial) { doLogout(clearCache = false, unbindPush = false) }.await()
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
@@ -491,6 +531,108 @@ public class GuokitIM(public val config: ImConfig) {
             client.connectionPool.evictAll()
         }
         scope.cancel()
+    }
+
+    // MARK: - 离线推送
+
+    /**
+     * 把阿里云推送的 deviceId 交给 SDK（接入文档 §5.20）。SDK 记住它，在每次登录连上后自动登记、
+     * `logout` 时自动解绑；没登录时只记不发。[platform] 为 `android` 或 `ios`。
+     *
+     * 已登录且已连上时立刻登记，接口失败照常抛出（下次连上会自动重试）。
+     */
+    public suspend fun registerPushDevice(deviceId: String, platform: String, appVersion: String? = null) {
+        val id = deviceId.trim()
+        if (id.isEmpty() || id.length > 128) throw ImArgumentError("deviceId 必填，最长 128：$deviceId")
+        if (platform != "android" && platform != "ios") throw ImArgumentError("platform 只能是 android 或 ios：$platform")
+        val t = withContext(serial) {
+            pushDevice = ImPushDevice(id, platform, appVersion)
+            val s = current
+            if (s == null || s.kicked || state != ImConnectionState.CONNECTED) null else registerPush(s, rethrowErrors = true)
+        }
+        t?.await()
+    }
+
+    /** 解绑并忘掉推送设备（用户在 App 里关掉通知时用）。登出不用调，`logout` 会自动解绑。 */
+    public suspend fun unregisterPushDevice(): Unit = withContext(serial) {
+        val dev = pushDevice
+        pushDevice = null
+        val s = current
+        if (dev == null || s == null || s.kicked) return@withContext
+        s.pushRegistered = false
+        call { it.api.unregisterDevice(dev.deviceId) }
+    }
+
+    /** 同步前缀（核设备与会话、置 `pushRegistered`）在调用当下完成，其余放进返回的 `Deferred`；没得登记返回 null。 */
+    private fun registerPush(s: ImSession, rethrowErrors: Boolean = false): Deferred<Unit>? {
+        val dev = pushDevice ?: return null
+        if (!live(s) || s.kicked) return null
+        s.pushRegistered = true
+        return scope.async {
+            try {
+                // 先补上次登出没解绑掉的：顺序不能反，同一账号重登后再拿旧令牌去删会删掉刚登记的设备。
+                flushPendingUnbind()
+                if (!live(s) || s.kicked || pushDevice !== dev) return@async
+                s.api.registerDevice(dev.platform, dev.deviceId, dev.appVersion)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (live(s)) s.pushRegistered = false
+                if (e is ImKickedOutError) kick(s)
+                if (rethrowErrors) throw e
+            }
+        }
+    }
+
+    /**
+     * 登出时解绑：同步取缓存的令牌另发一个请求，**不等待**——中间插挂起点，A 登出途中 B 登入
+     * 会把 B 的会话一起关掉。被踢的跳过（服务端已删设备），没取到过令牌的发不了。
+     */
+    private fun unbindOnLogout(s: ImSession) {
+        val dev = pushDevice ?: return
+        if (s.kicked) return
+        val token = s.tokens.cached?.token
+        if (token.isNullOrEmpty()) return
+        val p = PendingUnbind(dev.deviceId, token)
+        pending = p
+        pendingLoaded = true
+        val prev = unbinding?.second
+        val id = ++unbindSeq
+        val t = scope.launch {
+            prev?.join()
+            pushPending.write(p)
+            sendPendingUnbind(p)
+            if (unbinding?.first == id) unbinding = null
+        }
+        unbinding = id to t
+    }
+
+    /** 等在途的登出解绑，再补发还记着的那条。 */
+    private suspend fun flushPendingUnbind() {
+        unbinding?.second?.join()
+        if (!pendingLoaded) {
+            pendingLoaded = true
+            if (pending == null) pending = pushPending.read()
+        }
+        pending?.let { sendPendingUnbind(it) }
+    }
+
+    /** 发一次解绑。成功或旧令牌已失效（401）就删记录；断网、超时、服务端出错留着下次再补。 */
+    private suspend fun sendPendingUnbind(p: PendingUnbind) {
+        var done = false
+        try {
+            detachedApi.unregisterDeviceWith(p.token, p.deviceId)
+            done = true
+        } catch (e: ImApiError) {
+            done = e.httpStatus == 401
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
+        if (done && pending === p) {
+            pending = null
+            pushPending.write(null)
+        }
     }
 
     // MARK: - 前后台
@@ -784,6 +926,207 @@ public class GuokitIM(public val config: ImConfig) {
         ImReportResult(r.reportId, r.duplicated)
     }
 
+    // MARK: - 好友
+    //
+    // 好友只缓存在内存：冷启动为空，调过 friends() 后每次连上全量重拉一次（最多 6 个请求）。
+
+    /** 先返回内存快照（按 userId 升序），同时在后台全量对账（结果经 [friendsChangedFlow] 推出）。 */
+    public fun friends(): List<ImFriend> {
+        val s = session()
+        s.friends.used = true
+        s.friends.reconcile()
+        return s.friends.snapshot()
+    }
+
+    /** 只查内存缓存。 */
+    public fun friend(userId: String): ImFriend? = session().friends.get(userId)
+
+    /** [box]：`in` 收到的（默认）、`out` 发出的；按最近更新时间倒序。待处理超过 30 天为 expired。 */
+    public suspend fun friendRequests(box: String = "in", cursor: String? = null, limit: Int? = null): ImFriendRequestPage =
+        call { s ->
+            val r = s.api.friendRequests(box, cursor = cursor, limit = limit)
+            ImFriendRequestPage(r.items, r.nextCursor)
+        }
+
+    /**
+     * 加好友。status 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。
+     * 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 [ImApiError]。
+     */
+    public suspend fun addFriend(target: String, message: String? = null): ImAddFriendResult = call { s ->
+        val r = s.api.addFriend(target, message = message)
+        if (r.status == "friend" && s.friends.used) {
+            s.friends.reconcile() // 推送会到，这里兜底
+        }
+        ImAddFriendResult(r.status, r.requestId)
+    }
+
+    /** 同意申请，返回新好友。 */
+    public suspend fun acceptFriend(requestId: Long): ImFriend = call { s ->
+        val f = s.api.acceptFriend(requestId)
+        s.friends.apply("added", f).join()
+        f
+    }
+
+    /** 拒绝申请，不通知对方。 */
+    public suspend fun rejectFriend(requestId: Long): Unit = call { s -> s.api.rejectFriend(requestId) }
+
+    /** 删除好友，只删我这一侧（对方列表里我还在）。 */
+    public suspend fun deleteFriend(target: String): Unit = call { s ->
+        s.api.deleteFriend(target)
+        s.friends.apply("removed", s.friends.get(target) ?: ImFriend(userId = target)).join()
+    }
+
+    /** 改备注与分组：不传不改，[remark] 传空串清空，[groupIds] 传空列表移出全部分组。 */
+    public suspend fun setFriend(target: String, remark: String? = null, groupIds: List<Long>? = null): ImFriend =
+        call { s ->
+            val f = s.api.setFriend(target, remark = remark, groupIds = groupIds)
+            s.friends.apply("updated", f).join()
+            f
+        }
+
+    public suspend fun friendGroups(): List<ImFriendGroup> = call { s -> s.api.friendGroups() }
+
+    public suspend fun createFriendGroup(name: String): ImFriendGroup = call { s -> s.api.createFriendGroup(name) }
+
+    public suspend fun updateFriendGroup(id: Long, name: String? = null, sort: Int? = null): ImFriendGroup =
+        call { s -> s.api.updateFriendGroup(id, name = name, sort = sort) }
+
+    /** 删分组，好友不删；好友项里残留的这个 id 下次对账时去掉。 */
+    public suspend fun deleteFriendGroup(id: Long): Unit = call { s ->
+        s.api.deleteFriendGroup(id)
+        if (s.friends.used) s.friends.reconcile()
+    }
+
+    /** 加好友方式：0 需要验证、1 任何人直接加、2 不允许任何人加。 */
+    public suspend fun setFriendAddPolicy(policy: Int) {
+        if (policy < 0 || policy > 2) throw ImArgumentError("policy 只能是 0、1、2：$policy")
+        call { s -> s.api.setFriendAddPolicy(policy) }
+    }
+
+    // MARK: - 群
+    //
+    // 群资料与成员不缓存，每次调接口。群变动走 `groupChangedFlow`（本地会话的群信息已就地更新）。需要 IM 服务端 v1.25.0 及以上。
+
+    /** 建群：[members] 不含自己，≤50。跳过的人在 skipped 里（not_found / disabled / blocked / not_friend）。 */
+    public suspend fun createGroup(name: String? = null, avatarUrl: String? = null, members: List<String>): ImCreateGroupResult =
+        call { s ->
+            val r = s.api.createGroup(name = name, avatarUrl = avatarUrl, members = members)
+            s.sync.reconcile()
+            ImCreateGroupResult(r.group, r.skipped)
+        }
+
+    /** 群资料与我的角色；已退群也能看。 */
+    public suspend fun group(groupId: String): ImGroup = call { s -> s.api.group(groupId) }
+
+    /** 改群资料与公告（群主、管理员），只改传了的。 */
+    public suspend fun updateGroup(
+        groupId: String,
+        name: String? = null,
+        avatarUrl: String? = null,
+        notice: String? = null,
+        muteAll: Boolean? = null,
+        inviteAdminOnly: Boolean? = null,
+    ): ImGroup {
+        val body = LinkedHashMap<String, Any?>()
+        if (name != null) body["name"] = name
+        if (avatarUrl != null) body["avatar_url"] = avatarUrl
+        if (notice != null) body["notice"] = notice
+        if (muteAll != null) body["mute_all"] = muteAll
+        if (inviteAdminOnly != null) body["invite_admin_only"] = inviteAdminOnly
+        return call { s -> s.api.updateGroup(groupId, body) }
+    }
+
+    /** 解散（群主）。 */
+    public suspend fun dismissGroup(groupId: String): Unit = call { s -> s.api.dismissGroup(groupId) }
+
+    /** 在群成员，按进群先后翻页。 */
+    public suspend fun groupMembers(groupId: String, cursor: String? = null, limit: Int? = null): ImGroupMemberPage =
+        call { s ->
+            val r = s.api.groupMembers(groupId, cursor = cursor, limit = limit)
+            ImGroupMemberPage(r.items, r.nextCursor)
+        }
+
+    /** 拉人，≤50，直接进群。超人数上限抛 [ImApiError]（`IM_GROUP_FULL`）。 */
+    public suspend fun addGroupMembers(groupId: String, userIds: List<String>): ImAddGroupMembersResult = call { s ->
+        val r = s.api.addGroupMembers(groupId, userIds)
+        ImAddGroupMembersResult(r.added, r.skipped)
+    }
+
+    /** 移出：群主能移出任何人，管理员只能移出成员。 */
+    public suspend fun removeGroupMember(groupId: String, userId: String): Unit =
+        call { s -> s.api.removeGroupMember(groupId, userId) }
+
+    /** 设管理员（[role] 0 / 1，只有群主）或禁言（[muteMinutes] 0 解除，最多 43200）。 */
+    public suspend fun setGroupMember(groupId: String, userId: String, role: Int? = null, muteMinutes: Int? = null) {
+        if (role != null && role != 0 && role != 1) {
+            throw ImArgumentError("role 只能是 0 或 1，转让群主用 transferGroup：$role")
+        }
+        call { s -> s.api.setGroupMember(groupId, userId, role = role, muteMinutes = muteMinutes) }
+    }
+
+    /** 退群；群主要先转让（只剩自己时等于解散）。 */
+    public suspend fun quitGroup(groupId: String): Unit = call { s -> s.api.quitGroup(groupId) }
+
+    /** 转让群主，原群主变成员。 */
+    public suspend fun transferGroup(groupId: String, userId: String): Unit =
+        call { s -> s.api.transferGroup(groupId, userId) }
+
+    // MARK: - 客服
+
+    /**
+     * 当前客服接待状态，用于客服会话页顶部的「排队中，前面还有 N 位」状态条。
+     * 服务端不推送，建议进入客服会话、收到客服新消息时各刷新一次。站点没装客服时抛 [ImApiError]。
+     *
+     * [serviceId] 是客服主体标识（`conversation.serviceId`），不传或空串是平台客服；
+     * 其他主体需要 IM 服务端 v1.20.0，旧服务端会忽略它、给平台客服的状态。
+     */
+    public suspend fun csState(serviceId: String? = null): ImCsState = call { s -> s.api.csState(serviceId = serviceId) }
+
+    /**
+     * 转人工（只有平台客服支持），返回转完的状态（排队中或坐席接待中）；当前没有机器人接待时什么都不做，返回当前状态。
+     * 需要 IM 服务端 v1.12.0 及以上，旧服务端上抛 [ImApiError]。
+     */
+    public suspend fun handoffCs(): ImCsState = call { s -> s.api.csHandoff() }
+
+    /**
+     * 评价一次已结束的接待。[sessionId] 取评价邀请消息（`custom`，`content["data"]["kind"] == "imcs_rating"`）
+     * 里的 `content["data"]["session_id"]`；[rating] 为 1–5、[comment] 去首尾空白后 ≤200 字，不满足抛 [ImArgumentError]。
+     * 重复评价、评别人的或未结束的接待抛 [ImApiError]（`VALIDATION`「无法评价」），可把卡片置为已评价。
+     * 评语长度在这里先拦：服务端超长同样回 `VALIDATION`，不拦的话接入方会把没存上的评价当成已评价。
+     */
+    public suspend fun rateCs(sessionId: Long, rating: Int, comment: String? = null) {
+        if (rating < 1 || rating > 5) throw ImArgumentError("评分须为 1–5：$rating")
+        if (comment != null && comment.trim().let { it.codePointCount(0, it.length) } > 200) {
+            throw ImArgumentError("评语不能超过 200 字")
+        }
+        call { s -> s.api.csRate(sessionId, rating, comment = comment) }
+    }
+
+    /**
+     * 没有坐席在时留联系方式（只有平台客服支持），把这次排队立刻转成留言，返回单号。`ImCsState.canLeave` 为 true 时再给用户表单；
+     * 留言内容不用另填，就是用户这次在会话里说的话。
+     *
+     * [phone] 与 [email] 至少填一项，都去首尾空白：称呼 ≤50 字，电话为 5–30 位数字、`+`、`-`、空格，
+     * 邮箱 ≤120 字节；不满足抛 [ImArgumentError]，邮箱格式由服务端校验。
+     *
+     * 成功后这次排队结束（状态变 `NONE`），会收到一条带单号的系统消息，请再取一次 `csState`。
+     * 已经转成留言的再调，只更新那张单的联系方式。
+     *
+     * 抛 [ImApiError]：`VALIDATION`（有坐席在、还没说过话、留言已处理完、格式不对；没装工单或没开留言时
+     * `httpStatus` 为 404），直接显示 `message`；`IM_RATE_LIMITED` 是每小时 5 次，**不要按
+     * `isTemporary` 自动重试**；其余的提示稍后再试。需要 IM 服务端 v1.13.0 及以上。
+     */
+    public suspend fun leaveCs(name: String? = null, phone: String? = null, email: String? = null): String {
+        val n = name?.trim() ?: ""
+        val p = phone?.trim() ?: ""
+        val e = email?.trim() ?: ""
+        if (p.isEmpty() && e.isEmpty()) throw ImArgumentError("电话与邮箱至少填一项")
+        if (n.codePointCount(0, n.length) > 50) throw ImArgumentError("称呼不能超过 50 字")
+        if (p.isNotEmpty() && !LEAVE_PHONE.matches(p)) throw ImArgumentError("电话须为 5–30 位数字、+、-、空格")
+        if (e.toByteArray(Charsets.UTF_8).size > 120) throw ImArgumentError("邮箱不能超过 120 字节")
+        return call { s -> s.api.csLeave(name = n, phone = p, email = e) }
+    }
+
     // MARK: - 发送
     //
     // 都在终态（sent / failed / rejected）返回，本地「发送中」消息立即经 `messageUpdatedFlow` 发出。
@@ -909,6 +1252,51 @@ public class GuokitIM(public val config: ImConfig) {
     private suspend fun sender(): ImSender = withContext(serial) { session() }.sender
 
     // MARK: - 内部（以下都在串行调度器上调用）
+
+    /** 推送处理不能抛出去：字段类型不对的直接忽略。 */
+    private fun onFriendPush(s: ImSession, ev: ImRawMap) {
+        if (!live(s)) return
+        try {
+            when (ev["event"]) {
+                "friend_request" -> {
+                    @Suppress("UNCHECKED_CAST")
+                    val r = ev["request"] as? Map<String, Any?>
+                    if (r != null) publish(friendRequest, ImFriendRequest.fromServer(r))
+                }
+                "friend_changed" -> {
+                    val action = when (val a = ev["action"]) {
+                        null -> ""
+                        is String -> a
+                        else -> return
+                    }
+                    @Suppress("UNCHECKED_CAST")
+                    val f = ev["friend"] as? Map<String, Any?>
+                    if (f != null) s.friends.apply(action, ImFriend.fromServer(f))
+                }
+                "friend_groups_changed" -> publish(friendGroupsChanged, Unit)
+            }
+        } catch (_: Exception) {
+            // 推送处理不能抛出去。
+        }
+    }
+
+    private fun groupTip(s: ImSession, m: ImMessage) {
+        if (!live(s)) return
+        val t = m.content
+        // Dart 的 `'${v ?? ''}'` 与 `'$u'`。
+        fun text(v: Any?): String = v?.toString() ?: ""
+        publish(
+            groupChanged,
+            ImGroupChange(
+                conversationId = m.conversationId!!,
+                groupId = m.groupId ?: "",
+                action = text(t["action"]),
+                operator = text(t["operator"]),
+                targets = (t["targets"] as? List<*>).orEmpty().map { it?.toString() ?: "null" },
+                message = m,
+            ),
+        )
+    }
 
     private suspend fun syncNewMessage(s: ImSession, m: ImMessage) {
         if (!live(s)) return
@@ -1055,7 +1443,8 @@ public class GuokitIM(public val config: ImConfig) {
                 s.authRetries = 0
                 setState(ImConnectionState.CONNECTED)
                 s.sync.reconcile()
-                // 片 9：好友对账、推送设备登记。
+                if (s.friends.used) s.friends.reconcile()
+                if (!s.pushRegistered && pushDevice != null) registerPush(s)?.let { t -> spawn { t.await() } }
             }
             is ImRealtimeEvent.Disconnected -> when (e.code) {
                 3503 -> kick(s)
