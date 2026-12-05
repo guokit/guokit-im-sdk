@@ -12,3 +12,4 @@ export 'src/scope.dart' show GuokitImUi, ImUiScopeData, ImMessageBuilder, ImMess
 export 'src/strings.dart';
 export 'src/theme.dart';
 export 'src/widgets/avatar.dart';
+export 'src/widgets/group_avatar.dart' show ImGroupAvatar;

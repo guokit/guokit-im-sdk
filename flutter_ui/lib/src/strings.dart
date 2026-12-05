@@ -96,6 +96,154 @@ class ImUiStrings {
     this.submit = '提交',
     this.reported = '已提交，我们会尽快处理',
     this.reportDuplicated = '已有一条待处理的举报',
+    // B 期：通用
+    this.done = '完成',
+    this.indexBar = '字母索引',
+    this.unknownUser = '用户 {id}',
+    this.rateLimited = '操作过于频繁，请稍后再试',
+    // B 期：会话列表「+」菜单
+    this.startGroupChat = '发起群聊',
+    this.addFriend = '添加朋友',
+    // B 期：通讯录
+    this.contactsTitle = '通讯录',
+    this.contactsSearchHint = '搜索备注或昵称',
+    this.newFriends = '新的朋友',
+    this.groupChats = '群聊',
+    this.blocklist = '黑名单',
+    this.allFriends = '全部',
+    this.emptyContacts = '还没有好友',
+    this.emptyGroupChats = '暂无群聊',
+    // B 期：新的朋友
+    this.requestsIn = '收到的',
+    this.requestsOut = '发出的',
+    this.accept = '同意',
+    this.reject = '拒绝',
+    this.requestPending = '等待验证',
+    this.requestAccepted = '已添加',
+    this.requestRejected = '已拒绝',
+    this.requestExpired = '已过期',
+    this.requestsTip = '超过 30 天未处理的申请自动过期；拒绝不会通知对方',
+    this.emptyRequests = '暂无申请',
+    // B 期：添加朋友
+    this.addFriendHint = '账号或搜索号',
+    this.addFriendTip = '需要完整输入对方的账号或搜索号，不支持按昵称模糊查找',
+    this.matchedByUserId = '账号：{q}',
+    this.matchedBySearchKey = '搜索号：{q}',
+    this.view = '查看',
+    this.userNotFound = '没有找到该用户',
+    this.userNotFoundTip = '请确认账号或搜索号是否完整、正确',
+    this.searchSelf = '这是你自己',
+    // B 期：资料卡
+    this.userCardTitle = '资料卡',
+    this.nicknameLabel = '昵称：{name}',
+    this.accountLabel = '账号：{id}',
+    this.remarkAndGroups = '备注和分组',
+    this.friendSince = '成为好友',
+    this.sendMessage = '发消息',
+    this.blockUser = '加入黑名单',
+    this.blockConfirm = '对方不会收到通知。拉黑后对方发给你的消息会被拒收，也不能再申请加你为朋友。',
+    this.deleteFriend = '删除好友',
+    this.deleteFriendConfirm = '确定删除好友「{name}」？',
+    this.addToContacts = '添加到通讯录',
+    this.friendRequestTitle = '发送添加朋友申请',
+    this.friendRequestDefault = '我是{name}',
+    this.sendRequest = '发送申请',
+    this.requestSent = '申请已发送',
+    this.becameFriends = '已添加为好友',
+    this.addDenied = '对方不允许加好友',
+    this.addBlocked = '无法添加对方为好友',
+    // B 期：备注与分组
+    this.remark = '备注',
+    this.remarkTip = '昵称：{name}。备注只有你自己能看到，清空后显示昵称',
+    this.clearRemark = '清空备注',
+    this.friendGroupsMulti = '分组（可多选）',
+    this.manageFriendGroups = '管理分组',
+    this.newFriendGroup = '新建分组',
+    this.friendGroupName = '分组名称',
+    // B 期：分组管理
+    this.friendGroupsTitle = '好友分组',
+    this.friendGroupsTip = '拖动右侧把手调整顺序；删除分组不会删除组里的好友',
+    this.rename = '重命名',
+    this.deleteFriendGroup = '删除分组',
+    this.deleteFriendGroupConfirm = '删除分组「{name}」？组里的好友不会被删除。',
+    this.dragToSort = '拖动排序',
+    // B 期：群资料
+    this.groupInfoTitle = '群聊信息',
+    this.groupIdAndCount = '群号 {id} · {n} 人',
+    this.inviteMember = '邀请',
+    this.removeMember = '移出',
+    this.viewAllMembers = '查看全部 {n} 名成员',
+    this.groupNameLabel = '群聊名称',
+    this.groupNotice = '群公告',
+    this.notSet = '未设置',
+    this.pinChat = '置顶聊天',
+    this.groupManage = '群管理',
+    this.muteAll = '全员禁言',
+    this.muteAllTip = '开启后只有群主和管理员可以发言',
+    this.inviteAdminOnly = '仅群主和管理员可邀请',
+    this.groupAdmins = '群管理员',
+    this.peopleCount = '{n} 人',
+    this.transferOwner = '转让群主',
+    this.clearHistory = '清空聊天记录',
+    this.clearHistoryConfirm = '确定清空本群的聊天记录？',
+    this.quitGroup = '退出群聊',
+    this.quitGroupConfirm = '退出后，将不再接收此群聊的消息。',
+    this.ownerQuitTip = '群主要先转让群主，才能退出群聊',
+    this.dismissGroup = '解散群聊',
+    this.dismissGroupConfirm = '解散后，所有成员都无法再发言。',
+    this.roleOwner = '群主',
+    this.roleAdmin = '管理员',
+    this.roleMember = '成员',
+    // B 期：群成员
+    this.groupMembersTitle = '群成员',
+    this.searchMembers = '搜索群成员',
+    this.mutedRemaining = '禁言 · 还剩 {time}',
+    this.joinedAt = '{role} · {date} 进群',
+    this.viewProfile = '查看资料',
+    this.setAdmin = '设为管理员',
+    this.unsetAdmin = '取消管理员',
+    this.muteMember = '禁言',
+    this.unmuteMember = '解除禁言',
+    this.muteDurations = const {
+      600: '10 分钟',
+      3600: '1 小时',
+      43200: '12 小时',
+      86400: '1 天',
+      604800: '7 天',
+      2592000: '30 天',
+    },
+    this.durationMinutes = '{n} 分钟',
+    this.durationHours = '{n} 小时',
+    this.durationDays = '{n} 天',
+    this.kickMember = '移出群聊',
+    this.kickConfirm = '确定将「{name}」移出群聊？',
+    this.transferTo = '转让群主给他',
+    this.transferConfirm = '确定将群主转让给「{name}」？转让后你将成为普通成员。',
+    // B 期：选择好友
+    this.selectFriendsTitle = '选择好友',
+    this.doneWithCount = '完成（{n}）',
+    this.searchFriends = '搜索好友',
+    this.alreadyInGroup = '已在群里',
+    this.inviteToGroup = '邀请进群',
+    this.skippedMembers = '{n} 人未能加入',
+    this.groupNameSeparator = '、',
+    // B 期：群公告
+    this.editNotice = '编辑',
+    this.publish = '发布',
+    this.noticePublishedAt = '{date} 发布',
+    this.noticeEditTip = '只有群主和管理员可以编辑',
+    this.noticeHint = '公告内容',
+    this.noticePublishTip = '发布后会在群里发一条提示',
+    this.emptyNotice = '暂无群公告',
+    // B 期：隐私与黑名单
+    this.privacyTitle = '隐私',
+    this.addMeWhen = '加我为朋友时',
+    this.addPolicyTitles = const ['需要我验证', '允许任何人直接加我', '不允许任何人加我'],
+    this.addPolicyTips = const ['对方发申请，我同意后成为朋友', '对方点「添加」后直接成为朋友', '对方能搜到我，但发不了申请'],
+    this.blocklistTip = '对方不会收到通知。拉黑后对方发给你的消息会被拒收，也不能再申请加你为朋友',
+    this.unblock = '移出',
+    this.blockedAt = '{date} 拉黑',
+    this.emptyBlocklist = '黑名单是空的',
   });
 
   final String conversationsTitle;
@@ -214,4 +362,186 @@ class ImUiStrings {
   final String submit;
   final String reported;
   final String reportDuplicated;
+
+  // B 期：通用
+  final String done;
+
+  /// 首字母索引条的无障碍标签。
+  final String indexBar;
+
+  /// 没有昵称时的显示名，`{id}` 换成 userId。
+  final String unknownUser;
+  final String rateLimited;
+
+  // B 期：会话列表「+」菜单
+  final String startGroupChat;
+  final String addFriend;
+
+  // B 期：通讯录
+  final String contactsTitle;
+  final String contactsSearchHint;
+  final String newFriends;
+
+  /// 通讯录入口与群聊列表页标题。
+  final String groupChats;
+  final String blocklist;
+
+  /// 分组 chips 的第一项。
+  final String allFriends;
+  final String emptyContacts;
+  final String emptyGroupChats;
+
+  // B 期：新的朋友
+  final String requestsIn;
+  final String requestsOut;
+  final String accept;
+  final String reject;
+
+  /// 发出的申请还没处理。
+  final String requestPending;
+  final String requestAccepted;
+  final String requestRejected;
+  final String requestExpired;
+  final String requestsTip;
+  final String emptyRequests;
+
+  // B 期：添加朋友
+  final String addFriendHint;
+  final String addFriendTip;
+
+  /// 搜到的卡片副标题，`{q}` 换成输入的内容。
+  final String matchedByUserId;
+  final String matchedBySearchKey;
+  final String view;
+  final String userNotFound;
+  final String userNotFoundTip;
+  final String searchSelf;
+
+  // B 期：资料卡
+  final String userCardTitle;
+
+  /// 有备注时显示的昵称行。
+  final String nicknameLabel;
+  final String accountLabel;
+  final String remarkAndGroups;
+  final String friendSince;
+  final String sendMessage;
+  final String blockUser;
+  final String blockConfirm;
+  final String deleteFriend;
+  final String deleteFriendConfirm;
+  final String addToContacts;
+  final String friendRequestTitle;
+
+  /// 申请附言默认值，`{name}` 换成本人昵称；本人昵称为空时附言留空。
+  final String friendRequestDefault;
+  final String sendRequest;
+  final String requestSent;
+  final String becameFriends;
+  final String addDenied;
+
+  /// 双方有拉黑关系时（`IM_BLOCKED`）。
+  final String addBlocked;
+
+  // B 期：备注与分组
+  final String remark;
+  final String remarkTip;
+  final String clearRemark;
+  final String friendGroupsMulti;
+  final String manageFriendGroups;
+  final String newFriendGroup;
+  final String friendGroupName;
+
+  // B 期：分组管理
+  final String friendGroupsTitle;
+  final String friendGroupsTip;
+  final String rename;
+  final String deleteFriendGroup;
+  final String deleteFriendGroupConfirm;
+  final String dragToSort;
+
+  // B 期：群资料
+  final String groupInfoTitle;
+  final String groupIdAndCount;
+  final String inviteMember;
+  final String removeMember;
+  final String viewAllMembers;
+  final String groupNameLabel;
+  final String groupNotice;
+  final String notSet;
+  final String pinChat;
+  final String groupManage;
+  final String muteAll;
+  final String muteAllTip;
+  final String inviteAdminOnly;
+  final String groupAdmins;
+  final String peopleCount;
+  final String transferOwner;
+  final String clearHistory;
+  final String clearHistoryConfirm;
+  final String quitGroup;
+  final String quitGroupConfirm;
+  final String ownerQuitTip;
+  final String dismissGroup;
+  final String dismissGroupConfirm;
+
+  /// 群角色标签。
+  final String roleOwner;
+  final String roleAdmin;
+  final String roleMember;
+
+  // B 期：群成员
+  final String groupMembersTitle;
+  final String searchMembers;
+  final String mutedRemaining;
+  final String joinedAt;
+  final String viewProfile;
+  final String setAdmin;
+  final String unsetAdmin;
+  final String muteMember;
+  final String unmuteMember;
+
+  /// 禁言时长选项：秒数 → 显示名，按表里顺序列出。
+  final Map<int, String> muteDurations;
+
+  /// 剩余时长。
+  final String durationMinutes;
+  final String durationHours;
+  final String durationDays;
+  final String kickMember;
+  final String kickConfirm;
+  final String transferTo;
+  final String transferConfirm;
+
+  // B 期：选择好友
+  final String selectFriendsTitle;
+  final String doneWithCount;
+  final String searchFriends;
+  final String alreadyInGroup;
+  final String inviteToGroup;
+  final String skippedMembers;
+
+  /// 发起群聊的默认群名用它连接「我的昵称、前两位所选的昵称」。
+  final String groupNameSeparator;
+
+  // B 期：群公告
+  final String editNotice;
+  final String publish;
+  final String noticePublishedAt;
+  final String noticeEditTip;
+  final String noticeHint;
+  final String noticePublishTip;
+  final String emptyNotice;
+
+  // B 期：隐私与黑名单
+  final String privacyTitle;
+  final String addMeWhen;
+
+  /// 加好友方式，下标即 `addPolicy`：0 需要验证、1 任何人直接加、2 不允许。
+  final List<String> addPolicyTitles;
+  final List<String> addPolicyTips;
+  final String blocklistTip;
+  final String unblock;
+  final String blockedAt;
+  final String emptyBlocklist;
 }

@@ -19,6 +19,7 @@ dependencies:
   path_provider: ^2.1.6
   audioplayers: ^6.8.1
   video_player: ^2.14.1
+  pinyin: ^3.3.0
 
 dev_dependencies:
   flutter_test:

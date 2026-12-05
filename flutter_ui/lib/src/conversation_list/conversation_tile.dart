@@ -5,6 +5,7 @@ import '../scope.dart';
 import '../strings.dart';
 import '../util/time_format.dart';
 import '../widgets/avatar.dart';
+import '../widgets/group_avatar.dart';
 
 /// 会话的显示名：群用群名（空时「群聊」），单聊优先备注、再昵称、最后 userId。
 String conversationTitle(ImConversation c, ImUiStrings s) {
@@ -45,13 +46,16 @@ class ImConversationTile extends StatelessWidget {
     final tt = Theme.of(context).textTheme;
     final size = theme.avatarSize * 1.2;
 
-    Widget avatar = ImAvatar(
-      id: g?.groupId ?? c.peer.userId,
-      name: title,
-      url: g?.avatarUrl ?? c.peer.avatarUrl,
-      size: size,
-      shape: g != null ? theme.groupAvatarShape : theme.avatarShape,
-    );
+    // 已退群的拉不到成员，直接用单色块。
+    Widget avatar = g != null && !g.quit
+        ? ImGroupAvatar(groupId: g.groupId, name: title, url: g.avatarUrl, size: size)
+        : ImAvatar(
+            id: g?.groupId ?? c.peer.userId,
+            name: title,
+            url: g?.avatarUrl ?? c.peer.avatarUrl,
+            size: size,
+            shape: g != null ? theme.groupAvatarShape : theme.avatarShape,
+          );
     if (unread > 0) {
       avatar = Stack(clipBehavior: Clip.none, children: [
         avatar,
