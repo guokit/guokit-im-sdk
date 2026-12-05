@@ -25,6 +25,7 @@ import '../widgets/page_kit.dart';
 import '../viewer/video_page.dart';
 import 'anchor_target.dart';
 import 'chat_controller.dart';
+import 'cs_status_bar.dart';
 import 'media_actions.dart';
 import 'member_cache.dart';
 
@@ -32,6 +33,7 @@ import 'member_cache.dart';
 ///
 /// - [ImChatPage.conversation]：从会话列表进来；
 /// - [ImChatPage.peer] / [ImChatPage.group]：按对方 userId 或群号直接打开，还没有会话时也能发；
+/// - [ImChatPage.service]：打开客服会话，顶部带接待状态条；
 /// - [ImChatPage.anchor]：打开会话并定位到某条消息（如搜索结果）。
 class ImChatPage extends StatefulWidget {
   ImChatPage.conversation(ImConversation this.conversation, {super.key})
@@ -46,6 +48,9 @@ class ImChatPage extends StatefulWidget {
   ImChatPage.group(String this.groupId, {super.key}) : peerId = null, conversation = null, anchor = null {
     if (groupId!.isEmpty) throw ArgumentError.value(groupId, 'groupId', '不能为空');
   }
+
+  /// 打开客服会话：[serviceId] 是客服主体标识，不传是平台客服。等于 `.peer(csUserId(serviceId))`。
+  factory ImChatPage.service({String? serviceId, Key? key}) => ImChatPage.peer(csUserId(serviceId), key: key);
 
   /// 打开 [message] 所在会话并定位到它：前后各拉一页，往上、往下滑接着拉，拉到最新变回普通聊天；
   /// 期间来新消息只亮「回到最新消息」，发消息前先回到最新。
@@ -388,8 +393,21 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
     )?.showSnackBar(SnackBar(content: Text(msg == null || msg.isEmpty ? s.sendRejected : msg)));
   }
 
+  /// 客服会话的主体标识（平台客服为空串），不是客服会话为 null。有会话看 type，还没有会话看对方 id。
+  String? get _serviceId {
+    final conv = _c?.conversation;
+    if (conv != null) return conv.type == 'service' ? (conv.serviceId ?? '') : null;
+    final p = widget.peerId;
+    return p == null ? null : csServiceId(p);
+  }
+
   String _title(ImUiStrings s) {
     final conv = _c?.conversation;
+    // 客服先判：conversationTitle 没昵称会回退成 @cs。
+    if (_serviceId != null) {
+      final nick = conv?.peer.nickname ?? '';
+      return nick.isNotEmpty ? nick : s.csTitle;
+    }
     if (conv != null) {
       final title = conversationTitle(conv, s);
       final g = conv.group;
@@ -438,6 +456,7 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
       ),
       body: Column(
         children: [
+          if (_serviceId case final sid?) ImCsStatusBar(serviceId: sid, incoming: c.newMessages.stream),
           Expanded(
             child: c.loading
                 ? const Center(child: CircularProgressIndicator())
