@@ -1,4 +1,4 @@
-import { memo, type MouseEvent, type ReactNode } from 'react'
+import { memo, useRef, type MouseEvent, type ReactNode, type TouchEvent } from 'react'
 import type { ImMessage } from '@guokit-dev/im'
 import { useImUi } from '../context'
 import { Avatar } from '../widgets/Avatar'
@@ -47,6 +47,19 @@ export const MessageRow = memo(function MessageRow(p: MessageRowProps) {
       </button>
     )
   }
+  // 触屏长按 500ms 出同一个菜单（窄屏没有悬停条）。
+  const press = useRef<{ t: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null)
+  const touchStart = (e: TouchEvent) => {
+    if (!p.onMenu) return
+    const t = e.touches[0]
+    const x = t.clientX, y = t.clientY
+    press.current = { x, y, t: setTimeout(() => { press.current = null; p.onMenu!(m, x, y) }, 500) }
+  }
+  const touchMove = (e: TouchEvent) => {
+    const c = press.current, t = e.touches[0]
+    if (c && Math.hypot(t.clientX - c.x, t.clientY - c.y) > 10) { clearTimeout(c.t); press.current = null }
+  }
+  const touchEnd = () => { if (press.current) { clearTimeout(press.current.t); press.current = null } }
   const menu = (e: MouseEvent) => {
     if (!p.onMenu) return
     e.preventDefault()
@@ -60,7 +73,7 @@ export const MessageRow = memo(function MessageRow(p: MessageRowProps) {
         {p.showName && !self && <span className="gkim-row__name">{p.senderName}</span>}
         <div className="gkim-row__line">
           {self && status}
-          <div className="gkim-row__bubble" onContextMenu={menu}>
+          <div className="gkim-row__bubble" onContextMenu={menu} onTouchStart={touchStart} onTouchMove={touchMove} onTouchEnd={touchEnd}>
             <MessageContent message={m} localUrl={p.localUrl} progress={p.progress} playing={p.playing}
               onImageClick={p.onImageClick} onVideoClick={p.onVideoClick} onVoiceClick={p.onVoiceClick} />
             {p.hoverBar}

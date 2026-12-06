@@ -2,6 +2,9 @@ import type { ReactNode } from 'react'
 import type { ImRoute } from './navigator'
 import { ImChat } from './chat/ChatPage'
 import { ImConversationList } from './conversation/ConversationList'
+import { ReportDialog } from './menu/Report'
+import { ImageViewer } from './viewer/ImageViewer'
+import { VideoPlayer } from './viewer/VideoPlayer'
 
 /**
  * 路由 → 页面。静态 switch，不用模块副作用登记（包声明了 sideEffects 只含 CSS，登记式会被打包器摇掉）。
@@ -17,6 +20,12 @@ export function renderRoute(route: ImRoute): ReactNode {
       if (t.group) return <ImChat key={`g${t.group}`} group={t.group} />
       return <ImChat key={`p${t.peer}`} peer={t.peer} />
     }
+    case 'report':
+      return <ReportDialog target={route.target} title={route.title} messageIds={route.messageIds} />
+    case 'imageViewer':
+      return <ImageViewer images={route.images} index={route.index} />
+    case 'videoPlayer':
+      return <VideoPlayer message={route.message} />
     default:
       return null
   }

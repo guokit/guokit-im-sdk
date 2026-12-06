@@ -8,3 +8,31 @@
 .gkim-composer__hint { font-size: 12px; color: var(--gkim-text-3); }
 .gkim-page--page .gkim-composer__hint { display: none; }
 .gkim-composer__send { height: 32px; }
+.gkim-composer { position: relative; }
+.gkim-composer__tools { display: flex; gap: 2px; margin-left: -8px; }
+.gkim-composer__tools .gkim-iconbtn { width: 34px; height: 34px; color: var(--gkim-text-2); }
+.gkim-composer__field textarea { min-height: 42px; }
+.gkim-emoji { position: absolute; left: 12px; bottom: 100%; margin-bottom: 4px; z-index: 30; width: 372px; max-width: calc(100% - 24px); display: grid; grid-template-columns: repeat(10, 1fr); gap: 2px; padding: 8px; background: var(--gkim-surface); border: 1px solid var(--gkim-divider); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 23, 42, .16); }
+.gkim-emoji button { height: 34px; padding: 0; border: 0; border-radius: 6px; background: transparent; font-size: 22px; line-height: 1; }
+.gkim-emoji button:hover, .gkim-emoji button:focus-visible { background: var(--gkim-surface-2); }
+.gkim-mention-pick { position: absolute; left: 12px; bottom: 100%; margin: 0 0 4px; z-index: 30; width: 260px; max-height: 280px; overflow-y: auto; list-style: none; padding: 6px; background: var(--gkim-surface); border: 1px solid var(--gkim-divider); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 23, 42, .16); }
+.gkim-mention-pick li { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 8px; border-radius: 6px; cursor: pointer; font-size: 13px; }
+.gkim-mention-pick li[aria-selected="true"], .gkim-mention-pick li:hover { background: var(--gkim-accent-soft); }
+.gkim-mention-pick__all { width: 28px; height: 28px; border-radius: 50%; background: var(--gkim-accent); color: #FFFFFF; display: flex; align-items: center; justify-content: center; }
+.gkim-tray { list-style: none; margin: 0; padding: 4px 0; display: flex; flex-wrap: wrap; gap: 8px; }
+.gkim-tray__item { position: relative; height: 64px; min-width: 64px; max-width: 200px; border-radius: 8px; overflow: hidden; border: 1px solid var(--gkim-divider); background: var(--gkim-surface-2); display: flex; }
+.gkim-tray__item img { width: 64px; height: 64px; object-fit: cover; }
+.gkim-tray__file { display: flex; align-items: center; gap: 6px; padding: 0 28px 0 10px; font-size: 12px; min-width: 0; }
+.gkim-tray__file span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-tray__x { position: absolute; top: 3px; right: 3px; width: 20px; height: 20px; padding: 0; border: 0; border-radius: 10px; background: rgba(15, 23, 42, .6); color: #FFFFFF !important; display: flex; align-items: center; justify-content: center; }
+
+/* 悬停操作条与拖拽遮罩 */
+.gkim-chat__area { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gkim-hoverbar { position: absolute; top: -14px; right: -8px; z-index: 2; display: none; gap: 2px; padding: 2px; background: var(--gkim-surface); border: 1px solid var(--gkim-divider); border-radius: 8px; box-shadow: 0 4px 12px rgba(15, 23, 42, .1); }
+.gkim-row--self .gkim-hoverbar { right: auto; left: -8px; }
+.gkim-row:hover .gkim-hoverbar, .gkim-row:focus-within .gkim-hoverbar { display: flex; }
+.gkim-page--page .gkim-hoverbar { display: none !important; }
+.gkim-hoverbar__btn { width: 28px; height: 28px; padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--gkim-text-2) !important; display: flex; align-items: center; justify-content: center; }
+.gkim-hoverbar__btn:hover { background: var(--gkim-surface-2); color: var(--gkim-text) !important; }
+.gkim-row__bubble { -webkit-touch-callout: none; }
+.gkim-dropmask { position: absolute; inset: 8px; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--gkim-accent); border-radius: 12px; background: color-mix(in srgb, var(--gkim-accent-soft) 85%, transparent); color: var(--gkim-accent); font-size: 15px; font-weight: 500; pointer-events: none; }

@@ -1,44 +1,264 @@
-import { useRef, useState, type KeyboardEvent } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import type { ImFeatures, ImGroupMember } from '@guokit-dev/im'
+import { checkSize, classifyFile, type MediaKind } from '../../core/media'
+import { MentionEditing, type ImMention } from '../../core/mention'
+import { fill } from '../../core/strings'
 import { useImUi } from '../context'
+import type { ImChatTarget } from '../types'
+import { Avatar } from '../widgets/Avatar'
+import { useFeedback } from '../widgets/feedback'
+import { Icon } from '../widgets/Icon'
+import { Menu } from '../widgets/Menu'
+import { EMOJIS } from './emojis'
+
+export interface Attachment {
+  id: number
+  file: File
+  kind: MediaKind
+}
+
+export interface ComposerHandle {
+  /** 拖进聊天区的文件：先进附件条。 */
+  addFiles(files: File[]): void
+}
 
 export interface ComposerProps {
-  /** 发文字；返回后清空输入框。 */
-  onSend: (text: string, at: string[]) => Promise<void> | void
+  /** 发文字（at 是 userId 列表，`@all` 为所有人）。 */
+  onSend: (text: string, at: string[]) => Promise<void>
+  /** 逐个发附件，按附件条顺序。 */
+  onSendFile: (a: Attachment) => Promise<void>
   onTyping?: () => void
   /** 非 null 时禁用输入区并显示提示（已退群）。 */
   disabledHint?: string | null
+  features: ImFeatures | null
+  /** 群成员；非 null 时输入「@」弹出选成员。 */
+  members: readonly ImGroupMember[] | null
+  /** 群主、管理员可以 @所有人。 */
+  canAtAll: boolean
+  target: ImChatTarget | null
 }
 
-/** 输入区：Enter 发送，Shift+Enter 换行，输入法组字中的 Enter 不发送。文本框随内容增高，最多 6 行。 */
-export function Composer({ onSend, onTyping, disabledHint }: ComposerProps) {
-  const { strings: s } = useImUi()
+const MAX_ROWS_PX = 6 * 21 + 8
+let seq = 0
+
+/** 输入区：工具栏（表情、图片 / 视频、文件、「+」）、待发送附件条、@ 选成员、Enter 发送。设计稿 04。 */
+export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(p, ref) {
+  const { im, strings: s, moreItems } = useImUi()
+  const { toast } = useFeedback()
   const [text, setText] = useState('')
+  const [tray, setTray] = useState<Attachment[]>([])
+  const [emoji, setEmoji] = useState(false)
+  const [more, setMore] = useState<{ x: number; y: number } | null>(null)
+  const [mention, setMention] = useState<{ at: number; q: string; i: number } | null>(null)
+  const [busy, setBusy] = useState(false)
+  const closeMore = useCallback(() => setMore(null), [])
   const ta = useRef<HTMLTextAreaElement>(null)
-  if (disabledHint) return <div className="gkim-composer gkim-composer--disabled">{disabledHint}</div>
-  const send = async () => {
-    const t = text.trim()
-    if (!t) return
-    setText('')
-    await onSend(t, [])
-    ta.current?.focus()
+  const media = useRef<HTMLInputElement>(null)
+  const anyFile = useRef<HTMLInputElement>(null)
+  const mentions = useMemo(() => new MentionEditing(), [])
+  const f = p.features
+  const canImage = true
+  const canVideo = (f?.videoMaxMb ?? 0) > 0
+  const canFile = (f?.fileMaxMb ?? 0) > 0
+
+  // 文本框随内容增高，最多 6 行（有意不同：Flutter 是 5 行，宽屏多一行）。
+  useLayoutEffect(() => {
+    const el = ta.current
+    if (!el) return
+    el.style.height = 'auto'
+    el.style.height = `${Math.min(el.scrollHeight, MAX_ROWS_PX)}px`
+  }, [text])
+
+  const addFiles = (files: File[]) => {
+    if (!f) return
+    const ok: Attachment[] = []
+    for (const file of files) {
+      let kind = classifyFile(file)
+      // 站点没开视频时视频按文件发。
+      if (kind === 'video' && !canVideo) kind = 'file'
+      const issue = checkSize(file, kind, f)
+      if (issue) { toast(issue.reason === 'disabled' ? s.fileNotAllowed : fill(s.fileTooLarge, { mb: issue.maxMb })); continue }
+      ok.push({ id: ++seq, file, kind })
+    }
+    if (ok.length) setTray((t) => [...t, ...ok])
   }
+  useImperativeHandle(ref, () => ({ addFiles }))
+
+  // 附件条里图片的缩略图。
+  const thumbs = useMemo(() => new Map<number, string>(), [])
+  useEffect(() => {
+    for (const [id, url] of thumbs) if (!tray.some((a) => a.id === id)) { URL.revokeObjectURL(url); thumbs.delete(id) }
+  }, [tray, thumbs])
+  useEffect(() => () => { for (const url of thumbs.values()) URL.revokeObjectURL(url) }, [thumbs])
+  const thumb = (a: Attachment) => {
+    let u = thumbs.get(a.id)
+    if (!u) { u = URL.createObjectURL(a.file); thumbs.set(a.id, u) }
+    return u
+  }
+
+  const candidates = useMemo(() => {
+    if (!mention || !p.members) return []
+    const q = mention.q.toLowerCase()
+    const me = im.currentUserId
+    const list: ImMention[] = []
+    if (p.canAtAll && !q) list.push({ userId: '@all', name: s.atAll })
+    for (const m of p.members) {
+      if (m.userId === me) continue
+      if (q && !m.nickname.toLowerCase().includes(q) && !m.userId.toLowerCase().includes(q)) continue
+      list.push({ userId: m.userId, name: m.nickname || m.userId })
+      if (list.length >= 50) break
+    }
+    return list
+  }, [mention, p.members, p.canAtAll, im, s])
+
+  const pickMention = (m: ImMention) => {
+    if (!mention) return
+    const el = ta.current
+    // 先删掉「@」后面打的筛选词，再把「@」换成「@昵称 」。
+    const base = text.slice(0, mention.at + 1) + text.slice(mention.at + 1 + mention.q.length)
+    const r = mentions.insert({ text: base, cursor: mention.at + 1 }, mention.at, m)
+    setText(r.text)
+    setMention(null)
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(r.cursor, r.cursor) })
+  }
+
+  const onChange = (value: string, cursor: number) => {
+    const fixed = mentions.onChanged(text, { text: value, cursor })
+    setText(fixed.text)
+    if (fixed.text !== value) requestAnimationFrame(() => ta.current?.setSelectionRange(fixed.cursor, fixed.cursor))
+    p.onTyping?.()
+    if (!p.members) return
+    // 光标前最近一个「@」到光标之间没有空白，就当成在选成员。
+    const before = fixed.text.slice(0, fixed.cursor)
+    const at = before.lastIndexOf('@')
+    if (at >= 0 && !/\s/.test(before.slice(at + 1)) && (mention || fixed.text.length > text.length)) {
+      setMention({ at, q: before.slice(at + 1), i: 0 })
+    } else if (mention) setMention(null)
+  }
+
+  const send = async () => {
+    if (busy) return
+    const t = text.trim()
+    if (!t && !tray.length) return
+    setBusy(true)
+    const files = tray
+    const at = mentions.atIds(text)
+    setTray([])
+    setText('')
+    mentions.clear()
+    try {
+      for (const a of files) await p.onSendFile(a)
+      if (t) await p.onSend(t, at)
+    } finally {
+      setBusy(false)
+      ta.current?.focus()
+    }
+  }
+
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    if (mention && candidates.length) {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault()
+        const d = e.key === 'ArrowDown' ? 1 : -1
+        setMention({ ...mention, i: (mention.i + d + candidates.length) % candidates.length })
+        return
+      }
+      if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); pickMention(candidates[mention.i]); return }
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setMention(null); return }
+    }
+    // 输入法组字中的 Enter 是上屏，不发送（Safari 组字结束那一下 keyCode 是 229）。
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing && e.keyCode !== 229) {
       e.preventDefault()
       void send()
     }
   }
+
+  const onPaste = (e: ClipboardEvent) => {
+    const files = Array.from(e.clipboardData.files)
+    if (!files.length) return
+    e.preventDefault()
+    addFiles(files)
+  }
+
+  const insertEmoji = (x: string) => {
+    const el = ta.current
+    const a = el?.selectionStart ?? text.length, b = el?.selectionEnd ?? text.length
+    const next = text.slice(0, a) + x + text.slice(b)
+    setText(next)
+    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + x.length, a + x.length) })
+  }
+
+  const onEmojiKey = (e: KeyboardEvent<HTMLDivElement>) => {
+    const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
+    const i = btns.indexOf(document.activeElement as HTMLButtonElement)
+    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 10, ArrowUp: -10 }[e.key]
+    if (step) { e.preventDefault(); btns[Math.min(btns.length - 1, Math.max(0, i + step))]?.focus() }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEmoji(false); ta.current?.focus() }
+  }
+
+  if (p.disabledHint) return <div className="gkim-composer gkim-composer--disabled">{p.disabledHint}</div>
+
+  const accept = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', ...(canVideo ? ['video/mp4', 'video/quicktime'] : [])].join(',')
   return (
-    <div className="gkim-composer">
+    <div className="gkim-composer" onPaste={onPaste}>
+      {emoji && (
+        <div className="gkim-emoji" role="dialog" aria-label={s.emoji} onKeyDown={onEmojiKey}>
+          {EMOJIS.map((x) => <button key={x} type="button" onClick={() => insertEmoji(x)}>{x}</button>)}
+        </div>
+      )}
+      {mention && candidates.length > 0 && (
+        <ul className="gkim-mention-pick" role="listbox" aria-label={s.mentionTitle}>
+          {candidates.map((m, i) => (
+            <li key={m.userId} role="option" aria-selected={i === mention.i}
+              onMouseDown={(e) => { e.preventDefault(); pickMention(m) }}>
+              {m.userId === '@all' ? <span className="gkim-mention-pick__all"><Icon name="group" size={16} /></span>
+                : <Avatar id={m.userId} name={m.name} url={p.members?.find((x) => x.userId === m.userId)?.avatarUrl} size={28} />}
+              <span>{m.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="gkim-composer__tools">
+        <button type="button" className="gkim-iconbtn" aria-label={s.emoji} aria-expanded={emoji}
+          onClick={() => setEmoji((v) => !v)}><Icon name="emoji" /></button>
+        {canImage && <button type="button" className="gkim-iconbtn" aria-label={s.sendImageOrVideo} onClick={() => media.current?.click()}><Icon name="image" /></button>}
+        {canFile && <button type="button" className="gkim-iconbtn" aria-label={s.sendFile} onClick={() => anyFile.current?.click()}><Icon name="file" /></button>}
+        {moreItems.length > 0 && p.target && (
+          <button type="button" className="gkim-iconbtn" aria-label={s.more} aria-haspopup="menu"
+            onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.top - 8 }) }}><Icon name="plus" /></button>
+        )}
+        <input ref={media} type="file" hidden multiple accept={accept}
+          onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+        <input ref={anyFile} type="file" hidden multiple
+          onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
+      </div>
+      {tray.length > 0 && (
+        <ul className="gkim-tray" aria-label="附件">
+          {tray.map((a) => (
+            <li key={a.id} className="gkim-tray__item">
+              {a.kind === 'image' ? <img src={thumb(a)} alt="" /> : <span className="gkim-tray__file"><Icon name={a.kind === 'video' ? 'play' : 'file'} size={18} /><span>{a.file.name}</span></span>}
+              <button type="button" className="gkim-tray__x" aria-label={`${s.removeAttachment} ${a.file.name}`}
+                onClick={() => setTray((t) => t.filter((x) => x.id !== a.id))}><Icon name="close" size={12} /></button>
+            </li>
+          ))}
+        </ul>
+      )}
       <label className="gkim-composer__field">
         <span className="gkim-sr-only">{s.inputPlaceholder}</span>
         <textarea ref={ta} rows={1} value={text} placeholder={s.inputPlaceholder}
-          onChange={(e) => { setText(e.target.value); onTyping?.() }} onKeyDown={onKey} />
+          aria-autocomplete={p.members ? 'list' : undefined} aria-expanded={p.members ? !!mention : undefined}
+          onChange={(e) => onChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+          onKeyDown={onKey} onBlur={() => setMention(null)} />
       </label>
       <div className="gkim-composer__foot">
         <span className="gkim-composer__hint">{s.enterToSend}</span>
-        <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send" disabled={!text.trim()} onClick={send}>{s.send}</button>
+        <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send"
+          disabled={busy || (!text.trim() && !tray.length)} onClick={send}>{s.send}</button>
       </div>
+      {more && p.target && (
+        <Menu x={more.x} y={more.y} onClose={closeMore} label={s.more}
+          entries={moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => it.onClick(p.target!) }))} />
+      )}
     </div>
   )
-}
+})

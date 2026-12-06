@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import type { ImConversation, ImGroupMember, ImMessage } from '@guokit-dev/im'
+import { ImApiError, type ImConversation, type ImGroupMember, type ImMessage } from '@guokit-dev/im'
 import { ChatController, type ChatSnapshot, type ChatTarget } from '../../core/chatController'
 import { conversationTitle } from '../../core/format'
-import { ObjectUrlRegistry } from '../../core/media'
+import { ObjectUrlRegistry, readVideoMeta } from '../../core/media'
 import { MemberCache } from '../../core/memberCache'
 import { useImUi } from '../context'
 import { useNavContext } from '../navigator'
 import { useFeedback } from '../widgets/feedback'
 import { Icon } from '../widgets/Icon'
 import { Page } from '../widgets/Page'
-import { Composer } from './Composer'
+import { Composer, type Attachment, type ComposerHandle } from './Composer'
+import { Menu, type MenuEntry } from '../widgets/Menu'
+import { fill } from '../../core/strings'
 import { MessageList } from './MessageList'
 import { MessageRow } from './MessageRow'
 
@@ -74,6 +76,7 @@ export function ImChat(props: ImChatProps) {
     return () => { m.dispose(); setMembers(null) }
   }, [im, groupId])
   const memberMap = useSyncExternalStore(members?.subscribe ?? noSub, members?.getSnapshot ?? (() => EMPTY_MEMBERS))
+  const memberList = useMemo(() => [...memberMap.values()], [memberMap])
 
   // 本页发出的图的本地预览。
   const urls = useMemo(() => new ObjectUrlRegistry(), [])
@@ -137,12 +140,96 @@ export function ImChat(props: ImChatProps) {
     }
   }, [ctl, toast, s])
 
+  const sendFile = useCallback(async (a: Attachment) => {
+    if (!ctl) return
+    try {
+      let m: ImMessage
+      if (a.kind === 'image') m = await ctl.sendImage(a.file)
+      else if (a.kind === 'video') {
+        // 读不出宽高或时长的视频按文件发。
+        const meta = await readVideoMeta(a.file)
+        m = meta ? await ctl.sendVideo(a.file, meta) : await ctl.sendFile(a.file, a.file.name)
+      } else m = await ctl.sendFile(a.file, a.file.name)
+      scrollToLatest.current?.()
+      if (m.status === 'rejected') toast(m.errorMessage || s.sendRejected)
+    } catch (e) {
+      toast(e instanceof RangeError ? e.message : s.operationFailed)
+    }
+  }, [ctl, toast, s])
+
+  // 拖文件进聊天区：整块遮罩，松手进附件条。
+  const composer = useRef<ComposerHandle>(null)
+  const [dragging, setDragging] = useState(false)
+  const depth = useRef(0)
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes('Files')
+  const dropProps = snap.quit ? {} : {
+    onDragEnter: (e: React.DragEvent) => { if (!hasFiles(e)) return; e.preventDefault(); depth.current++; setDragging(true) },
+    onDragOver: (e: React.DragEvent) => { if (hasFiles(e)) e.preventDefault() },
+    onDragLeave: () => { if (--depth.current <= 0) { depth.current = 0; setDragging(false) } },
+    onDrop: (e: React.DragEvent) => {
+      if (!hasFiles(e)) return
+      e.preventDefault()
+      depth.current = 0
+      setDragging(false)
+      composer.current?.addFiles(Array.from(e.dataTransfer.files))
+    },
+  }
+
+  // 消息菜单：悬停条「更多」与右键共用，口径同 Flutter 长按菜单。
+  const [menu, setMenu] = useState<{ m: ImMessage; x: number; y: number } | null>(null)
+  const closeMenu = useCallback(() => setMenu(null), [])
+  const { menuItems } = useImUi()
+  const recallMinutes = snap.features?.recallMinutes ?? 0
+  const entriesFor = useCallback((m: ImMessage): MenuEntry[] => {
+    const out: MenuEntry[] = []
+    if (m.type === 'text') {
+      out.push({ label: s.copy, icon: <Icon name="copy" size={16} />, onSelect: () => {
+        navigator.clipboard?.writeText(typeof m.content.text === 'string' ? m.content.text : '')
+          .then(() => toast(s.copied), () => toast(s.operationFailed))
+      } })
+    }
+    // 撤回入口：自己的已确认消息、站点开了撤回、没超时限（服务端仍会再判）。
+    if (m.isSelf && m.id !== null && m.status === 'sent' && recallMinutes > 0 && Date.now() - m.createdAt < recallMinutes * 60_000) {
+      out.push({ label: s.recall, icon: <Icon name="recall" size={16} />, onSelect: () => {
+        ctl?.recall(m).catch((e) => toast(e instanceof ImApiError && e.message ? e.message : s.operationFailed))
+      } })
+    }
+    if (!m.isSelf && m.id !== null) {
+      out.push({ label: s.report, icon: <Icon name="report" size={16} />, onSelect: () => {
+        nav.open({ name: 'report', target: m.from, title: s.report, messageIds: [m.id!] })
+      } })
+    }
+    for (const it of menuItems?.(m) ?? []) out.push({ label: it.label, icon: it.icon, onSelect: () => it.onClick(m) })
+    return out
+  }, [s, toast, recallMinutes, ctl, nav, menuItems])
+  const onMenu = useCallback((m: ImMessage, x: number, y: number) => {
+    if (entriesFor(m).length) setMenu({ m, x, y })
+  }, [entriesFor])
+  const hoverBar = (m: ImMessage) => {
+    const all = entriesFor(m)
+    if (!all.length || m.status !== 'sent') return null
+    return (
+      <div className="gkim-hoverbar" role="toolbar" aria-label={s.more}>
+        {all.slice(0, 2).map((e, i) => (
+          <button key={i} type="button" className="gkim-hoverbar__btn" aria-label={e.label} title={e.label} onClick={e.onSelect}>{e.icon}</button>
+        ))}
+        {all.length > 2 && (
+          <button type="button" className="gkim-hoverbar__btn" aria-label={s.more} title={s.more} aria-haspopup="menu"
+            onClick={(ev) => { const r = ev.currentTarget.getBoundingClientRect(); setMenu({ m, x: r.left, y: r.bottom + 4 }) }}>
+            <Icon name="more" size={16} />
+          </button>
+        )}
+      </div>
+    )
+  }
+
   const peerReadSeq = snap.peerReadSeq
   const renderRow = (m: ImMessage) => (
     <MessageRow message={m} senderName={nameOf(m.from)} senderAvatarUrl={avatarOf(m.from)} showName={isGroup}
       read={m.isSelf && peerReadSeq !== null && m.seq !== null ? m.seq <= peerReadSeq : null}
       localUrl={urls.get(m.clientMsgId)} progress={snap.progress[m.clientMsgId]} playing={playing === m.clientMsgId}
-      onResend={onResend} onAvatarClick={onAvatar} onImageClick={onImage} onVideoClick={onVideo} onVoiceClick={onVoice} />
+      onResend={onResend} onAvatarClick={onAvatar} onImageClick={onImage} onVideoClick={onVideo} onVoiceClick={onVoice}
+      onMenu={onMenu} hoverBar={hoverBar(m)} />
   )
 
   // 标题：会话快照里的人数要等下次列表同步才变，有成员缓存（没到上限）时用实数；已退群不显示人数。
@@ -163,10 +250,16 @@ export function ImChat(props: ImChatProps) {
     <Page className="gkim-chat" scroll={false} actions={actions}
       title={<>{title}{count !== null && <span className="gkim-chat__count">（{count}）</span>}
         {!isGroup && snap.peerTyping && <span className="gkim-chat__sub">{s.typing}</span>}</>}
-      footer={<Composer onSend={send} onTyping={() => ctl?.typing()} disabledHint={snap.quit ? s.notInGroup : null} />}>
-      {snap.loading || !ctl
-        ? <div className="gkim-loading"><span className="gkim-msglist__spinner" role="img" aria-label="…" /></div>
-        : <MessageList ctl={ctl} snap={snap} isGroup={isGroup} nameOf={nameOf} renderRow={renderRow} scrollRef={scrollToLatest} />}
+      footer={<Composer ref={composer} onSend={send} onSendFile={sendFile} onTyping={() => ctl?.typing()}
+        disabledHint={snap.quit ? s.notInGroup : null} features={snap.features}
+        members={isGroup ? memberList : null} canAtAll={(conv?.group?.role ?? 0) >= 1} target={ctl?.target ?? null} />}>
+      <div className="gkim-chat__area" {...dropProps}>
+        {snap.loading || !ctl
+          ? <div className="gkim-loading"><span className="gkim-msglist__spinner" role="img" aria-label="…" /></div>
+          : <MessageList ctl={ctl} snap={snap} isGroup={isGroup} nameOf={nameOf} renderRow={renderRow} scrollRef={scrollToLatest} />}
+        {dragging && <div className="gkim-dropmask">{fill(s.dropToSend, { name: title })}</div>}
+      </div>
+      {menu && <Menu entries={entriesFor(menu.m)} x={menu.x} y={menu.y} onClose={closeMenu} />}
     </Page>
   )
 }

@@ -316,6 +316,10 @@ export interface ImUiStrings {
   /** 导航条「消息」。 */
   navMessages: string
   selectConversation: string
+  /** 站点没开放这一类文件。 */
+  fileNotAllowed: string
+  /** 图片预览的张数，`{n}` 当前第几张、`{total}` 共几张。 */
+  imageIndex: string
 }
 
 export const defaultStrings: ImUiStrings = {
@@ -591,6 +595,8 @@ export const defaultStrings: ImUiStrings = {
   openOriginal: "在新标签页打开原图",
   navMessages: "消息",
   selectConversation: "选择一个会话开始聊天",
+  fileNotAllowed: "站点未开放发送这类文件",
+  imageIndex: "{n} / {total}",
 }
 
 /** 浅合并：传了的键整体覆盖（数组、对象也是整个替换）。 */

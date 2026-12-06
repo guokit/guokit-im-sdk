@@ -1,0 +1,23 @@
+/* 举报与表单件 */
+.gkim-report .gkim-page__body { padding: 0 20px; gap: 12px; }
+.gkim-report__reasons { margin: 0; padding: 0; border: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.gkim-choice { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border: 1px solid var(--gkim-border); border-radius: 8px; cursor: pointer; font-size: 14px; }
+.gkim-choice input { accent-color: var(--gkim-accent); margin: 0; }
+.gkim-choice--on { border-color: var(--gkim-accent); background: var(--gkim-accent-soft); }
+.gkim-check { display: flex; align-items: center; gap: 8px; font-size: 14px; cursor: pointer; }
+.gkim-check input { accent-color: var(--gkim-accent); width: 16px; height: 16px; margin: 0; }
+.gkim-page--page.gkim-report .gkim-page__body { padding: 16px; }
+
+/* 图片 / 视频预览 */
+.gkim-viewer { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.gkim-viewer__bar { height: 56px; flex-shrink: 0; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 20px; }
+.gkim-viewer__count { flex: 1; font-size: 14px; color: rgba(255, 255, 255, .8); }
+.gkim-viewer__btn { width: 40px; height: 40px; border: 0; border-radius: 8px; background: transparent; color: #FFFFFF !important; display: inline-flex; align-items: center; justify-content: center; }
+.gkim-viewer__btn:hover { background: rgba(255, 255, 255, .12); }
+.gkim-viewer__stage { position: relative; flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.gkim-viewer__stage img { max-width: 90%; max-height: 90%; object-fit: contain; transition: transform .15s ease; user-select: none; cursor: zoom-in; }
+.gkim-viewer__stage video { max-width: 92%; max-height: 92%; background: #000; }
+.gkim-viewer__nav { position: absolute; top: 50%; transform: translateY(-50%); width: 48px; height: 48px; border: 0; border-radius: 24px; background: rgba(255, 255, 255, .14); color: #FFFFFF !important; display: flex; align-items: center; justify-content: center; }
+.gkim-viewer__nav--prev { left: 24px; }
+.gkim-viewer__nav--next { right: 24px; }
+.gkim-viewer__nav--next svg { transform: rotate(180deg); }
