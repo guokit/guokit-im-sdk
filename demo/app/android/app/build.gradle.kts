@@ -10,7 +10,8 @@ plugins {
 // 不存在时退回 debug 签名，没有 keystore 的机器照样能构建。key.properties 与 keystore 都不入库，见 demo/README.md。
 val keystorePropertiesFile = rootProject.file("key.properties")
 val keystoreProperties = Properties().apply {
-    if (keystorePropertiesFile.exists()) keystorePropertiesFile.inputStream().use { load(it) }
+    // 按 UTF-8 读：load(InputStream) 按 ISO-8859-1 解码，storeFile 路径里有中文会读成乱码
+    if (keystorePropertiesFile.exists()) keystorePropertiesFile.reader(Charsets.UTF_8).use { load(it) }
 }
 val hasReleaseKeystore = keystorePropertiesFile.exists()
 
