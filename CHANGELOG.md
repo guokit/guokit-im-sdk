@@ -14,7 +14,7 @@ React UI 组件 A 期：新包 `@guokit-dev/im-react`。服务端无改动，需
   - 换皮：纯 CSS + CSS 变量，`theme` 属性写成 `.gkim-root` 的行内变量，宿主 CSS 也能覆盖；样式整体包在 `@layer gkim`，宿主有 Tailwind 时不串；类名 `gkim-` 前缀 BEM，算公开 API
   - 插槽：`messageRenderers`、`moreItems`、`menuItems`；文案 `strings` 浅合并，键名同 Flutter `ImUiStrings`
   - 零运行时依赖；产物带 `'use client'`，import 不碰 `window`，可用于 Next.js；浏览器下限 Chrome / Edge 111、Safari 16.4、Firefox 113
-- **演示**：新增 `demo/web/` React 演示客户端（Vite），选账号登录、整页工作区；右上角演示条切换账号、换主色、窄屏 390；「+」菜单「发商品」演示宿主扩展。复用 `demo/server`，构建产物也能交给 `DEMO_STATIC` 托管
+- **演示**：新增 `demo/web/` React 演示客户端（Vite），选账号登录、整页工作区；右上角演示条切换账号、换主色、窄屏 390；「+」菜单「发商品」演示宿主扩展。复用 `demo/server`，构建产物也能交给 `DEMO_STATIC` 托管；Chrome 宽屏与 390 窄屏端到端实测收发、撤回、举报、群 @、会话操作、粘贴截图、拖文件、超限拦截与换主色
 - 文档：新增 `react/README.md`；根 README、`demo/README.md`、接入文档 §11、`llms.txt`、`llms-full.txt`、Skill 同步
 
 ## v0.26.0 — 2026-12-06
