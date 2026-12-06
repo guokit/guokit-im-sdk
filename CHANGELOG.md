@@ -2,6 +2,14 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.29.2 — 2026-12-06
+
+React UI 组件补丁：会话内搜索侧栏的两处布局。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.2，与 0.25.2 相同）。
+
+- **React UI** `@guokit-dev/im-react` 0.29.2（peer 仍为 `@guokit-dev/im` ≥ 0.29.0 且 < 1）：
+  - 单页组件模式下会话内搜索侧栏打开时，`.gkim-root` 加 `gkim-root--side` 类并默认右侧让出 360px，宿主放在 `GuokitImUi` 里的聊天（本人气泡、发送按钮）不再被侧栏挡住；宿主不要时覆盖成 `padding-right: 0`
+  - 窄屏从会话内搜索打开锚点聊天后把窗口拉宽（桌面拖窗口、平板旋转），聊天提到主区、会话内搜索留在旁边的侧栏，不再变成 360px 宽的模态抽屉
+
 ## v0.29.1 — 2026-12-06
 
 React UI 组件补丁：会话内搜索与锚点模式的三处体验问题。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.1，与 0.25.2 相同）。
