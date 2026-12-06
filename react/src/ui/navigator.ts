@@ -47,6 +47,8 @@ export type ImRoute =
   | { name: 'search' }
   /** 会话内搜索：抽屉。`keyword` 是从全局搜索带过来的关键词，带了就立即搜。 */
   | { name: 'convSearch'; conversationId: number; title: string; keyword?: string }
+  /** 选择会话：把 `userId`（好友）的个人名片推荐过去（资料卡「推荐给朋友」）。对话框，窄屏整页。 */
+  | { name: 'pickConversation'; userId: string }
 
 export type ImRouteName = ImRoute['name']
 
@@ -78,6 +80,7 @@ export const routePlacement: Record<ImRouteName, ImPlacement> = {
   selectFriends: 'dialog',
   search: 'list',
   convSearch: 'drawer',
+  pickConversation: 'dialog',
 }
 
 export interface NavState {

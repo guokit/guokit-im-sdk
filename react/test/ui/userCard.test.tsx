@@ -3,7 +3,7 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { GuokitImUi, ImChat, ImPrivacy } from '../../src'
-import { ImNewFriends } from '../../src/ui/contacts'
+import { ImNewFriends, ImUserCard } from '../../src/ui/contacts'
 import { at, convRaw, fail, flush, loggedInIm, mockResizeObserver, ok, type FakePlatform } from '../helpers/fakeIm'
 
 afterEach(cleanup)
@@ -101,5 +101,56 @@ test('新的朋友：收到的有推荐人时显示「通过 X 的名片」，�
   const vias = screen.getAllByText('通过 王磊 的名片', { exact: true })
   expect(vias).toHaveLength(1)
   expect(vias[0].closest('[role="tabpanel"]')!.getAttribute('aria-label')).toBe('收到的')
+  im.dispose()
+})
+
+/** 好友冯雪的资料卡；会话：单聊林晓、项目群、客服。 */
+async function recommend(post: (b: any) => ReturnType<typeof ok>) {
+  const r = await loggedInIm([
+    convRaw({ conversation_id: 1 }),
+    convRaw({ conversation_id: 2, type: 'group', peer: null, group: { group_id: 'g1', name: '项目群', member_count: 3, role: 0 } }),
+    convRaw({ conversation_id: 3, type: 'service', peer: { user_id: '@cs', nickname: '' } }),
+  ])
+  const friend = (id: string, nickname: string) => ({ user_id: id, nickname, avatar_url: '', remark: '', group_ids: [], mutual: true, created_at: at })
+  r.p.routes['GET /friends'] = () => ok({ items: [friend('u2', '林晓'), friend('u3', '冯雪')], next_cursor: '' })
+  r.p.routes['GET /friend-groups'] = () => ok({ items: [] })
+  const sent: any[] = []
+  r.p.routes['POST /messages'] = (req) => { const b = JSON.parse(req.body!); sent.push(b); return post(b) }
+  render(<GuokitImUi im={r.im}><ImUserCard userId="u3" /></GuokitImUi>)
+  await act(flush)
+  fireEvent.click(screen.getByRole('button', { name: '更多' }))
+  fireEvent.click(screen.getByRole('menuitem', { name: '推荐给朋友' }))
+  await act(flush)
+  return { ...r, sent }
+}
+
+test('资料卡「推荐给朋友」：选择会话不含客服，搜群名，确认后发名片到群并提示「已发送」', async () => {
+  const { im, sent } = await recommend((b) => ok({ id: 5, conversation_id: 2, seq: 1, from: 'u1', group_id: 'g1', type: b.type, content: b.content, client_msg_id: b.client_msg_id, created_at: at }))
+  const list = screen.getByRole('list', { name: '选择会话' })
+  expect(list.textContent).toContain('林晓')
+  expect(list.textContent).toContain('项目群')
+  expect(list.textContent).not.toContain('客服')
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索' }), { target: { value: '项目' } })
+  expect(screen.getAllByRole('listitem').map((e) => e.textContent)).toEqual([expect.stringContaining('项目群')])
+  fireEvent.click(screen.getByRole('button', { name: /项目群/ }))
+  await act(flush)
+  expect(screen.getByRole('alertdialog').textContent).toContain('把 冯雪 的名片发给 项目群？')
+  fireEvent.click(screen.getByRole('button', { name: '确定' }))
+  for (let i = 0; i < 3; i++) await act(flush)
+  expect(sent.map((b) => [b.group_id, b.type, b.content])).toEqual([['g1', 'user_card', { user_id: 'u3' }]])
+  expect(screen.getByText('已发送')).toBeTruthy()
+  expect(screen.queryByRole('dialog', { name: '选择会话' })).toBeNull()
+  im.dispose()
+})
+
+test('推荐被拒：提示服务端原因，选择会话不关', async () => {
+  const { im, sent } = await recommend(() => fail('IM_BLOCKED', '对方已把你加入黑名单'))
+  fireEvent.click(screen.getByRole('button', { name: /林晓/ }))
+  await act(flush)
+  fireEvent.click(screen.getByRole('button', { name: '确定' }))
+  for (let i = 0; i < 3; i++) await act(flush)
+  expect(sent.map((b) => [b.to, b.type])).toEqual([['u2', 'user_card']])
+  expect(screen.getByText('对方已把你加入黑名单')).toBeTruthy()
+  expect(screen.getByRole('dialog', { name: '选择会话' })).toBeTruthy()
   im.dispose()
 })

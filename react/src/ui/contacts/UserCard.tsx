@@ -53,6 +53,7 @@ export function ImUserCard({ userId, cardMessageId }: ImUserCardProps) {
     try { await f(); return true } catch (e) { toast(errorText(e, s.operationFailed)); return false }
   }
   const entries: MenuEntry[] = [
+    ...(friend ? [{ label: s.recommendToFriend, onSelect: () => nav.open({ name: 'pickConversation', userId }) }] : []),
     {
       label: s.blockUser,
       onSelect: async () => {

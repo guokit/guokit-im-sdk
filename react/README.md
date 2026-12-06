@@ -71,7 +71,7 @@ export function MessagesPage() {
 | `ImChat` | 聊天页。目标五选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）、`service`（客服主体，空串是平台客服，0.29.0 起）、`anchor`（定位到这条消息，可同时带 `conversation`，0.29.0 起）；传空或多传同步抛 `TypeError` |
 | `ImSearch` | 全局搜索（0.29.0 起）。props：`onCancel()`，单独放时必须传（`ImWorkspace` 里不传则回会话列表） |
 | `ImContacts` | 通讯录。props：`onSelect(userId)`，不传时打开内置资料卡 |
-| `ImUserCard` | 资料卡。props：`userId`、`cardMessageId`（可选，0.30.0 起：从聊天里的个人名片点开时传那条名片消息的 id，陌生人形态加好友时随申请带上，对方能看到推荐人）；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
+| `ImUserCard` | 资料卡。好友形态「…」菜单里有「推荐给朋友」（0.30.0 起：选一个最近会话，确认后把这位好友的个人名片发过去，客服会话不在候选里）。props：`userId`、`cardMessageId`（可选，0.30.0 起：从聊天里的个人名片点开时传那条名片消息的 id，陌生人形态加好友时随申请带上，对方能看到推荐人）；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
 | `ImGroupInfo` | 群资料。props：`groupId` |
 | `ImPrivacy` | 隐私：加好友方式、「允许通过名片添加我」（0.30.0 起）与黑名单 |
 | `ImUnreadBadge` | 总未读角标，放宿主自己的导航上 |
@@ -79,7 +79,7 @@ export function MessagesPage() {
 
 单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target, opened)`，由宿主决定去哪。`opened` 是原始打开目标（0.29.0 起）：从搜索结果来的带 `anchor`，宿主照原样传给 `<ImChat anchor={opened.anchor} />` 就能定位；客服会话带 `service`。单页组件里打开的资料卡、群资料、新的朋友、群成员等页面以右侧抽屉或对话框浮在 `GuokitImUi` 里，不用宿主接路由；要开聊天时回调 `onOpenConversation`。会话内搜索的抽屉不盖遮罩（宽 360px，贴 `GuokitImUi` 右边），方便同时看宿主打开的聊天；它打开期间 `.gkim-root` 带 `gkim-root--side` 类、默认 `padding-right: 360px` 让出宽度（0.29.2 起），宿主自己排版时可以覆盖成 0 并按这个类名处理。`GuokitImUi` 很窄（如手机宽）或里面同时放了 `ImWorkspace` 时，建议覆盖成 0，免得宿主内容被挤窄、`ImWorkspace` 跨过 768px 断点。
 
-路由（`ImRoute`，0.30.0 起）：`userCard` 多一个可选 `cardMessageId`；`selectFriends` 多一个 `onPick`，**只供组件内部用**（发个人名片时单选好友），宿主别传。
+路由（`ImRoute`，0.30.0 起）：新增 `pickConversation`（`{ name: 'pickConversation', userId }`，选择会话推荐 `userId` 的名片，对话框）；`userCard` 多一个可选 `cardMessageId`；`selectFriends` 多一个 `onPick`，**只供组件内部用**（发个人名片时单选好友），宿主别传。
 
 Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()`、`useFriends()`（好友快照，`friendsChanged` 时刷新）、`useImNavigator()`（`open(route)` / `back()` / `close()`，`ImWorkspace` 内用）。
 
