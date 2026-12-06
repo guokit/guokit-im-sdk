@@ -16,9 +16,9 @@
 .gkim-privacy__opt-title { font-size: 14px; font-weight: 500; }
 .gkim-privacy__opt-tip { font-size: 12px; color: var(--gkim-text-2); }
 .gkim-privacy__empty { padding: 32px 0; }
-.gkim-row { width: 100%; height: 50px; padding: 0 16px; border: 0; background: var(--gkim-surface); display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; color: var(--gkim-text-3) !important; }
-.gkim-row > .gkim-grow { color: var(--gkim-text); }
-.gkim-row__value { font-size: 13px; color: var(--gkim-text-2); }
+.gkim-privacy__row { width: 100%; height: 50px; padding: 0 16px; border: 0; background: var(--gkim-surface); display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; color: var(--gkim-text-3) !important; }
+.gkim-privacy__row > .gkim-grow { color: var(--gkim-text); }
+.gkim-privacy__row-value { font-size: 13px; color: var(--gkim-text-2); }
 .gkim-blocklist { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
 .gkim-page--page .gkim-blocklist { max-height: none; background: var(--gkim-surface); }
 .gkim-blocklist__row { height: 64px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--gkim-divider); }

@@ -1,6 +1,6 @@
 /* 消息搜索：列表栏的搜索入口、全局搜索（设计稿 18）、会话内搜索抽屉（设计稿 19） */
 .gkim-search__entry { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--gkim-surface-2); display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--gkim-text-3) !important; text-align: left; }
-.gkim-search__entrybar { flex-shrink: 0; padding: 8px 16px; }
+.gkim-search__entrybar { flex-shrink: 0; display: flex; padding: 8px 16px; }
 
 .gkim-search { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--gkim-surface); }
 .gkim-search__head { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; }

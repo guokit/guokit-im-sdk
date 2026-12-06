@@ -145,9 +145,9 @@ export function ImPrivacy() {
         )
         : (
           <section className="gkim-privacy__card gkim-privacy__card--row">
-            <button type="button" className="gkim-row" onClick={() => nav.open({ name: 'blocklist' })}>
+            <button type="button" className="gkim-privacy__row" onClick={() => nav.open({ name: 'blocklist' })}>
               <span className="gkim-grow">{s.blocklist}</span>
-              {count !== null && <span className="gkim-row__value">{fill(s.peopleCount, { n: count })}</span>}
+              {count !== null && <span className="gkim-privacy__row-value">{fill(s.peopleCount, { n: count })}</span>}
               <Icon name="chevron" size={16} />
             </button>
           </section>

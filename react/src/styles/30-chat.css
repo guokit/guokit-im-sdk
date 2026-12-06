@@ -7,7 +7,7 @@
 .gkim-msglist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; padding: 8px 0; overscroll-behavior: contain; }
 .gkim-msglist__inner { display: flex; flex-direction: column; }
 /* 锚点模式（定位到消息）：正向容器，定位与往前插入的补偿由 MessageList 手工做，关掉浏览器的滚动锚定与行占位免得互相打架。 */
-.gkim-msglist--anchored { flex-direction: column; position: relative; overflow-anchor: none; }
+.gkim-msglist--anchored { flex-direction: column; position: relative; overflow-anchor: none; padding-bottom: 60px; } /* 留出「回到最新消息」按钮，最后一条不被盖住 */
 .gkim-msglist--anchored .gkim-row, .gkim-msglist--anchored .gkim-tip { content-visibility: visible; }
 .gkim-msglist__anchor { transition: background-color .6s ease-out; }
 .gkim-msglist__anchor--hl { background: color-mix(in srgb, var(--gkim-accent) 12%, transparent); }
