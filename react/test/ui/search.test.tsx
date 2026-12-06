@@ -57,3 +57,10 @@ test('全局搜索：服务端限流时聊天记录块显示 rateLimited，联�
   expect(screen.getByRole('region', { name: '联系人' })).toBeTruthy()
   im.dispose()
 })
+
+test('单页模式打开带 anchor 的聊天：回调拿到对方与原始目标', async () => {
+  const { chatTargetOf } = await import('../../src/ui/context')
+  const anchor = { conversationId: 9, groupId: null, isSelf: false, from: 'u2', seq: 5 } as never
+  expect(chatTargetOf({ anchor })).toEqual({ peerId: 'u2', groupId: null, conversationId: 9, to: 'u2' })
+  expect(chatTargetOf({ service: '' }).peerId).toBe('@cs')
+})

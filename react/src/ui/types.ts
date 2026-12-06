@@ -34,8 +34,11 @@ export interface ImUiCallbacks {
   onGroupInfoTap?: (groupId: string) => void
   /** 当前账号在别处登录或被服务端踢下线。宿主一般回登录页。 */
   onKickedOut?: () => void
-  /** 单页组件里点会话或「发消息」。`ImWorkspace` 内由组件自己打开，不回调。 */
-  onOpenConversation?: (target: ImChatTarget) => void
+  /**
+   * 单页组件里点会话或「发消息」。`ImWorkspace` 内由组件自己打开，不回调。
+   * 第二个参数是原始打开目标：搜索结果带 `anchor`、客服带 `service` 时，宿主据此放 `<ImChat anchor={…} />` / `<ImChat service={…} />`。
+   */
+  onOpenConversation?: (target: ImChatTarget, opened: import('./navigator').ChatRouteTarget) => void
   /** 内置视图栈变化（`ImWorkspace` 内），参数是最上层路由；宿主要接浏览器后退键时用。 */
   onNavigate?: (route: import('./navigator').ImRoute | null) => void
 }

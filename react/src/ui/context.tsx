@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, type CSSProperties, type ReactNode } from 'react'
-import type { GuokitIm, ImMessage } from '@guokit-dev/im'
+import { csUserId, type GuokitIm, type ImMessage } from '@guokit-dev/im'
+import { anchorTarget } from '../core/chatController'
 import { mergeStrings, type ImUiStrings } from '../core/strings'
 import { NavContext, useNavState, type ChatRouteTarget, type ImRoute } from './navigator'
 import { themeVars, type ImUiTheme } from './theme'
@@ -43,6 +44,14 @@ const NO_ITEMS: ImMoreItem[] = []
 /** 把打开聊天的路由目标换成交给宿主的 `ImChatTarget`。 */
 export function chatTargetOf(t: ChatRouteTarget): ImChatTarget {
   const c = t.conversation
+  if (t.anchor) {
+    const a = anchorTarget(t.anchor, c)
+    return { peerId: a?.peerId ?? null, groupId: a?.groupId ?? null, conversationId: t.anchor.conversationId, to: a?.peerId ?? '' }
+  }
+  if (t.service !== undefined) {
+    const peerId = csUserId(t.service)
+    return { peerId, groupId: null, conversationId: null, to: peerId }
+  }
   const peerId = c ? (c.group ? null : c.peer?.userId ?? null) : t.peer ?? null
   const groupId = c ? c.group?.groupId ?? null : t.group ?? null
   return { peerId, groupId, conversationId: c?.id ?? null, to: peerId ?? '' }
@@ -67,7 +76,7 @@ export function GuokitImUi(props: GuokitImUiProps) {
   useEffect(() => im.on('kickedOut', () => cbRef.current.onKickedOut?.()), [im])
 
   const onMainOrList = useCallback((r: ImRoute) => {
-    if (r.name === 'chat') cbRef.current.onOpenConversation?.(chatTargetOf(r.target))
+    if (r.name === 'chat') cbRef.current.onOpenConversation?.(chatTargetOf(r.target), r.target)
   }, [])
   const nav = useNavState(false, onMainOrList)
 
