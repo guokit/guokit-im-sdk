@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GuokitIm } from '@guokit-dev/im'
 import { GuokitImUi, ImChat, ImWorkspace, type ImUiTheme } from '@guokit-dev/im-react'
 import { DEMO_SERVER, fetchAccounts, tokenProvider, type DemoAccount } from './demoApi'
+import { useLocationItem } from './location'
 import { useProductItem } from './product'
 
 const ACCENTS = [
@@ -99,6 +100,7 @@ function Main({ session, accounts, onSwitch, onLogout }: {
   const [notice, setNotice] = useState<string | null>(null)
   const notify = (text: string) => { setNotice(text); setTimeout(() => setNotice(null), 2500) }
   const product = useProductItem(im, notify)
+  const locationItem = useLocationItem(im, notify)
   const theme = useMemo<ImUiTheme>(() => ({ accent }), [accent])
   const me = useMemo(() => ({ nickname: account.nickname, avatarUrl: account.avatar_url || undefined }), [account])
   const callbacks = useMemo(() => ({ onKickedOut: () => { notify('账号已在别处登录或被封禁'); onLogout() } }), [onLogout])
@@ -139,7 +141,7 @@ function Main({ session, accounts, onSwitch, onLogout }: {
       </header>
       <div className="flex min-h-0 flex-1 justify-center">
         <div className={narrow ? 'h-full w-[390px] border-x border-gray-200' : 'h-full w-full'}>
-          <GuokitImUi im={im} me={me} theme={theme} callbacks={callbacks} moreItems={[product.item]} style={{ height: '100%' }}>
+          <GuokitImUi im={im} me={me} theme={theme} callbacks={callbacks} moreItems={[locationItem, product.item]} style={{ height: '100%' }}>
             <ImWorkspace />
             {/* 宿主自己放客服入口：单页组件 ImChat service（空串是平台客服），同 Flutter demo「我」页的联系客服 */}
             {cs && (
