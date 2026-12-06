@@ -131,9 +131,10 @@ export function ConversationSearch({ conversationId, title, keyword = '' }: Conv
   const open = (h: ImSearchHit) => {
     const c = h.conversation ?? conv
     // 宽屏抽屉里：打开主区会清掉抽屉，同一批更新里把抽屉原样放回（下标不变，不重新挂载，结果与滚动位置都在）。
-    // 窄屏抽屉是整页，聊天要压在上面，不放回；单页组件模式下聊天交给宿主，抽屉本来就不动。
+    // 窄屏抽屉是整页：聊天压到栈顶（同 Flutter），返回回到结果；单页组件模式下聊天交给宿主，抽屉本来就不动。
+    const narrow = nav.workspace && frame.kind === 'page'
     const keep = nav.workspace && frame.kind === 'drawer' ? nav.state.drawer : []
-    if (!openSearchHit(nav, toast, s, h.message, c)) return
+    if (!openSearchHit(nav, toast, s, h.message, c, narrow ? nav.push : undefined)) return
     for (const r of keep) nav.open(r)
     setCurrent(h.message.id)
   }

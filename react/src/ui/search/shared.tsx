@@ -3,7 +3,7 @@ import { ImApiError, type ImConversation, type ImMessage } from '@guokit-dev/im'
 import { anchorTarget } from '../../core/chatController'
 import { highlightParts } from '../../core/searchSnippet'
 import type { ImUiStrings } from '../../core/strings'
-import type { ChatRouteTarget, ImNavigator } from '../navigator'
+import type { ChatRouteTarget, ImNavigator, ImRoute } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
 import { ImGroupAvatar } from '../widgets/GroupAvatar'
 import { Icon } from '../widgets/Icon'
@@ -104,11 +104,12 @@ export function chatTargetOfHit(m: ImMessage, c: ImConversation | null): ChatRou
 }
 
 /** 点一条搜索结果：推得出会话对方就进聊天页锚点模式，推不出提示「会话已不存在」（FC §3.5）。返回是否打开了。 */
-export function openSearchHit(nav: ImNavigator, toast: (t: string) => void, s: ImUiStrings, m: ImMessage, c: ImConversation | null): boolean {
+export function openSearchHit(nav: ImNavigator, toast: (t: string) => void, s: ImUiStrings, m: ImMessage, c: ImConversation | null,
+  open: (r: ImRoute) => void = (r) => nav.open(r)): boolean {
   if (!anchorTarget(m, c)) {
     toast(s.conversationGone)
     return false
   }
-  nav.open({ name: 'chat', target: c ? { anchor: m, conversation: c } : { anchor: m } })
+  open({ name: 'chat', target: c ? { anchor: m, conversation: c } : { anchor: m } })
   return true
 }

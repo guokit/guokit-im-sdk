@@ -15,6 +15,11 @@ function FrameBox({ frame, children }: { frame: Frame; children: ReactNode }) {
 }
 
 /** 右侧抽屉：只显示栈顶，下面的保留挂载（返回时状态还在）。 */
+/** 栈顶是会话内搜索时抽屉做成不盖遮罩的侧栏（设计稿 19）：点结果打开的聊天在旁边，仍可操作。 */
+export function isSideDrawer(stack: NavState['drawer']): boolean {
+  return stack[stack.length - 1]?.name === 'convSearch'
+}
+
 export function DrawerLayer({ stack, back, close, side = false }: { stack: NavState['drawer']; back(): void; close(): void; side?: boolean }) {
   const ref = useFocusTrap<HTMLDivElement>(stack.length > 0 && !side)
   if (!stack.length) return null
@@ -79,7 +84,7 @@ export function LayerHost() {
   const { state: st, back, close } = useNavContext()
   return useMemo(() => (
     <>
-      <DrawerLayer stack={st.drawer} back={back} close={close} />
+      <DrawerLayer stack={st.drawer} back={back} close={close} side={isSideDrawer(st.drawer)} />
       <DialogLayer stack={st.dialog} back={back} />
       <OverlayLayer stack={st.overlay} back={back} />
     </>

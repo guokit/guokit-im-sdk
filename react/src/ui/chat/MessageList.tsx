@@ -105,8 +105,9 @@ export function MessageList({ ctl, snap, isGroup, nameOf, renderRow, scrollRef }
     return () => { scrollRef.current = null }
   }, [scrollRef, anchored])
 
-  // 锚点模式下控制器不推新消息，这里不用再判。
+  // 锚点模式下新消息不进列表（控制器仍会回调），不滚。
   useEffect(() => ctl.onNewMessage((m) => {
+    if (ctl.getSnapshot().anchor !== null) return
     const el = ref.current
     if (el && (m.isSelf || el.scrollTop > -120)) el.scrollTop = 0
   }), [ctl])

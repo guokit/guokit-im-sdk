@@ -7,7 +7,7 @@ import { Avatar } from '../widgets/Avatar'
 import { Icon } from '../widgets/Icon'
 import { Badge } from '../widgets/UnreadBadge'
 import { FrameContext } from './frame'
-import { DialogLayer, DrawerLayer, OverlayLayer } from './Layers'
+import { DialogLayer, DrawerLayer, OverlayLayer, isSideDrawer } from './Layers'
 import { useWide } from './useWide'
 
 type Tab = 'messages' | 'contacts' | 'privacy'
@@ -76,7 +76,7 @@ function Wide({ nav }: { nav: NavContextValue }) {
   const { strings: s } = useImUi()
   const noop = () => {}
   // 会话内搜索与聊天并排（设计稿 19）：点命中进锚点后还要能操作主区
-  const side = st.drawer[st.drawer.length - 1]?.name === 'convSearch'
+  const side = isSideDrawer(st.drawer)
   return (
     <>
       <Rail nav={nav} />

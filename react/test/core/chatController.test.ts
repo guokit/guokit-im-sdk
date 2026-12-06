@@ -157,7 +157,7 @@ describe('ChatController 锚点模式', () => {
     expect(c.getSnapshot().messages.length).toBe(36)
     expect(c.getSnapshot().messages.find((m) => m.seq === 100)?.isRecalled).toBe(true)
     expect(c.getSnapshot().newerSuppressed).toBe(true)
-    expect(got).toEqual([])
+    expect(got).toEqual(['n']) // 不进列表但仍回调（客服状态条靠它刷新）
     expect(im.calls.filter((x) => x.startsWith('markRead'))).toEqual([])
   })
 

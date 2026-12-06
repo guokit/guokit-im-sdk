@@ -174,7 +174,10 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
 
   getSnapshot = (): ChatSnapshot => (this.snap ??= this.buildSnapshot())
 
-  /** 有新消息进来（对方的、或本人在别的设备发的）；页面据此决定是否滚到底。返回取消函数。 */
+  /**
+   * 有新消息进来（对方的、或本人在别的设备发的）；页面据此决定是否滚到底。返回取消函数。
+   * 锚点模式下也回调（客服状态条要刷新），但消息没进列表；关心列表的先看 `getSnapshot().anchor`。
+   */
   onNewMessage(fn: (m: ImMessage) => void): () => void {
     this.newListeners.add(fn)
     return () => void this.newListeners.delete(fn)
@@ -427,6 +430,7 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
           this.newerSuppressed = true
           this.notify()
         }
+        for (const fn of [...this.newListeners]) fn(m)
         return
       }
       if (!this.byClient.has(m.clientMsgId)) return

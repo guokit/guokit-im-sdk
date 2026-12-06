@@ -135,6 +135,8 @@ export interface NavContextValue extends ImNavigator {
   state: NavState
   /** true 时 main / list 路由由视图栈自己渲染（ImWorkspace）；false 时交给 `onMainOrList`（单页组件）。 */
   workspace: boolean
+  /** 内部用：把路由压到抽屉栈顶，不按放置规则（窄屏会话内搜索点结果，聊天压在搜索页上，返回回到结果）。 */
+  push(route: ImRoute): void
 }
 
 export const NavContext = createContext<NavContextValue | null>(null)
@@ -155,7 +157,8 @@ export function useNavState(workspace: boolean, onMainOrList?: (r: ImRoute) => v
   }, [workspace, onMainOrList])
   const back = useCallback(() => dispatch({ type: 'back' }), [])
   const close = useCallback(() => dispatch({ type: 'close' }), [])
-  return useMemo(() => ({ state, open, back, close, workspace }), [state, open, back, close, workspace])
+  const push = useCallback((route: ImRoute) => dispatch({ type: 'open', route, as: 'drawer' }), [])
+  return useMemo(() => ({ state, open, back, close, workspace, push }), [state, open, back, close, workspace, push])
 }
 
 /** 组件内部用：带状态的视图栈。 */

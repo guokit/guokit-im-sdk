@@ -16,7 +16,7 @@ async function setup(search: () => ReturnType<typeof ok>) {
   r.p.routes['GET /friends'] = () => ok({ items: [{ user_id: 'u2', nickname: '林晓', avatar_url: '', remark: '老周报价', group_ids: [], mutual: true, created_at: at }], next_cursor: '' })
   r.p.routes['GET /messages/search'] = search
   const open = vi.fn()
-  const nav: NavContextValue = { state: initialNav, open, back: () => {}, close: () => {}, workspace: true }
+  const nav: NavContextValue = { state: initialNav, open, back: () => {}, close: () => {}, workspace: true, push: () => {} }
   render(<GuokitImUi im={r.im}><NavContext.Provider value={nav}><ImSearch /></NavContext.Provider></GuokitImUi>)
   await act(flush)
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索' }), { target: { value: ' 报价 ' } })
@@ -63,4 +63,36 @@ test('单页模式打开带 anchor 的聊天：回调拿到对方与原始目标
   const anchor = { conversationId: 9, groupId: null, isSelf: false, from: 'u2', seq: 5 } as never
   expect(chatTargetOf({ anchor })).toEqual({ peerId: 'u2', groupId: null, conversationId: 9, to: 'u2' })
   expect(chatTargetOf({ service: '' }).peerId).toBe('@cs')
+})
+
+test('会话内搜索点结果：窄屏把聊天压到栈顶（返回回到结果），宽屏抽屉里开主区再把抽屉放回', async () => {
+  const { ConversationSearch } = await import('../../src/ui/search/ConversationSearch')
+  const { FrameContext } = await import('../../src/ui/layout/frame')
+  const r = await loggedInIm([convRaw({ max_seq: 9 }), groupConv])
+  r.p.routes['GET /messages/search'] = () => ok({ items: [hit(9, 8, '下周把报价汇总', { group_id: 'g1' })], next_cursor: '' })
+  const drawer = [{ name: 'convSearch' as const, conversationId: 9, title: '报价群', keyword: '报价' }]
+  for (const kind of ['page', 'drawer'] as const) {
+    const open = vi.fn()
+    const push = vi.fn()
+    const nav: NavContextValue = { state: { ...initialNav, drawer }, open, back: () => {}, close: () => {}, workspace: true, push }
+    render(
+      <GuokitImUi im={r.im}><NavContext.Provider value={nav}>
+        <FrameContext.Provider value={{ kind, canBack: true, back: () => {}, close: () => {} }}>
+          <ConversationSearch conversationId={9} title="报价群" keyword="报价" />
+        </FrameContext.Provider>
+      </NavContext.Provider></GuokitImUi>,
+    )
+    await act(flush)
+    fireEvent.click(screen.getByText((_, el) => el?.tagName === 'MARK' && el.textContent === '报价').closest('button')!)
+    const chat = { name: 'chat', target: { anchor: expect.objectContaining({ seq: 8 }), conversation: expect.objectContaining({ id: 9 }) } }
+    if (kind === 'page') {
+      expect(push).toHaveBeenCalledWith(chat)
+      expect(open).not.toHaveBeenCalled()
+    } else {
+      expect(push).not.toHaveBeenCalled()
+      expect(open.mock.calls.map((c) => c[0])).toEqual([chat, drawer[0]])
+    }
+    cleanup()
+  }
+  r.im.dispose()
 })
