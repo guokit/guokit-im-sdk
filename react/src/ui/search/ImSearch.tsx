@@ -32,7 +32,7 @@ function groupHits(hits: readonly ImSearchHit[]): HitGroup[] {
 }
 
 export interface ImSearchProps {
-  /** 点「取消」或按 Esc。不传时回到会话列表（`ImWorkspace` 里换回列表栏）。 */
+  /** 点「取消」或按 Esc。不传时在 `ImWorkspace` 里换回会话列表；单独放 `ImSearch`（不在 `ImWorkspace` 里）时必须传，否则取消没有反应。 */
   onCancel?: () => void
 }
 

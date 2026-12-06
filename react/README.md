@@ -69,7 +69,7 @@ export function MessagesPage() {
 |---|---|
 | `ImConversationList` | 会话列表。props：`onOpen(conversation)`、`selectedId`、`showAddMenu`（默认 true，右上角「+」菜单）、`showSearch`（默认 true，顶部搜索框，单页模式下就地换成 `ImSearch`） |
 | `ImChat` | 聊天页。目标五选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）、`service`（客服主体，空串是平台客服，0.29.0 起）、`anchor`（定位到这条消息，可同时带 `conversation`，0.29.0 起）；传空或多传同步抛 `TypeError` |
-| `ImSearch` | 全局搜索（0.29.0 起）。props：`onCancel()`，不传时回会话列表 |
+| `ImSearch` | 全局搜索（0.29.0 起）。props：`onCancel()`，单独放时必须传（`ImWorkspace` 里不传则回会话列表） |
 | `ImContacts` | 通讯录。props：`onSelect(userId)`，不传时打开内置资料卡 |
 | `ImUserCard` | 资料卡。props：`userId`；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
 | `ImGroupInfo` | 群资料。props：`groupId` |

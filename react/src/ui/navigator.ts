@@ -94,8 +94,9 @@ export function navReducer(s: NavState, a: Action): NavState {
       const p = a.as ?? routePlacement[a.route.name]
       if (p === 'list') {
         // 换列表栏（切到另一个标签）时主区一起清掉；隐私、黑名单是整页（列表栏隐藏），切任何标签都要离开。
-        // 全局搜索是消息标签里临时换掉列表栏，进出都保留主区。
-        const search = a.route.name === 'search' || s.list.name === 'search'
+        // 全局搜索是消息标签里临时换掉列表栏，在会话列表与搜索之间进出保留主区；从搜索切到别的标签照常清掉。
+        const pair = [a.route.name, s.list.name]
+        const search = pair.includes('search') && pair.includes('conversations')
         const leave = (a.route.name !== s.list.name && !search) || s.main?.name === 'privacy' || s.main?.name === 'blocklist'
         return { ...s, list: a.route, main: leave ? null : s.main, drawer: [], dialog: [] }
       }
