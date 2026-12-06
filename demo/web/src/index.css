@@ -1,5 +1,6 @@
-/* 演示站自己用 Tailwind：同时验证宿主有 Tailwind（preflight）时组件样式不串。
-   组件样式在 main.tsx 里于本文件之后引入，@layer gkim 排在 Tailwind 的层之后。 */
+/* 演示站自己用 Tailwind v4：同时验证它的 preflight（在 @layer base 里）冲不掉组件样式。
+   组件样式在 main.tsx 里于本文件之后引入，@layer gkim 排在 Tailwind 的层之后。
+   layer 外的全局 reset（Tailwind v3、normalize）会压过组件样式，见 react/README.md。 */
 @import "tailwindcss";
 
 html, body, #root { height: 100%; }

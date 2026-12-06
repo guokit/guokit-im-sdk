@@ -53,7 +53,7 @@ npx vite                                 # 默认 http://127.0.0.1:5174，连本
 
 - IM 后台「允许的 Origin」加上 `http://127.0.0.1:5174`。
 - 演示后端不在本机时用 `VITE_DEMO_SERVER=https://… npx vite` 指过去。
-- 右上角演示条：切换账号、换主色、「窄屏 390」把容器限宽看窄屏布局；「+」菜单里的「发商品」演示宿主扩展。演示站自己用 Tailwind，顺带验证宿主有 Tailwind 时组件样式不串。
+- 右上角演示条：切换账号、换主色、「窄屏 390」把容器限宽看窄屏布局；「+」菜单里的「发商品」演示宿主扩展。演示站自己用 Tailwind v4，顺带验证它的 preflight（在 `@layer base`）冲不掉组件样式；Tailwind v3 等 layer 外的 reset 见 `react/README.md`「与宿主全局样式共存」。
 
 ## 环境变量
 

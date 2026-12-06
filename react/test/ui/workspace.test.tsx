@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { GuokitImUi, ImWorkspace, useImNavigator } from '../../src'
-import { loggedInIm, mockResizeObserver } from '../helpers/fakeIm'
+import { convRaw, flush, loggedInIm, mockResizeObserver, ok } from '../helpers/fakeIm'
 
 const KICKED = 3503 // js/src/realtime.ts CODE_KICKED
 
@@ -42,4 +42,24 @@ test('不放在 GuokitImUi 下面时抛错', () => {
   vi.spyOn(console, 'error').mockImplementation(() => {})
   function Probe() { useImNavigator(); return null }
   expect(() => render(<Probe />)).toThrow(/GuokitImUi/)
+})
+
+test('onNavigate 只在视图栈变化时回调，宿主内联传函数、重渲染不重复触发', async () => {
+  const setWidth = mockResizeObserver()
+  const { im, p } = await loggedInIm([convRaw({ conversation_id: 1, max_seq: 0, peer: { user_id: 'u2', nickname: '林晓' } })])
+  p.routes['GET /conversations/1/messages'] = () => ok({ items: [], has_more: false })
+  const calls: unknown[] = []
+  const ui = () => <GuokitImUi im={im} callbacks={{ onNavigate: (r) => calls.push(r) }}><ImWorkspace /></GuokitImUi>
+  const { rerender } = render(ui())
+  act(() => setWidth(1280))
+  rerender(ui())
+  expect(calls).toHaveLength(0)
+  fireEvent.click(await screen.findByText('林晓'))
+  await flush()
+  expect(calls).toHaveLength(1)
+  expect((calls[0] as { name: string }).name).toBe('chat')
+  rerender(ui())
+  rerender(ui())
+  expect(calls).toHaveLength(1)
+  im.dispose()
 })

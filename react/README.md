@@ -5,7 +5,7 @@ guokit IM 的 React UI 组件：开箱即用的整页会话与聊天，可换皮
 - **整页 `ImWorkspace`**：撑满父容器，容器宽 ≥ 768px 时是「导航条 + 会话列表 + 聊天主区 + 右侧抽屉」，窄了自动变成单栏页面栈。断点看的是容器，不是窗口，嵌在页面局部也能切对
 - **会话列表**：置顶、免打扰、删除、全部已读、@我提示、未读角标、断线横条
 - **聊天页**：文字、图片、视频、语音（只收听，Web 不录）、文件、位置、业务卡片；撤回、举报、失败重发、对方已读、正在输入、群 @ 与 @所有人
-- **输入框**：Enter 发送、Shift+Enter 换行，输入法组字时的 Enter 不发；表情；粘贴截图、拖文件进聊天区、「+」菜单选文件，发送前在附件条里预览，超过服务端上限的直接拦下
+- **输入框**：Enter 发送、Shift+Enter 换行，输入法组字时的 Enter 不发；表情；粘贴截图、拖文件进聊天区、工具栏选图片视频与文件，发送前在附件条里预览；「+」菜单放宿主扩展项，超过服务端上限的直接拦下
 - **换皮**：一组 CSS 变量，`theme` 属性或宿主 CSS 都能改；文案可整体或部分替换
 - **零运行时依赖**，样式是纯 CSS，不要求宿主用 Tailwind 或任何 CSS-in-JS
 
@@ -54,7 +54,7 @@ export function MessagesPage() {
 - `im` 由宿主创建、登录、登出；组件只订阅，卸载时取消订阅。还没登录时组件显示空态
 - `me` 是本人昵称与头像（SDK 不提供本人资料），聊天页本人头像用
 - `ImWorkspace` 撑满父容器，父容器要有高度
-- **样式要在宿主自己的 CSS 之后引入**。组件样式整体在 `@layer gkim` 里，排在 Tailwind 等层之后，宿主的 preflight 不会冲掉组件样式
+- 组件样式整体在 `@layer gkim` 里，宿主有全局 reset 时见下文「与宿主全局样式共存」
 
 完整可跑的例子见 [demo/web](../demo/web)。
 
@@ -120,6 +120,20 @@ Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()
 - `menuItems`：追加到消息悬停「更多」与右键菜单末尾
 - `strings`：键名同 Flutter `ImUiStrings`，浅合并；默认值导出为 `defaultStrings`
 - `callbacks`：传了走宿主，没传用内置行为。`onCardTap` 没传时新标签页打开卡片的 `web_link`（其次 `app_link`）；`onLocationTap` 没传时位置气泡不可点；`onNavigate(route)` 在内置视图栈变化时回调，宿主要接浏览器后退键时用
+
+## 与宿主全局样式共存
+
+组件样式整体包在 `@layer gkim` 里。按 CSS 层叠规则，**不在任何 layer 里的声明总是压过 layer 里的**，与引入顺序无关；layer 之间则后声明的层优先。所以：
+
+- **Tailwind v4**（preflight 在原生 `@layer base`）及其他用 `@layer` 的 reset：把 `style.css` 放在宿主 CSS 之后引入，`gkim` 层排在它们后面，reset 冲不掉组件样式
+- **Tailwind v3、normalize.css、Bootstrap reboot** 这类写在 layer 外的全局 reset，会压过组件样式（如 `button { background-color: transparent }` 让发送按钮看不见、`* { border-width: 0 }` 让气泡边框消失）。把它们放进一个排在前面的 layer：
+
+```css
+@layer reset, gkim;
+@import 'normalize.css' layer(reset);   /* Tailwind v3：@import 'tailwindcss/base' layer(reset); */
+```
+
+宿主自己写来覆盖组件的 CSS 不放进 layer 就会生效（见上文「换皮」）。
 
 ## SSR（Next.js 等）
 

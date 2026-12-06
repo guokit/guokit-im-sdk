@@ -81,8 +81,15 @@ export function ImWorkspace({ className }: ImWorkspaceProps) {
   const wide = useWide(ref)
   const { callbacks } = useImUi()
   const nav = useNavState(true)
-  const onNavigate = callbacks.onNavigate
-  useEffect(() => { onNavigate?.(topRoute(nav.state)) }, [nav.state, onNavigate])
+  // 只在视图栈变化时回调：回调走 ref 取最新，宿主内联传函数、重渲染都不会重复触发；挂载时不回调。
+  const onNavigate = useRef(callbacks.onNavigate)
+  onNavigate.current = callbacks.onNavigate
+  const last = useRef(nav.state)
+  useEffect(() => {
+    if (last.current === nav.state) return
+    last.current = nav.state
+    onNavigate.current?.(topRoute(nav.state))
+  }, [nav.state])
   return (
     <NavContext.Provider value={nav}>
       <div ref={ref} className={`gkim-workspace gkim-workspace--${wide ? 'wide' : 'narrow'}${className ? ' ' + className : ''}`}>

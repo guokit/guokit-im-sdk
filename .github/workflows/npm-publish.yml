@@ -1,5 +1,7 @@
-# JS SDK 发布到 npm：推 v* tag 时触发，用 npm Trusted Publishing（OIDC），仓库里不存 token。
-# JS 没改动的版本不重发：js/package.json 的版本在 npm 上已存在就跳过。
+# JS SDK 与 React UI 组件发布到 npm：推 v* tag 时触发，用 npm Trusted Publishing（OIDC），仓库里不存 token。
+# 没改动的版本不重发：package.json 的版本在 npm 上已存在就跳过。
+# React 包 @guokit-dev/im-react 首发要本人手动 npm publish --access public，之后才能给它绑 Trusted Publisher；
+# 没绑之前推 tag，react job 会在 publish 步骤失败。
 # npmjs.com 包设置里的 Trusted Publisher 要填：guokit / guokit-im-sdk / npm-publish.yml，并勾选 Allow npm publish
 # （新建配置默认只放行 npm stage publish）。新建配置 2 天内要成功发布一次，否则作废，所以在 JS 要发新版时再绑。
 name: npm 发布
@@ -49,4 +51,45 @@ jobs:
         run: npm run type-check && npm test && npm run build
 
       - if: steps.check.outputs.skip == 'false'
+        run: npm publish
+
+  react:
+    needs: publish
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: 版本已在 npm 上就跳过
+        id: check
+        working-directory: react
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "$name@$version 已在 npm 上，跳过"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "skip=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # 测试连本仓 ../js（devDependencies 的 file:../js），先把 JS SDK 构建出来
+      - if: steps.check.outputs.skip == 'false'
+        working-directory: js
+        run: npm ci && npm run build
+
+      - if: steps.check.outputs.skip == 'false'
+        working-directory: react
+        run: npm ci
+
+      - if: steps.check.outputs.skip == 'false'
+        working-directory: react
+        run: npm run type-check && npm test && npm run build
+
+      - if: steps.check.outputs.skip == 'false'
+        working-directory: react
         run: npm publish
