@@ -29,6 +29,9 @@
 /* 浮层 */
 .gkim-scrim { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
 .gkim-drawer-layer { position: absolute; inset: 0; z-index: 20; }
+.gkim-drawer-layer--side { left: auto; width: 360px; max-width: 100%; }
+.gkim-drawer-layer--side > .gkim-drawer { box-shadow: none; }
+.gkim-main--side { padding-right: 360px; }
 .gkim-drawer-layer > .gkim-scrim { background: rgba(15, 23, 42, .12); }
 .gkim-drawer { position: absolute; top: 0; right: 0; bottom: 0; width: 360px; max-width: 100%; display: flex; flex-direction: column; background: var(--gkim-surface); border-left: 1px solid var(--gkim-divider); box-shadow: -8px 0 24px rgba(15, 23, 42, .08); outline: none; }
 .gkim-dialog-layer { position: absolute; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 24px; }

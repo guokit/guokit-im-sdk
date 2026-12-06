@@ -75,6 +75,8 @@ function Wide({ nav }: { nav: NavContextValue }) {
   const { state: st, back, close } = nav
   const { strings: s } = useImUi()
   const noop = () => {}
+  // 会话内搜索与聊天并排（设计稿 19）：点命中进锚点后还要能操作主区
+  const side = st.drawer[st.drawer.length - 1]?.name === 'convSearch'
   return (
     <>
       <Rail nav={nav} />
@@ -82,11 +84,11 @@ function Wide({ nav }: { nav: NavContextValue }) {
       <div className={`gkim-listcol${st.main?.name === 'privacy' || st.main?.name === 'blocklist' ? ' gkim-listcol--hidden' : ''}`}>
         <FrameContext.Provider value={{ kind: 'list', canBack: false, back: noop, close: noop }}>{renderRoute(st.list)}</FrameContext.Provider>
       </div>
-      <div className="gkim-main">
+      <div className={`gkim-main${side ? ' gkim-main--side' : ''}`}>
         {st.main
           ? <FrameContext.Provider value={{ kind: 'main', canBack: false, back, close }}>{renderRoute(st.main)}</FrameContext.Provider>
           : <div className="gkim-empty gkim-main__empty">{s.selectConversation}</div>}
-        <DrawerLayer stack={st.drawer} back={back} close={close} />
+        <DrawerLayer stack={st.drawer} back={back} close={close} side={side} />
       </div>
       <DialogLayer stack={st.dialog} back={back} />
       <OverlayLayer stack={st.overlay} back={back} />

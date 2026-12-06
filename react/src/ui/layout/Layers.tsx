@@ -15,12 +15,13 @@ function FrameBox({ frame, children }: { frame: Frame; children: ReactNode }) {
 }
 
 /** 右侧抽屉：只显示栈顶，下面的保留挂载（返回时状态还在）。 */
-export function DrawerLayer({ stack, back, close }: { stack: NavState['drawer']; back(): void; close(): void }) {
-  const ref = useFocusTrap<HTMLDivElement>(stack.length > 0)
+export function DrawerLayer({ stack, back, close, side = false }: { stack: NavState['drawer']; back(): void; close(): void; side?: boolean }) {
+  const ref = useFocusTrap<HTMLDivElement>(stack.length > 0 && !side)
   if (!stack.length) return null
+  // side：非模态侧栏（宽屏会话内搜索，设计稿 19），不盖遮罩、主区让出宽度仍可操作
   return (
-    <div className="gkim-drawer-layer">
-      <div className="gkim-scrim" onClick={close} />
+    <div className={`gkim-drawer-layer${side ? ' gkim-drawer-layer--side' : ''}`}>
+      {!side && <div className="gkim-scrim" onClick={close} />}
       <aside className="gkim-drawer" ref={ref} tabIndex={-1} onKeyDown={escToBack(back)}>
         {stack.map((r, i) => (
           <div key={i} className="gkim-stack-item" hidden={i !== stack.length - 1}>
