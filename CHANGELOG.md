@@ -2,6 +2,15 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.29.1 — 2026-12-06
+
+React UI 组件补丁：会话内搜索与锚点模式的三处体验问题。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.1，与 0.25.2 相同）。
+
+- **React UI** `@guokit-dev/im-react` 0.29.1（peer 仍为 `@guokit-dev/im` ≥ 0.29.0 且 < 1）：
+  - 窄屏从资料卡 / 群资料「查找聊天记录」点结果，聊天压在搜索页上面（同 Flutter），返回回到搜索结果，关键词与当前项都在；原来搜索页会从栈里丢掉
+  - 单页组件模式下会话内搜索也改为不盖遮罩的侧栏，宿主打开的锚点聊天不再被遮罩挡住
+  - 锚点模式期间来的对方新消息照常刷新客服接待状态条（消息仍不进列表，「回到最新消息」亮红点）
+
 ## v0.29.0 — 2026-12-06
 
 React UI 组件 C 期：消息搜索与客服会话。服务端无改动；**消息搜索需要服务端 ≥ v1.27.0**，客服留联系方式需要 ≥ v1.13.0。JS SDK 与 React UI 组件有改动；Flutter、iOS、Android、PHP、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.29.0，与 0.25.2 相同）。
