@@ -68,16 +68,18 @@ export function DialogLayer({ stack, back }: { stack: NavState['dialog']; back()
   )
 }
 
-function OverlayBox({ children, back }: { children: ReactNode; back(): void }) {
+function OverlayBox({ children, back, route = null }: { children?: ReactNode; back(): void; route?: ImRoute | null }) {
   const ref = useFocusTrap<HTMLDivElement>()
+  useAttach(route, ref)
   return <div className="gkim-overlay" ref={ref} tabIndex={-1} onKeyDown={escToBack(back)}>{children}</div>
 }
 
 /** 全屏遮罩（图片、视频预览），宽窄屏都是遮罩。 */
 export function OverlayLayer({ stack, back }: { stack: NavState['overlay']; back(): void }) {
+  const pages = useContext(PagesContext)
   return (
     <>
-      {stack.map((r, i) => (
+      {stack.map((r, i) => pages ? <OverlayBox key={i} back={back} route={r} /> : (
         <OverlayBox key={i} back={back}>
           <FrameBox frame={{ kind: 'dialog', canBack: false, back, close: back }}>{renderRoute(r)}</FrameBox>
         </OverlayBox>

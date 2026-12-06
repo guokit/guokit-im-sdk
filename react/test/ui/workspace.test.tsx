@@ -133,3 +133,64 @@ test('宽屏抽屉里的页面按 Esc 返回（页面渲染在宿主层，Esc �
   expect(container.querySelector('.gkim-drawer')).toBeNull()
   im.dispose()
 })
+
+test('图片预览层跨断点不重挂', async () => {
+  const setWidth = mockResizeObserver()
+  const { im, p } = await loggedInIm([convRaw({ conversation_id: 1, max_seq: 1, peer: { user_id: 'u2', nickname: '林晓' } })])
+  p.routes['GET /conversations/1/messages'] = () => ok({
+    items: [{ id: 1, client_msg_id: 'c1', conversation_id: 1, seq: 1, from: 'u2', type: 'image', content: { attachment_id: 1, width: 100, height: 50 }, created_at: at }],
+    has_more: false,
+  })
+  p.routes['POST /attachments/url'] = () => ok({ url: 'https://x/1' })
+  const { container } = render(<GuokitImUi im={im}><ImWorkspace /></GuokitImUi>)
+  act(() => setWidth(1280))
+  fireEvent.click(await screen.findByText('林晓'))
+  await act(flush)
+  fireEvent.click(container.querySelector('button.gkim-media')!)
+  await act(flush)
+  const page = container.querySelector('.gkim-overlay > .gkim-pagehost > *')
+  expect(page).not.toBeNull()
+  act(() => setWidth(390))
+  expect(container.querySelector('.gkim-overlay > .gkim-pagehost > *')).toBe(page)
+  fireEvent.keyDown(page!, { key: 'Escape' })
+  expect(container.querySelector('.gkim-overlay')).toBeNull()
+  im.dispose()
+})
+
+test('搬进隐藏槽位的页面，槽位显示出来时补回滚动位置', async () => {
+  const { PageStore } = await import('../../src/ui/layout/pages')
+  const store = new PageStore()
+  const route = { name: 'conversations' as const }
+  const d = store.div(route)
+  const list = document.createElement('div')
+  let top = 0
+  Object.defineProperty(list, 'scrollTop', { get: () => top, set: (v: number) => { top = v } })
+  d.appendChild(list)
+  let shown = true
+  list.getClientRects = () => (shown ? [{}] : []) as unknown as DOMRectList
+  top = 240
+  list.dispatchEvent(new Event('scroll'))
+  shown = false
+  top = 0 // 隐藏时浏览器清零并发 scroll，不算数
+  list.dispatchEvent(new Event('scroll'))
+  shown = true
+  const slot = (shown: boolean) => {
+    const el = document.createElement('div')
+    el.getClientRects = () => (shown ? [{}] : []) as unknown as DOMRectList
+    document.body.appendChild(el)
+    return el
+  }
+  const a = slot(true), b = slot(false)
+  store.attach(route, a)
+  top = 0 // 摘下文档、挂回去，浏览器把滚动位置清零
+  store.attach(route, b)
+  store.flush()
+  expect(top).toBe(0)
+  b.getClientRects = () => [{}] as unknown as DOMRectList
+  store.flush()
+  expect(top).toBe(240)
+  top = 10
+  store.flush()
+  expect(top).toBe(10) // 补过一次就不再管
+  a.remove(); b.remove()
+})

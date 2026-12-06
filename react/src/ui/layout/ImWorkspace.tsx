@@ -116,13 +116,16 @@ function Narrow({ nav, st }: { nav: NavContextValue; st: NavState }) {
 
 /** 每个页面在当前布局里的框（决定头部画返回还是关闭）。 */
 function placePages(st: NavState, wide: boolean, back: () => void, close: () => void): Placed[] {
-  if (!wide) return narrowPages(st).map((route, i) => ({ route, frame: { kind: 'page', canBack: i > 0, back, close: back } }))
+  // 预览层宽窄屏都是全屏遮罩
+  const overlays = st.overlay.map((route): Placed => ({ route, frame: { kind: 'dialog', canBack: false, back, close: back }, esc: back }))
+  if (!wide) return [...narrowPages(st).map((route, i): Placed => ({ route, frame: { kind: 'page', canBack: i > 0, back, close: back } })), ...overlays]
   const noop = () => {}
   return [
     { route: st.list, frame: { kind: 'list', canBack: false, back: noop, close: noop } },
     ...(st.main ? [{ route: st.main, frame: { kind: 'main', canBack: false, back, close } } as Placed] : []),
     ...st.drawer.map((route, i): Placed => ({ route, frame: { kind: 'drawer', canBack: i > 0, back, close }, esc: back })),
     ...st.dialog.map((route): Placed => ({ route, frame: { kind: 'dialog', canBack: false, back, close: back }, esc: back })),
+    ...overlays,
   ]
 }
 

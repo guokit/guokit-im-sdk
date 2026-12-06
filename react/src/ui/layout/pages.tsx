@@ -15,6 +15,8 @@ export class PageStore {
   private seq = 0
   /** 每个 div 里各滚动容器最后的位置：搬家会把元素摘下文档，滚动位置跟着丢，挂回去时补上。 */
   private scrolls = new WeakMap<HTMLDivElement, Map<Element, [number, number]>>()
+  /** 刚搬过家、还没补回滚动位置的 div：落进隐藏槽位（窄屏下层页）时设 scrollTop 不生效，等它显示出来再补。 */
+  private pending = new Set<HTMLDivElement>()
 
   key(r: ImRoute): number {
     let id = this.ids.get(r)
@@ -30,7 +32,8 @@ export class PageStore {
       const saved = new Map<Element, [number, number]>()
       d.addEventListener('scroll', (e) => {
         const t = e.target as Element
-        saved.set(t, [t.scrollTop, t.scrollLeft])
+        // 隐藏（display: none）时浏览器把滚动清零也会发 scroll，不能拿它覆盖
+        if (t.getClientRects().length) saved.set(t, [t.scrollTop, t.scrollLeft])
       }, true)
       this.scrolls.set(d, saved)
       this.divs.set(r, d)
@@ -43,10 +46,22 @@ export class PageStore {
     const d = this.div(r)
     if (d.parentNode === slot) return
     slot.insertBefore(d, slot.firstChild)
-    for (const [el, [top, left]] of this.scrolls.get(d) ?? []) {
-      if (!d.contains(el)) { this.scrolls.get(d)!.delete(el); continue }
-      el.scrollTop = top
-      el.scrollLeft = left
+    this.pending.add(d)
+  }
+
+  /** 每次提交后调：搬过家且槽位已经显示的 div 补回滚动位置。 */
+  flush() {
+    for (const d of this.pending) {
+      if (!d.isConnected) { this.pending.delete(d); continue }
+      // div 本身 display: contents 没有盒子，看槽位
+      if (!d.parentElement?.getClientRects().length) continue
+      this.pending.delete(d)
+      const saved = this.scrolls.get(d)!
+      for (const [el, [top, left]] of saved) {
+        if (!d.contains(el)) { saved.delete(el); continue }
+        el.scrollTop = top
+        el.scrollLeft = left
+      }
     }
   }
 
@@ -62,6 +77,7 @@ export class PageStore {
       if (keep.has(r)) continue
       d.remove()
       this.divs.delete(r)
+      this.pending.delete(d)
     }
   }
 }
@@ -89,7 +105,7 @@ export function Slot({ route, className, hidden }: { route: ImRoute; className?:
 export interface Placed {
   route: ImRoute
   frame: Frame
-  /** 宽屏抽屉与对话框里按 Esc 返回。 */
+  /** 宽屏抽屉、对话框与预览层里按 Esc 返回。 */
   esc?: () => void
 }
 
@@ -110,7 +126,7 @@ export function useDistinctRoutes(st: NavState): NavState {
     copies.current.set(r, list)
     return (list[n - 1] ??= { ...r })
   }
-  const next = { list: fix(st.list), main: st.main && fix(st.main), drawer: st.drawer.map(fix), dialog: st.dialog.map(fix), overlay: st.overlay }
+  const next = { list: fix(st.list), main: st.main && fix(st.main), drawer: st.drawer.map(fix), dialog: st.dialog.map(fix), overlay: st.overlay.map(fix) }
   return changed ? next : st
 }
 
@@ -125,7 +141,11 @@ function escToBack(back: () => void) {
  * React 事件沿 React 树冒泡，到不了槽位外面的抽屉与对话框，所以 Esc 返回挂在这一层。
  */
 export function PageHost({ store, placed }: { store: PageStore; placed: Placed[] }) {
-  useLayoutEffect(() => store.prune(placed.map((p) => p.route)))
+  // 排在宽窄屏布局后面，槽位的挂载已经做完
+  useLayoutEffect(() => {
+    store.prune(placed.map((p) => p.route))
+    store.flush()
+  })
   if (typeof document === 'undefined') return null
   return (
     <div className="gkim-pagehosts" hidden>
