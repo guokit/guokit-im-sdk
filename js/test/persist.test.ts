@@ -40,7 +40,7 @@ async function reopen(): Promise<Store> {
   return s
 }
 
-test('往返：会话、消息、起点、游标还原；发送中变失败，图片类不留', async () => {
+test('往返：会话、消息、起点、游标还原；发送中变失败，图片类不留、名片留', async () => {
   await saved(s => {
     s.upsertConversations([conv({ max_seq: 3 })])
     for (const n of [1, 2, 3]) s.upsertMessage(msg(n))
@@ -48,6 +48,7 @@ test('往返：会话、消息、起点、游标还原；发送中变失败，�
     s.setSyncedSeq(1, 3)
     s.upsertMessage(pending('t'))
     s.upsertMessage(pending('img', { type: 'image', content: { url: 'x' } }))
+    s.upsertMessage(pending('card', { type: 'user_card', content: { user_id: 'u3' } }))
     s.changesCursor = 'c9'
     s.recallsCursor = 'r9'
   })
@@ -56,7 +57,7 @@ test('往返：会话、消息、起点、游标还原；发送中变失败，�
   expect(s.messages(1, 30).map(m => m.seq)).toEqual([1, 2, 3])
   expect(s.syncedSeq(1)).toBe(3)
   expect(s.messageById(103)!.localPath).toBeNull()
-  expect(s.unconfirmed('u2')).toMatchObject([{ clientMsgId: 't', status: 'failed', errorCode: 'UNKNOWN' }])
+  expect(s.unconfirmed('u2')).toMatchObject([{ clientMsgId: 't', status: 'failed', errorCode: 'UNKNOWN' }, { clientMsgId: 'card', type: 'user_card' }])
   expect([s.changesCursor, s.recallsCursor]).toEqual(['c9', 'r9'])
 })
 

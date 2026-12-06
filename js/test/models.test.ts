@@ -1,7 +1,7 @@
 import { expect, test, vi } from 'vitest'
 import { Emitter } from '../src/emitter.js'
 import { ImKickedOutError, isKickedOut } from '../src/errors.js'
-import { conversationFromServer, makeMessage, messageCard, messageFromServer, previewOf } from '../src/models.js'
+import { conversationFromServer, featuresFromServer, friendRequestFromServer, makeMessage, messageCard, messageFromServer, previewOf, userCardOf } from '../src/models.js'
 import { parseCst } from '../src/time.js'
 
 const raw = (over: object = {}) => ({
@@ -57,6 +57,24 @@ test('业务卡片：坏字段按缺省，缺 title 为 null', () => {
   expect(messageCard({ type: 'custom', content: { data: { im_card: { title: '订单', image: 123, fields } } } }))
     .toMatchObject({ title: '订单', image: null, fields: [{ label: '金额', value: '¥99' }] })
   expect(messageCard({ type: 'custom', content: { data: { im_card: { kind: 'order' } } } })).toBeNull()
+})
+
+test('个人名片：解析快照、预览连前缀截 50；不是名片或缺 user_id 为 null', () => {
+  const card = messageFromServer(raw({ type: 'user_card', content: { user_id: 'u3', nickname: '周婷', avatar_url: 'a.png' } }), 'u1')
+  expect(userCardOf(card)).toEqual({ userId: 'u3', nickname: '周婷', avatarUrl: 'a.png' })
+  expect(previewOf(card)).toBe('[个人名片] 周婷')
+  expect(previewOf(makeMessage({ ...card, content: { user_id: 'u3', nickname: '长'.repeat(60) } }))).toBe('[个人名片] ' + '长'.repeat(43))
+  expect(userCardOf({ type: 'user_card', content: { nickname: 'x' } })).toBeNull()
+  expect(userCardOf({ type: 'text', content: { user_id: 'u3' } })).toBeNull()
+})
+
+test('好友申请带来源与推荐人，旧服务端缺省；features.addByCard 缺省 true', () => {
+  const j = { request_id: 1, user_id: 'u2', status: 'pending', created_at: '2026-11-20 10:00:00', updated_at: '2026-11-20 10:00:00' }
+  expect(friendRequestFromServer({ ...j, source: 'card', referrer: { user_id: 'u3', nickname: '李四' } }))
+    .toMatchObject({ source: 'card', referrer: { userId: 'u3', nickname: '李四' } })
+  expect(friendRequestFromServer(j)).toMatchObject({ source: '', referrer: null })
+  expect(featuresFromServer({}).addByCard).toBe(true)
+  expect(featuresFromServer({ add_by_card: false }).addByCard).toBe(false)
 })
 
 test('事件下一拍投递、会话作废后不送、监听器抛错不影响别人', async () => {

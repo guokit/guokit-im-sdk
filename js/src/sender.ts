@@ -60,6 +60,12 @@ export class Sender {
     return this.create(to, 'location', content)
   }
 
+  /** 只带 user_id，昵称头像由服务端补快照。 */
+  userCard(to: ImTarget, userId: string): Promise<ImMessage> {
+    if (typeof userId !== 'string' || !userId.trim()) throw new TypeError('userId 不能为空')
+    return this.create(to, 'user_card', { user_id: userId })
+  }
+
   custom(to: ImTarget, data: Raw, desc: string): Promise<ImMessage> {
     if (!data || typeof data !== 'object' || Array.isArray(data)) throw new TypeError('data 须为对象')
     return this.create(to, 'custom', { data, desc })

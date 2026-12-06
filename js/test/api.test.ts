@@ -85,3 +85,15 @@ test('查人：命中转驼峰、缺省补齐，没找到返回 null；黑名单
   const { items } = await api.blocks()
   expect(items.map(e => [e.userId, e.nickname, e.avatarUrl])).toEqual([['u3', '赵敏', ''], ['u4', '', '']])
 })
+
+test('加好友带名片来源；不带时请求体不变；名片开关只传 add_by_card', async () => {
+  const { p, api } = setup()
+  p.routes['POST /friends'] = () => ok({ status: 'pending', request_id: 31 })
+  await api.addFriend('u3', '我是张三', 9001)
+  expect(JSON.parse(p.requests[0].body!)).toEqual({ target: 'u3', message: '我是张三', source: 'card', card_message_id: 9001 })
+  await api.addFriend('u3')
+  expect(JSON.parse(p.requests[1].body!)).toEqual({ target: 'u3' })
+  p.routes['PUT /me/friend-settings'] = () => ok({ add_policy: 0, add_by_card: false })
+  await api.setFriendAddByCard(false)
+  expect(JSON.parse(p.requests[2].body!)).toEqual({ add_by_card: false })
+})

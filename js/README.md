@@ -105,9 +105,10 @@ const { items } = await im.friendRequests('in')        // 收到的申请；'out
 await im.acceptFriend(items[0].requestId)              // 或 rejectFriend（不通知对方）
 await im.setFriend('u1002', { remark: '老李', groupIds: [3] })
 await im.deleteFriend('u1002')                         // 单向：对方那边我还在，他的 mutual 变 false
+await im.addFriend(card.userId, '我是张三', { cardMessageId: m.id })  // 从聊天里的个人名片加，申请里带推荐人
 ```
 
-另有 `friend(userId)`（只查缓存）、`friendGroups` `createFriendGroup` `updateFriendGroup` `deleteFriendGroup`（变化走 `friendGroupsChanged`，收到后重拉）、`setFriendAddPolicy(0 | 1 | 2)`。会话的 `peer.remark` 是好友备注，有就优先显示。`features()` 的 `friendOnly` 为 true 时站点只允许好友互发，给陌生人发会是 `rejected` + `IM_NOT_FRIEND`，`addPolicy` 是本人的加好友方式。
+另有 `friend(userId)`（只查缓存）、`friendGroups` `createFriendGroup` `updateFriendGroup` `deleteFriendGroup`（变化走 `friendGroupsChanged`，收到后重拉）、`setFriendAddPolicy(0 | 1 | 2)`、`setFriendAddByCard(allow)`（允不允许别人通过名片加我，需服务端 ≥ v1.32.0）。申请项的 `source` 为 `'card'` 时是通过名片加的，`referrer` 是推荐人（可能为 null）。会话的 `peer.remark` 是好友备注，有就优先显示。`features()` 的 `friendOnly` 为 true 时站点只允许好友互发，给陌生人发会是 `rejected` + `IM_NOT_FRIEND`，`addPolicy` 是本人的加好友方式，`addByCard` 是本人是否允许通过名片加（旧服务端按 true）。
 
 ### 群
 
@@ -148,7 +149,7 @@ if (u && !u.isFriend && !u.isSelf) await im.addFriend(u.userId, '我是林晓')
 
 ### 其他方法
 
-`pendingTo` `markAllRead` `setPinned` `setMuted` `clearConversation` `deleteConversation` `recall` `sendTyping` `features` `block` `unblock` `blocks` `report` `sendLocation` `sendCustom` `foreground` `logout` `dispose`；工具 `messageCard(m)`（业务卡片）、`csServiceId(userId)`；常量 `reportReasons`（举报原因编码）。完整签名看类型声明。
+`pendingTo` `markAllRead` `setPinned` `setMuted` `clearConversation` `deleteConversation` `recall` `sendTyping` `features` `block` `unblock` `blocks` `report` `sendLocation` `sendUserCard` `sendCustom` `foreground` `logout` `dispose`；工具 `messageCard(m)`（业务卡片）、`userCardOf(m)`（个人名片，需服务端 ≥ v1.32.0）、`csServiceId(userId)`；常量 `reportReasons`（举报原因编码）。完整签名看类型声明。
 
 接口失败 reject `ImApiError`（`code` / `message` / `httpStatus` / `isTemporary`）。`send*` `resend` 例外：发送失败不抛，看消息的 `status`；它们与 `recall` `rateCs` `leaveCs` 的参数错误（`TypeError` / `RangeError`）、未登录是**同步抛**，其余返回 Promise 的方法未登录时 reject。
 

@@ -154,3 +154,11 @@ test('群消息：带 group_id 与 at、to 为空串，未确认按群查；被�
   expect(store.unconfirmed('')).toEqual([])
   expect(() => sender.text('u2', 'x', ['u3'])).toThrow('at 只能用在群消息里')
 })
+
+test('个人名片：只带 user_id；空 userId 同步抛', async () => {
+  const m = await sender.userCard('u2', 'u3')
+  expect(m).toMatchObject({ status: 'sent', type: 'user_card' })
+  expect(bodies()[0]).toMatchObject({ to: 'u2', type: 'user_card', content: { user_id: 'u3' } })
+  expect(Object.keys(bodies()[0].content)).toEqual(['user_id'])
+  expect(() => sender.userCard('u2', ' ')).toThrow(TypeError)
+})

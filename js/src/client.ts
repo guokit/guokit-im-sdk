@@ -491,11 +491,14 @@ export class GuokitIm {
   /**
    * 加好友。friend：已经是或直接成为好友；pending：已发申请。
    * 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 ImApiError。
+   * 从聊天里的个人名片加时传 cardMessageId（那条名片消息的 id），申请里会记推荐人；名片无效（撤回、不在会话里、不是这个人）抛 VALIDATION。
    */
-  addFriend(target: string, message = ''): Promise<ImAddFriendResult> {
+  addFriend(target: string, message = '', opts: { cardMessageId?: number } = {}): Promise<ImAddFriendResult> {
     const s = this.session()
+    const card = opts.cardMessageId
+    if (card !== undefined && !(Number.isInteger(card) && card > 0)) throw new TypeError('cardMessageId 须为正整数')
     return this.run(s, async () => {
-      const r = await s.api.addFriend(target, message || undefined)
+      const r = await s.api.addFriend(target, message || undefined, card)
       if (r.status === 'friend' && s.friends.used) void s.friends.reconcile() // 推送会到，这里兜底
       return r
     })
@@ -563,6 +566,13 @@ export class GuokitIm {
     const s = this.session()
     if (![0, 1, 2].includes(policy)) throw new RangeError('加好友方式只能是 0、1、2')
     await this.run(s, () => s.api.setFriendAddPolicy(policy))
+  }
+
+  /** 允不允许别人通过我的个人名片加我（默认允许）；当前值看 features().addByCard。 */
+  async setFriendAddByCard(allow: boolean): Promise<void> {
+    const s = this.session()
+    if (typeof allow !== 'boolean') throw new TypeError('allow 须为布尔')
+    await this.run(s, () => s.api.setFriendAddByCard(allow))
   }
 
   // ---------------- 群 ----------------
@@ -712,6 +722,11 @@ export class GuokitIm {
 
   sendLocation(to: ImTarget, lat: number, lng: number, opts: { name?: string; address?: string } = {}): Promise<ImMessage> {
     return this.session().sender.location(to, lat, lng, opts)
+  }
+
+  /** 发个人名片：只能发自己或自己好友的 userId，客服会话不支持。解析收到的名片用 userCardOf(m)。 */
+  sendUserCard(to: ImTarget, userId: string): Promise<ImMessage> {
+    return this.session().sender.userCard(to, userId)
   }
 
   /** data 须为对象（业务卡片放 data.im_card），desc 用于会话预览与离线推送。 */

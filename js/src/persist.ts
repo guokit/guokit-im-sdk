@@ -13,7 +13,7 @@ const DEBOUNCE_MS = 800
 /** 有的 WebView 里 IndexedDB.open 会一直不回，不能让登录卡在 connecting。 */
 const LOAD_TIMEOUT_MS = 3000
 /** 附件本体只在内存里，冷启动后重发不了：这几类以外的未确认消息不落盘。 */
-const RESTORABLE = new Set(['text', 'location', 'custom'])
+const RESTORABLE = new Set(['text', 'location', 'user_card', 'custom'])
 
 interface Meta {
   v: number

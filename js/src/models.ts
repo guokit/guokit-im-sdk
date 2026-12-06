@@ -34,7 +34,7 @@ export interface ImMessage {
   /** 群消息的群号，单聊、客服为 null。 */
   groupId: string | null
   isSelf: boolean
-  /** `text` `image` `voice` `file` `video` `location` `custom` `recalled` `group_tip`（群变动），将来可能增加，不认识的请兜底显示。 */
+  /** `text` `image` `voice` `file` `video` `location` `user_card`（个人名片） `custom` `recalled` `group_tip`（群变动），将来可能增加，不认识的请兜底显示。 */
   type: string
   /** 按 type 的内容，形状见接入文档 §5.1。 */
   content: Json
@@ -137,6 +137,8 @@ export interface ImFeatures {
   friendOnly: boolean
   /** 本人的加好友方式（不是站点开关，同在 /me 里）：0 需要验证、1 任何人直接加、2 不允许任何人加。 */
   addPolicy: ImFriendAddPolicy
+  /** 本人是否允许别人通过个人名片加我（不是站点开关，同在 /me 里）；旧服务端没有，按 true。 */
+  addByCard: boolean
 }
 
 /** 加好友方式：0 需要验证、1 任何人直接加、2 不允许任何人加。 */
@@ -167,6 +169,10 @@ export interface ImFriendRequest {
   status: ImFriendRequestStatus
   createdAt: number
   updatedAt: number
+  /** 申请来源：空串未标注、`card` 通过个人名片。旧服务端恒为空串。 */
+  source: '' | 'card'
+  /** 推荐人（名片发送者，昵称为当前昵称）；没有推荐人或已注销为 null。可显示成「通过 李四 的名片」。 */
+  referrer: { userId: string; nickname: string } | null
 }
 
 export interface ImFriendGroup {
@@ -313,6 +319,13 @@ export interface ImCard {
   appLink: string | null
   mpPath: string | null
   mpAppid: string | null
+}
+
+/** 个人名片（`user_card`）：昵称、头像是发送那一刻的快照，要最新资料按 userId 自己查。 */
+export interface ImUserCard {
+  userId: string
+  nickname: string
+  avatarUrl: string
 }
 
 // ---------------- 构造与解析（内部） ----------------
@@ -470,6 +483,7 @@ export function featuresFromServer(j: Json): ImFeatures {
     videoMaxMb: f.video_max_mb ?? 0,
     friendOnly: f.friend_only ?? false,
     addPolicy: ([0, 1, 2].includes(j.add_policy) ? j.add_policy : 0) as ImFriendAddPolicy,
+    addByCard: j.add_by_card ?? true,
   }
 }
 
@@ -495,6 +509,8 @@ export function friendRequestFromServer(j: Json): ImFriendRequest {
     status: j.status,
     createdAt: parseCst(j.created_at),
     updatedAt: parseCst(j.updated_at),
+    source: j.source === 'card' ? 'card' : '',
+    referrer: j.referrer?.user_id ? { userId: j.referrer.user_id, nickname: j.referrer.nickname ?? '' } : null,
   }
 }
 
@@ -514,7 +530,7 @@ export function csStateFromServer(j: Json): ImCsState {
   }
 }
 
-/** 会话预览文字，口径同服务端：text 前 50 字，file 连前缀合计 50，custom 取 desc 不截，不认识的空串。 */
+/** 会话预览文字，口径同服务端：text 前 50 字，file 与 user_card 连前缀合计 50，custom 取 desc 不截，不认识的空串。 */
 export function previewOf(m: ImMessage): string {
   switch (m.type) {
     case 'text':
@@ -531,6 +547,8 @@ export function previewOf(m: ImMessage): string {
       return '[消息已撤回]'
     case 'location':
       return '[位置]'
+    case 'user_card':
+      return first50(`[个人名片] ${m.content.nickname ?? ''}`)
     case 'custom':
       return m.content.desc ?? ''
     case 'group_tip':
@@ -608,4 +626,12 @@ export function messageCard(m: Pick<ImMessage, 'type' | 'content'>): ImCard | nu
     mpPath: str('mp_path'),
     mpAppid: str('mp_appid'),
   }
+}
+
+/** 个人名片（接入文档 §5.1）；不是 user_card 或缺 user_id 为 null。点开加好友时把 m.id 作为 cardMessageId 传给 addFriend。 */
+export function userCardOf(m: Pick<ImMessage, 'type' | 'content'>): ImUserCard | null {
+  const c = m.type === 'user_card' ? m.content : null
+  if (!c || typeof c.user_id !== 'string' || !c.user_id) return null
+  const str = (v: unknown) => (typeof v === 'string' ? v : '')
+  return { userId: c.user_id, nickname: str(c.nickname), avatarUrl: str(c.avatar_url) }
 }

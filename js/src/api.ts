@@ -193,8 +193,10 @@ export class ImApi {
     return { items: d.items.map(friendFromServer), nextCursor: d.next_cursor || null }
   }
 
-  async addFriend(target: string, message?: string): Promise<ImAddFriendResult> {
-    const d = await this.json('POST', '/friends', { body: { target, message } })
+  async addFriend(target: string, message?: string, cardMessageId?: number): Promise<ImAddFriendResult> {
+    const body: Raw = { target, message }
+    if (cardMessageId !== undefined) Object.assign(body, { source: 'card', card_message_id: cardMessageId })
+    const d = await this.json('POST', '/friends', { body })
     return { status: d.status, requestId: d.request_id ?? null }
   }
 
@@ -237,6 +239,10 @@ export class ImApi {
 
   setFriendAddPolicy(policy: number): Promise<unknown> {
     return this.json('PUT', '/me/friend-settings', { body: { add_policy: policy } })
+  }
+
+  setFriendAddByCard(allow: boolean): Promise<unknown> {
+    return this.json('PUT', '/me/friend-settings', { body: { add_by_card: allow } })
   }
 
   async csState(serviceId?: string): Promise<ImCsState> {

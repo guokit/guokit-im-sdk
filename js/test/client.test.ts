@@ -252,6 +252,22 @@ test('好友：调过 friends() 才对账、回写会话备注；friend_changed 
   expect(im.conversations().length).toBe(1)
 })
 
+test('名片加好友：cardMessageId 透传、非正整数同步抛；friend_request 推送带推荐人', async () => {
+  const reqs: any[] = []
+  im.on('friendRequest', v => reqs.push(v))
+  p.routes['POST /friends'] = () => ok({ status: 'pending', request_id: 31 })
+  await im.login('u1')
+  await im.addFriend('u3', '', { cardMessageId: 9001 })
+  expect(JSON.parse(p.requests.find(r => r.url.endsWith('/friends'))!.body!)).toEqual({ target: 'u3', source: 'card', card_message_id: 9001 })
+  expect(() => im.addFriend('u3', '', { cardMessageId: 0 })).toThrow(TypeError)
+  rts[0].hooks.onPublication({
+    event: 'friend_request',
+    request: { request_id: 31, user_id: 'u4', status: 'pending', source: 'card', referrer: { user_id: 'u2', nickname: '乙' }, created_at: at, updated_at: at },
+  })
+  await flush()
+  expect(reqs[0]).toMatchObject({ source: 'card', referrer: { userId: 'u2', nickname: '乙' } })
+})
+
 test('本地缓存：重新登录先出上次的列表再连；cache:false 不写；clearCache 删光', async () => {
   const disk = new MemoryStorage()
   p.storage = disk
