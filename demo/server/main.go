@@ -33,7 +33,7 @@ type Account struct {
 	AvatarURL string `json:"avatar_url"`
 	// SearchKey 搜索号，「添加好友」按它精确查人；不下发给客户端。
 	SearchKey string `json:"-"`
-	// Loner 不进两两好友与演示群，留着演示「搜索号加好友」。
+	// Loner 不进两两好友与演示群（seed 只给她和王磊加好友，供王磊推名片），留着演示「搜索号加好友」。
 	Loner bool `json:"-"`
 }
 

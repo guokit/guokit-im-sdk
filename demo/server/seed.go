@@ -43,9 +43,12 @@ var seedMessages = []seedMessage{
 		Content: map[string]any{"lat": 39.9937, "lng": 116.4806, "name": "望京 SOHO T3", "address": "北京市朝阳区阜通东大街 6 号"}},
 	{ID: "seed-07", From: "demo_wang", GroupID: demoGroupID, Type: "text",
 		Content: map[string]any{"text": "@林晓 明天的评审改到下午三点，会议室不变", "at": []string{"demo_lin"}}},
+	// 王磊把冯雪的名片推给林晓：林晓与冯雪不是好友，点开名片可演示「通过名片加好友」
+	{ID: "seed-08", From: "demo_wang", To: "demo_lin", Type: "user_card",
+		Content: map[string]any{"user_id": "demo_feng"}},
 }
 
-// seed 灌演示数据：7 个用户（都有搜索号）、除冯雪外两两好友、一个演示群、几条开场消息。每一步都可重跑。
+// seed 灌演示数据：7 个用户（都有搜索号）、除冯雪外两两好友（冯雪只和王磊是好友，名片只能推好友的）、一个演示群、几条开场消息。每一步都可重跑。
 // 好友分组没有开放接口，不灌。
 func seed(im *IMClient) error {
 	for _, a := range accounts {
@@ -69,6 +72,7 @@ func seed(im *IMClient) error {
 			pairs = append(pairs, map[string]string{"user_id": social[i].UserID, "friend_id": social[j].UserID})
 		}
 	}
+	pairs = append(pairs, map[string]string{"user_id": "demo_wang", "friend_id": "demo_feng"})
 	if err := im.Call(http.MethodPost, "/friends/batch", map[string]any{"pairs": pairs}, nil); err != nil {
 		return fmt.Errorf("建好友：%w", err)
 	}
