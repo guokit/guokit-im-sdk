@@ -18,10 +18,12 @@ export function useWideEl(el: HTMLElement | null): boolean {
 
 function observeWide(el: HTMLElement | null, set: (wide: boolean) => void) {
   if (!el || typeof ResizeObserver === 'undefined') return
+  // 量外框宽度：宽窄两种布局内边距不同（如输入区），量内容宽度会在断点附近来回切
   const ro = new ResizeObserver((entries) => {
-    const w = entries[0]?.contentRect.width ?? el.clientWidth
+    const e = entries[0]
+    const w = e?.borderBoxSize?.[0]?.inlineSize ?? e?.contentRect.width ?? el.clientWidth
     set(w >= WIDE_MIN)
   })
-  ro.observe(el)
+  ro.observe(el, { box: 'border-box' })
   return () => ro.disconnect()
 }

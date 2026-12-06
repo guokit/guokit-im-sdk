@@ -239,7 +239,8 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       {EMOJIS.map((x) => <button key={x} type="button" onClick={() => insertEmoji(x)}>{x}</button>)}
     </div>
   )
-  const canSend = !busy && (!!text.trim() || tray.length > 0)
+  const hasContent = !!text.trim() || tray.length > 0
+  const canSend = !busy && hasContent
   const onPicked = (e: ChangeEvent<HTMLInputElement>) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }
   const field = (
     <label className="gkim-composer__field">
@@ -296,8 +297,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
         {mobile && <>
           <button type="button" className="gkim-iconbtn" aria-label={emoji ? s.keyboard : s.emoji} aria-expanded={emoji}
             onClick={() => toggle('emoji')}><Icon name={emoji ? 'keyboard' : 'emoji'} size={24} /></button>
-          {canSend
-            ? <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send" onClick={send}>{s.send}</button>
+          {/* 发送中（锚点模式先回到最新）也留着发送按钮，不闪回「+」 */}
+          {hasContent || busy
+            ? <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send" disabled={!canSend} onClick={send}>{s.send}</button>
             : <button type="button" className={panel === 'more' ? 'gkim-iconbtn gkim-composer__more--open' : 'gkim-iconbtn'}
                 aria-label={s.more} aria-expanded={panel === 'more'} onClick={() => toggle('more')}>
                 <Icon name={panel === 'more' ? 'closeCircle' : 'plus'} size={24} /></button>}
@@ -316,7 +318,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPanel(null); ta.current?.focus() } }}>
           <PanelItem icon={<Icon name="image" size={26} />} label={s.album} onClick={() => pick(media.current)} />
           <PanelItem icon={<Icon name="camera" size={26} />} label={s.camera} onClick={() => pick(camera.current)} />
-          {canFile && <PanelItem icon={<Icon name="file" size={26} />} label={s.fileItem} onClick={() => pick(anyFile.current)} />}
+          {canFile && <PanelItem icon={<Icon name="folder" size={26} />} label={s.fileItem} onClick={() => pick(anyFile.current)} />}
           {p.target && moreItems.map((it, i) => (
             <PanelItem key={i} icon={it.icon ?? <Icon name="more" size={26} />} label={it.label}
               onClick={() => { setPanel(null); void runMore(it.onClick) }} />

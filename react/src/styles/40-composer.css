@@ -44,7 +44,7 @@
 .gkim-composer--mobile .gkim-composer__field { flex: 1; min-width: 0; }
 .gkim-composer--mobile .gkim-composer__field textarea { min-height: 40px; max-height: calc(22px * 5 + 18px); padding: 9px 12px; border-radius: 8px; background: var(--gkim-surface-2); font-size: 16px; line-height: 22px; }
 .gkim-composer--mobile .gkim-composer__row .gkim-iconbtn { flex: none; width: 40px; height: 40px; color: var(--gkim-text); }
-.gkim-composer__row .gkim-composer__more--open { color: var(--gkim-accent); }
+.gkim-composer--mobile .gkim-composer__row .gkim-composer__more--open { color: var(--gkim-accent); }
 .gkim-composer__row .gkim-composer__send { flex: none; height: 40px; padding: 0 14px; }
 .gkim-composer--mobile .gkim-emoji { position: static; width: auto; max-width: none; margin: 0; height: 220px; overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); align-content: start; padding: 12px; border: 0; border-top: 1px solid var(--gkim-divider); border-radius: 0; box-shadow: none; background: var(--gkim-surface-2); }
 .gkim-composer--mobile .gkim-emoji button { height: 40px; font-size: 26px; }
