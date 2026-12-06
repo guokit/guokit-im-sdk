@@ -181,14 +181,19 @@ test('搬进隐藏槽位的页面，槽位显示出来时补回滚动位置', as
     return el
   }
   const a = slot(true), b = slot(false)
+  vi.useFakeTimers()
   store.attach(route, a)
   top = 0 // 摘下文档、挂回去，浏览器把滚动位置清零
   store.attach(route, b)
   store.flush()
   expect(top).toBe(0)
+  expect(d.classList.contains('gkim-pagehost--moved')).toBe(true) // 搬家期间关滚动锚定
   b.getClientRects = () => [{}] as unknown as DOMRectList
   store.flush()
   expect(top).toBe(240)
+  vi.advanceTimersByTime(1000)
+  expect(d.classList.contains('gkim-pagehost--moved')).toBe(false) // 行高落定后恢复锚定
+  vi.useRealTimers()
   top = 10
   store.flush()
   expect(top).toBe(10) // 补过一次就不再管

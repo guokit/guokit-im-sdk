@@ -4,8 +4,9 @@
 .gkim-chat__sub { display: block; font-size: 12px; font-weight: 400; color: var(--gkim-text-2); }
 .gkim-chat__count { font-weight: 400; color: var(--gkim-text-2); }
 /* 倒着的滚动容器：贴底、往前插入保持位置都由浏览器处理。 */
-/* column-reverse 自己按底边保持位置；关掉滚动锚定，免得行占位（content-visibility）在换宽度后几帧内落定时被锚定拉回底部 */
-.gkim-msglist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; padding: 8px 0; overscroll-behavior: contain; overflow-anchor: none; }
+.gkim-msglist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; padding: 8px 0; overscroll-behavior: contain; }
+/* 整页跨断点搬家后的一小会儿：行占位（content-visibility）换宽度后几帧内落定，滚动锚定会把列表拉回底部，临时关掉；平时要靠它在往上翻时不被新消息顶走 */
+.gkim-pagehost--moved .gkim-msglist { overflow-anchor: none; }
 .gkim-msglist__inner { display: flex; flex-direction: column; }
 /* 锚点模式（定位到消息）：正向容器，定位与往前插入的补偿由 MessageList 手工做，关掉浏览器的滚动锚定与行占位免得互相打架。 */
 .gkim-msglist--anchored { flex-direction: column; position: relative; overflow-anchor: none; padding-bottom: 60px; } /* 留出「回到最新消息」按钮，最后一条不被盖住 */

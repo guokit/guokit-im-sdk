@@ -17,6 +17,8 @@ export class PageStore {
   private scrolls = new WeakMap<HTMLDivElement, Map<Element, [number, number]>>()
   /** 刚搬过家、还没补回滚动位置的 div：落进隐藏槽位（窄屏下层页）时设 scrollTop 不生效，等它显示出来再补。 */
   private pending = new Set<HTMLDivElement>()
+  /** 补完滚动后多久撤掉 gkim-pagehost--moved（临时关滚动锚定，等行高落定）。 */
+  private settle = new WeakMap<HTMLDivElement, ReturnType<typeof setTimeout>>()
 
   key(r: ImRoute): number {
     let id = this.ids.get(r)
@@ -46,6 +48,8 @@ export class PageStore {
     const d = this.div(r)
     if (d.parentNode === slot) return
     slot.insertBefore(d, slot.firstChild)
+    clearTimeout(this.settle.get(d))
+    d.classList.add('gkim-pagehost--moved')
     this.pending.add(d)
   }
 
@@ -62,6 +66,7 @@ export class PageStore {
         el.scrollTop = top
         el.scrollLeft = left
       }
+      this.settle.set(d, setTimeout(() => d.classList.remove('gkim-pagehost--moved'), 1000))
     }
   }
 
@@ -76,6 +81,7 @@ export class PageStore {
     for (const [r, d] of this.divs) {
       if (keep.has(r)) continue
       d.remove()
+      clearTimeout(this.settle.get(d))
       this.divs.delete(r)
       this.pending.delete(d)
     }
