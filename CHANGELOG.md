@@ -2,6 +2,15 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.29.3 — 2026-12-06
+
+React UI 组件补丁：整页跨宽窄屏断点不丢页面状态。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.3，与 0.25.2 相同）。
+
+- **React UI** `@guokit-dev/im-react` 0.29.3（peer 仍为 `@guokit-dev/im` ≥ 0.29.0 且 < 1）：
+  - `ImWorkspace` 容器跨过 768px 断点（桌面拖窗口、平板旋转）时页面不再整棵重挂：会话内搜索的关键词与结果、输入框草稿、已加载的消息都还在，也不重新请求
+  - 窄屏从会话内搜索打开的锚点聊天在变宽提到主区时不重挂，少一次锚点附近消息的请求
+  - 整页模式下每个页面外多了一层 `.gkim-pagehost`（`display: contents`，不参与布局）；宿主样式若用子选择器（`>`）直接选页面根节点，要跟着改
+
 ## v0.29.2 — 2026-12-06
 
 React UI 组件补丁：会话内搜索侧栏的两处布局。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.2，与 0.25.2 相同）。
