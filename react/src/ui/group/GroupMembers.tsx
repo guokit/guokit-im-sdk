@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react'
 import type { ImGroupMember } from '@guokit-dev/im'
 import { fill } from '../../core/strings'
 import { useImUi } from '../context'
+import { rememberUser } from '../contacts/shared'
 import { useNavContext } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
 import { useFeedback } from '../widgets/feedback'
@@ -54,7 +55,7 @@ export function GroupMembersPage({ groupId, now = Date.now }: GroupMembersPagePr
     const role = roleName(m.role, s)
     const out: MenuEntry[] = [
       { label: `${name} · ${m.joinedAt ? fill(s.joinedAt, { role, date: ymd(m.joinedAt) }) : role}`, disabled: true, onSelect: () => {} },
-      { label: s.viewProfile, onSelect: () => nav.open({ name: 'userCard', userId: m.userId }) },
+      { label: s.viewProfile, onSelect: () => { rememberUser(im, m.userId, m); nav.open({ name: 'userCard', userId: m.userId }) } },
     ]
     if (isOwner) {
       out.push({ label: m.role === 1 ? s.unsetAdmin : s.setAdmin, onSelect: () => run(() => im.setGroupMember(groupId, m.userId, { role: m.role === 1 ? 0 : 1 })) })

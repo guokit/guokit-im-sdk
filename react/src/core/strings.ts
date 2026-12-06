@@ -232,6 +232,10 @@ export interface ImUiStrings {
   doneWithCount: string
   /** 选择好友对话框右栏，`{n}` 已选人数、`{max}` 上限。Web 新键。 */
   selectedCount: string
+  /** 资料卡陌生人形态的标签。Web 新键。 */
+  notFriendYet: string
+  /** 原地新建分组的确认按钮。Web 新键。 */
+  add: string
   searchFriends: string
   alreadyInGroup: string
   inviteToGroup: string
@@ -523,6 +527,8 @@ export const defaultStrings: ImUiStrings = {
   selectFriendsTitle: "选择好友",
   doneWithCount: "完成（{n}）",
   selectedCount: "已选 {n} 人 · 最多 {max} 人",
+  notFriendYet: "还不是好友",
+  add: "添加",
   searchFriends: "搜索好友",
   alreadyInGroup: "已在群里",
   inviteToGroup: "邀请进群",

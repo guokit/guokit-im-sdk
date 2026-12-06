@@ -71,3 +71,5 @@
 .gkim-confirm__title { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
 .gkim-confirm__text { margin: 0 0 20px; color: var(--gkim-text-2); line-height: 1.6; }
 .gkim-confirm__actions { display: flex; justify-content: flex-end; gap: 10px; }
+.gkim-btn--sm { height: 30px; padding: 0 14px; font-size: 13px; }
+.gkim-linkbtn { border: 0; background: transparent; color: var(--gkim-accent) !important; }

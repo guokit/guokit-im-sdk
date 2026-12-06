@@ -27,6 +27,4 @@
 .gkim-blocklist__name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .gkim-blocklist__date { font-size: 12px; color: var(--gkim-text-2); }
 .gkim-blocklist__more { text-align: center; padding: 8px; }
-.gkim-btn--sm { height: 30px; padding: 0 14px; font-size: 13px; }
-.gkim-linkbtn { border: 0; background: transparent; color: var(--gkim-accent) !important; }
 .gkim-workspace--wide .gkim-listcol--hidden { display: none; }

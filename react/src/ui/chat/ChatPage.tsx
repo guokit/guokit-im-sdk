@@ -7,6 +7,7 @@ import { MemberCache } from '../../core/memberCache'
 import { useImUi } from '../context'
 import { useNavContext } from '../navigator'
 import { useFeedback } from '../widgets/feedback'
+import { rememberUser } from '../contacts/shared'
 import { Icon } from '../widgets/Icon'
 import { Page } from '../widgets/Page'
 import { Composer, type Attachment, type ComposerHandle } from './Composer'
@@ -130,8 +131,11 @@ export function ImChat(props: ImChatProps) {
   const hostAvatar = callbacks.onAvatarTap
   const onAvatar = useCallback((userId: string) => {
     if (hostAvatar) hostAvatar(userId)
-    else nav.open({ name: 'userCard', userId })
-  }, [hostAvatar, nav])
+    else {
+      rememberUser(im, userId, { nickname: nameOf(userId), avatarUrl: avatarOf(userId) })
+      nav.open({ name: 'userCard', userId })
+    }
+  }, [hostAvatar, nav, im, nameOf, avatarOf])
 
   const scrollToLatest = useRef<(() => void) | null>(null)
   const send = useCallback(async (text: string, at: string[]) => {

@@ -1,0 +1,119 @@
+/* B 期好友线：通讯录、新的朋友、添加朋友、资料卡、备注与分组、分组管理（设计稿 07 / 08 / 09 / 14 / 15） */
+
+/* 通用小件（好友线先用，别的线要用可以挪进 00-base） */
+.gkim-input { width: 100%; height: 40px; padding: 0 12px; border: 1px solid var(--gkim-border); border-radius: 8px; background: var(--gkim-surface); color: var(--gkim-text); font: inherit; font-size: 14px; outline: none; }
+.gkim-input:focus { border-color: var(--gkim-accent); }
+textarea.gkim-input { height: auto; padding: 10px 12px; resize: none; line-height: 1.5; }
+.gkim-chip { display: inline-flex; align-items: center; gap: 4px; height: 32px; padding: 0 14px; border: 1px solid var(--gkim-divider); border-radius: 16px; background: var(--gkim-surface-2); font-size: 13px; white-space: nowrap; color: var(--gkim-text-2) !important; }
+.gkim-chip[aria-pressed="true"] { border-color: var(--gkim-accent-soft); background: var(--gkim-accent-soft); color: var(--gkim-accent) !important; }
+.gkim-chip--check { background: var(--gkim-surface); border-color: var(--gkim-border); color: var(--gkim-text) !important; }
+.gkim-chip--check[aria-pressed="true"] { border-color: var(--gkim-accent); background: var(--gkim-surface); }
+.gkim-chip--dashed { background: transparent; border: 1px dashed var(--gkim-border); }
+.gkim-chip--input { padding: 0 3px 0 12px; border-color: var(--gkim-accent); background: var(--gkim-surface); height: 34px; }
+.gkim-chip--input input { width: 96px; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--gkim-text); }
+.gkim-chip--input .gkim-btn { height: 26px; padding: 0 10px; border-radius: 13px; }
+.gkim-tabs { flex-shrink: 0; display: flex; gap: 28px; padding: 0 20px; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-tabs__tab { height: 44px; padding: 0; border: 0; border-bottom: 2px solid transparent; background: transparent; font-size: 15px; color: var(--gkim-text-2) !important; }
+.gkim-tabs__tab[aria-selected="true"] { border-bottom-color: var(--gkim-accent); color: var(--gkim-accent) !important; font-weight: 500; }
+.gkim-form__label { display: block; margin: 0 0 8px; font-size: 14px; color: var(--gkim-text-2); }
+.gkim-form__labelrow { display: flex; align-items: center; justify-content: space-between; margin: 24px 0 10px; }
+.gkim-form__labelrow .gkim-form__label { margin: 0; }
+.gkim-form__tip { margin: 6px 0 0; font-size: 12px; color: var(--gkim-text-2); line-height: 1.6; }
+/* 与 63-privacy 里的同名规则一致；在挪进 00-base 之前两处各留一份，谁先删都不影响另一条线。 */
+
+/* 通讯录 */
+.gkim-listpane__head .gkim-contacts__search { flex: 1; }
+.gkim-contacts__searchbar { padding: 8px 16px; }
+.gkim-contacts__search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 8px; background: var(--gkim-surface-2); color: var(--gkim-text-3); }
+.gkim-contacts__search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--gkim-text); }
+.gkim-contacts__entries { padding: 4px 0; }
+.gkim-contacts__entry { width: 100%; height: 56px; padding: 0 16px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; }
+.gkim-contacts__entry:hover { background: var(--gkim-surface-2); }
+.gkim-contacts__entry-icon { width: 40px; height: 40px; border-radius: 10px; display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-weight: 600; font-size: 15px; }
+.gkim-contacts__entry-icon--new { background: #EA580C; }
+.gkim-contacts__entry-icon--group { background: #059669; }
+.gkim-contacts__entry-icon--block { background: #6B7280; }
+.gkim-contacts__entry-label { flex: 1; min-width: 0; }
+.gkim-contacts__chips { display: flex; gap: 8px; overflow-x: auto; padding: 8px 16px 10px; scrollbar-width: none; }
+.gkim-contacts__empty { padding: 48px 16px; }
+.gkim-friend { width: 100%; height: 60px; padding: 0 16px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; }
+.gkim-friend:hover { background: var(--gkim-surface-2); }
+.gkim-friend--selected, .gkim-friend--selected:hover { background: var(--gkim-accent-soft); }
+.gkim-friend__name { min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-friend__sub { min-width: 0; font-size: 13px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 新的朋友 */
+.gkim-requests { flex: 1; min-height: 0; overflow-y: auto; }
+.gkim-requests__list { list-style: none; margin: 0; padding: 0; }
+.gkim-request { display: flex; align-items: center; gap: 8px; min-height: 72px; padding: 0 20px; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-request__main { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; padding: 12px 0; border: 0; background: transparent; text-align: left; }
+.gkim-request__body { min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gkim-request__name { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-request__msg { font-size: 13px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-request__actions { display: flex; gap: 8px; flex-shrink: 0; }
+.gkim-request__status { flex-shrink: 0; font-size: 14px; color: var(--gkim-text-2); }
+.gkim-requests__empty { padding: 80px 16px 0; }
+.gkim-requests__tip { margin: 0; padding: 18px 16px; text-align: center; font-size: 12px; color: var(--gkim-text-3); }
+.gkim-page--page .gkim-request { padding: 0 16px; }
+
+/* 添加朋友 */
+.gkim-addfriend .gkim-page__body { padding: 0 20px 20px; }
+.gkim-addfriend__bar { display: flex; gap: 10px; }
+.gkim-addfriend__bar .gkim-btn { height: 40px; flex-shrink: 0; }
+.gkim-addfriend__tip { margin: 10px 0 14px; font-size: 13px; color: var(--gkim-text-2); }
+.gkim-addfriend__error { margin: 0; font-size: 13px; color: var(--gkim-danger); }
+.gkim-addfriend__none { padding: 32px 0 16px; text-align: center; }
+.gkim-addfriend__none-title { margin: 0; font-size: 15px; }
+.gkim-addfriend__none .gkim-addfriend__tip { margin-top: 6px; }
+.gkim-addfriend__card { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: 12px; background: var(--gkim-chat-bg); }
+.gkim-addfriend__card-body { flex: 1; min-width: 0; }
+.gkim-addfriend__card-name { font-size: 16px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-addfriend__card-sub { margin-top: 4px; font-size: 13px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* 资料卡 */
+.gkim-usercard .gkim-page__body { padding: 0 20px 20px; }
+.gkim-usercard--main { flex: 1; min-height: 0; overflow-y: auto; padding: 64px 24px 24px; background: var(--gkim-chat-bg); }
+.gkim-usercard__card { max-width: 560px; margin: 0 auto; padding: 32px 28px 28px; border-radius: 16px; background: var(--gkim-surface); }
+.gkim-usercard__head { display: flex; align-items: center; gap: 16px; padding: 20px 0; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-usercard__card .gkim-usercard__head { padding-top: 0; align-items: flex-start; }
+.gkim-usercard__head--center { flex-direction: column; text-align: center; gap: 12px; border-bottom: 0; }
+.gkim-usercard__card .gkim-usercard__head--center { align-items: center; }
+.gkim-usercard__head--center .gkim-usercard__who { align-items: center; }
+.gkim-usercard__who { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gkim-usercard__name { font-size: 20px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-usercard__sub { font-size: 14px; color: var(--gkim-text-2); }
+.gkim-usercard__tag { align-self: center; margin-top: 4px; padding: 2px 10px; border-radius: 6px; background: var(--gkim-surface-2); font-size: 12px; color: var(--gkim-text-2); }
+.gkim-usercard__rows { padding: 8px 0 16px; }
+.gkim-usercard__row { width: 100%; min-height: 48px; padding: 0; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; color: var(--gkim-text-3) !important; }
+.gkim-usercard__label { width: 96px; flex-shrink: 0; color: var(--gkim-text-2); }
+.gkim-usercard__value { flex: 1; min-width: 0; color: var(--gkim-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-usercard__chat { width: 100%; height: 44px; font-size: 15px; }
+.gkim-usercard__request { display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 12px; background: var(--gkim-chat-bg); }
+.gkim-usercard__request-title { font-size: 14px; color: var(--gkim-text-2); }
+.gkim-usercard__count { align-self: flex-end; font-size: 12px; color: var(--gkim-text-3); }
+.gkim-usercard__send { height: 44px; font-size: 15px; }
+.gkim-usercard__result { margin: 2px 0 0; text-align: center; font-size: 13px; color: var(--gkim-text-2); }
+.gkim-usercard__result--error { color: var(--gkim-danger); }
+
+/* 备注与分组 */
+.gkim-friendsettings .gkim-page__body { padding: 20px; background: var(--gkim-chat-bg); }
+.gkim-friendsettings__remark { position: relative; }
+.gkim-friendsettings__remark .gkim-input { padding-right: 36px; }
+.gkim-friendsettings__clear { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); width: 20px; height: 20px; padding: 0; border: 0; border-radius: 50%; background: var(--gkim-text-3); color: #FFFFFF !important; display: flex; align-items: center; justify-content: center; }
+.gkim-friendsettings__manage { display: inline-flex; align-items: center; gap: 2px; padding: 0; font-size: 14px; }
+.gkim-friendsettings__chips { display: flex; flex-wrap: wrap; gap: 10px; }
+
+/* 分组管理 */
+.gkim-friendgroups .gkim-page__body { background: var(--gkim-chat-bg); }
+.gkim-friendgroups__tip { margin: 0; padding: 12px 20px; }
+.gkim-friendgroups__list { list-style: none; margin: 0; padding: 0; background: var(--gkim-surface); }
+.gkim-friendgroup { height: 56px; display: flex; align-items: center; gap: 4px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--gkim-divider); background: var(--gkim-surface); }
+.gkim-friendgroup--dragging { box-shadow: 0 6px 18px rgba(15, 23, 42, .12); position: relative; z-index: 1; }
+.gkim-friendgroup__del { width: 32px; height: 32px; padding: 0; border: 0; background: transparent; color: var(--gkim-danger) !important; display: flex; align-items: center; justify-content: center; }
+.gkim-friendgroup__name { flex: 1; min-width: 0; padding-left: 4px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-friendgroup__count { font-size: 14px; color: var(--gkim-text-2); }
+.gkim-friendgroup__grip { cursor: grab !important; }
+.gkim-friendgroups__new { width: 100%; height: 52px; padding: 0 20px; border: 0; background: transparent; display: flex; align-items: center; gap: 10px; font-size: 15px; color: var(--gkim-accent) !important; }
+.gkim-friendgroups__prompt { margin: 16px 20px; padding: 18px; border-radius: 12px; background: var(--gkim-surface); box-shadow: 0 8px 24px rgba(15, 23, 42, .10); display: flex; flex-direction: column; gap: 12px; }
+.gkim-friendgroups__prompt-title { margin: 0; font-size: 15px; font-weight: 600; }
+.gkim-friendgroups__prompt-actions { display: flex; justify-content: flex-end; gap: 10px; }
