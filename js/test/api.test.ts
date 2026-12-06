@@ -73,3 +73,15 @@ test('令牌：过期时间坏的不缓存，清理后迟到的结果不写回',
   expect(await p).toBe('a')
   expect(tm.cached).toBeNull()
 })
+
+test('查人：命中转驼峰、缺省补齐，没找到返回 null；黑名单带昵称头像', async () => {
+  const { p, api } = setup()
+  p.routes['GET /users/search'] = () => ok({ user: { user_id: 'u2', nickname: '林晓', matched_by: 'search_key', is_friend: true } })
+  expect(await api.searchUser('LinX')).toEqual({ userId: 'u2', nickname: '林晓', avatarUrl: '', matchedBy: 'search_key', isFriend: true, isSelf: false })
+  expect(p.requests[0].url).toBe('https://im.test/api/im/v1/users/search?q=LinX')
+  p.routes['GET /users/search'] = () => ok({ user: null })
+  expect(await api.searchUser('nobody')).toBeNull()
+  p.routes['GET /blocks'] = () => ok({ items: [{ user_id: 'u3', created_at: '2026-12-01 10:00:00', nickname: '赵敏' }, { user_id: 'u4', created_at: '2026-12-01 10:00:00' }], has_more: false })
+  const { items } = await api.blocks()
+  expect(items.map(e => [e.userId, e.nickname, e.avatarUrl])).toEqual([['u3', '赵敏', ''], ['u4', '', '']])
+})

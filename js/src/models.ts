@@ -262,6 +262,22 @@ export interface ImTyping {
 export interface ImBlockItem {
   userId: string
   createdAt: number
+  /** 被拉黑方的 IM 昵称、头像；对方没导入过 IM 或服务端早于 v1.30.0 时为空串。 */
+  nickname: string
+  avatarUrl: string
+}
+
+/** searchUser 搜到的人（服务端 ≥ v1.30.0）。 */
+export interface ImUserSearchResult {
+  userId: string
+  nickname: string
+  avatarUrl: string
+  /** 按哪个字段命中。服务端不返回搜索号本身，界面显示用户输入的那串即可。 */
+  matchedBy: 'user_id' | 'search_key'
+  /** 他是否已在我的好友列表里。 */
+  isFriend: boolean
+  /** 搜到的是不是我自己。 */
+  isSelf: boolean
 }
 
 /** 举报原因编码：色情低俗、诈骗、骚扰辱骂、广告营销、违法违规、其他。 */

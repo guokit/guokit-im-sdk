@@ -2,7 +2,7 @@ import { ClosedError, ImApiError } from './errors.js'
 import {
   conversationFromServer, csStateFromServer, featuresFromServer, friendFromServer, friendRequestFromServer,
   groupFromServer as imGroupFromServer, groupMemberFromServer,
-  type ImAddFriendResult, type ImBlockItem, type ImConversation, type ImCsState, type ImFeatures, type ImFriend,
+  type ImAddFriendResult, type ImBlockItem, type ImUserSearchResult, type ImConversation, type ImCsState, type ImFeatures, type ImFriend,
   type ImFriendGroup, type ImFriendRequest, type ImGroup, type ImGroupMember, type ImGroupSkipped, type ImReportResult,
   type ImTarget,
 } from './models.js'
@@ -161,8 +161,25 @@ export class ImApi {
   async blocks(offset?: number, limit?: number): Promise<{ items: ImBlockItem[]; hasMore: boolean }> {
     const d = await this.json('GET', '/blocks', { query: { offset, limit } })
     return {
-      items: d.items.map((e: Raw) => ({ userId: e.user_id, createdAt: parseCst(e.created_at) })),
+      items: d.items.map((e: Raw) => ({
+        userId: e.user_id, createdAt: parseCst(e.created_at), nickname: e.nickname ?? '', avatarUrl: e.avatar_url ?? '',
+      })),
       hasMore: d.has_more,
+    }
+  }
+
+  /** GET /users/search：按完整账号或搜索号精确查人，没找到返回 null（服务端 ≥ v1.30.0）。 */
+  async searchUser(q: string): Promise<ImUserSearchResult | null> {
+    const d = await this.json('GET', '/users/search', { query: { q } })
+    const u = d?.user
+    if (!u || typeof u !== 'object') return null
+    return {
+      userId: u.user_id,
+      nickname: u.nickname ?? '',
+      avatarUrl: u.avatar_url ?? '',
+      matchedBy: u.matched_by === 'search_key' ? 'search_key' : 'user_id',
+      isFriend: u.is_friend ?? false,
+      isSelf: u.is_self ?? false,
     }
   }
 

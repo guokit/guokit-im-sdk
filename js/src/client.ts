@@ -4,7 +4,7 @@ import { isKickedOut } from './errors.js'
 import { FriendBook } from './friends.js'
 import {
   friendRequestFromServer, messageFromServer,
-  type ImAddFriendResult, type ImBlockItem, type ImConnectionState, type ImConversation, type ImCsState, type ImFeatures,
+  type ImAddFriendResult, type ImBlockItem, type ImUserSearchResult, type ImConnectionState, type ImConversation, type ImCsState, type ImFeatures,
   type ImFriend, type ImFriendAddPolicy, type ImFriendGroup, type ImFriendRequest, type ImGroup, type ImGroupChange,
   type ImGroupMember, type ImGroupRole, type ImGroupSkipped, type ImMessage, type ImReportReason,
   type ImReportResult, type ImSearchResult, type ImSendProgress, type ImTarget, type ImToken, type ImTyping,
@@ -423,6 +423,16 @@ export class GuokitIm {
   blocks(opts: { offset?: number; limit?: number } = {}): Promise<{ items: ImBlockItem[]; hasMore: boolean }> {
     const s = this.session()
     return this.run(s, () => s.api.blocks(opts.offset, opts.limit))
+  }
+
+  /**
+   * 「添加朋友」查人：q 是对方完整的账号（user_id）或搜索号，大小写不敏感，先去掉首尾空白，不做昵称模糊搜索。
+   * 没找到返回 null；封禁、已注销的用户与网页访客也当搜不到。
+   * 每人每分钟 20 次、每天 300 次，超出抛 IM_RATE_LIMITED 的 ImApiError。服务端 ≥ v1.30.0。
+   */
+  searchUser(q: string): Promise<ImUserSearchResult | null> {
+    const s = this.session()
+    return this.run(s, () => s.api.searchUser(q.trim()))
   }
 
   /**
