@@ -230,6 +230,8 @@ export interface ImUiStrings {
   // B 期：选择好友
   selectFriendsTitle: string
   doneWithCount: string
+  /** 选择好友对话框右栏，`{n}` 已选人数、`{max}` 上限。Web 新键。 */
+  selectedCount: string
   searchFriends: string
   alreadyInGroup: string
   inviteToGroup: string
@@ -520,6 +522,7 @@ export const defaultStrings: ImUiStrings = {
   // B 期：选择好友
   selectFriendsTitle: "选择好友",
   doneWithCount: "完成（{n}）",
+  selectedCount: "已选 {n} 人 · 最多 {max} 人",
   searchFriends: "搜索好友",
   alreadyInGroup: "已在群里",
   inviteToGroup: "邀请进群",

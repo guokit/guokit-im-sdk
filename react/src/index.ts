@@ -10,3 +10,4 @@ export { ImGroupAvatar, type ImGroupAvatarProps } from './ui/widgets/GroupAvatar
 export type { ImUiTheme, ImAvatarShape } from './ui/theme'
 export type { ImChatTarget, ImMoreItem, ImMenuItem, ImUiCallbacks, ImMessageRenderer, ImMe } from './ui/types'
 export { defaultStrings, type ImUiStrings } from './core/strings'
+export { ImGroupInfo, type ImGroupInfoProps } from './ui/group/GroupInfo'

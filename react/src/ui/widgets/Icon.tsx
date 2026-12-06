@@ -35,6 +35,7 @@ const PATHS = {
   grip: <path d="M5 8h14M5 12h14M5 16h14" />,
   minus: <><circle cx="12" cy="12" r="9.5" /><path d="M8 12h8" /></>,
   chevron: <path d="M9 5l7 7-7 7" />,
+  minusLine: <path d="M5 12h14" />,
 } as const
 
 export type IconName = keyof typeof PATHS

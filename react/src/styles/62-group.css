@@ -1,0 +1,109 @@
+/* B 期群线：群资料、群成员、选择好友、群公告、群聊列表（设计稿 10 / 11 / 16 / 17） */
+
+/* 公共：分段、设置行、开关、搜索框、标签 */
+.gkim-ginfo .gkim-page__body, .gkim-gmembers .gkim-page__body { background: var(--gkim-chat-bg); }
+.gkim-gsection { background: var(--gkim-surface); margin-top: 8px; }
+.gkim-gsection__head { margin: 0; padding: 14px 20px 4px; font-size: 12px; font-weight: 500; color: var(--gkim-text-2); }
+.gkim-gset { width: 100%; min-height: 56px; display: flex; align-items: center; gap: 12px; padding: 10px 20px; border: 0; border-bottom: 1px solid var(--gkim-divider); background: transparent; text-align: left; }
+.gkim-gsection > .gkim-gset:last-child { border-bottom: 0; }
+.gkim-gset--btn:hover { background: var(--gkim-surface-2); }
+.gkim-gset__text { flex-shrink: 0; display: flex; flex-direction: column; max-width: 70%; }
+.gkim-gset__title { font-size: 15px; color: var(--gkim-text); }
+.gkim-gset__sub { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-gset__value { flex: 1; min-width: 0; text-align: right; color: var(--gkim-text-2); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-gset__text + .gkim-gswitch { margin-left: auto; }
+.gkim-gset__chev { color: var(--gkim-text-3); font-size: 16px; }
+.gkim-gset__text + .gkim-gset__chev { margin-left: auto; }
+
+.gkim-gswitch { position: relative; flex-shrink: 0; width: 40px; height: 22px; padding: 0; border: 0; border-radius: 11px; background: var(--gkim-border); transition: background .15s; }
+.gkim-gswitch--on { background: var(--gkim-accent); }
+.gkim-gswitch__knob { position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0, 0, 0, .2); transition: transform .15s; }
+.gkim-gswitch--on .gkim-gswitch__knob { transform: translateX(18px); }
+
+.gkim-gsearch { flex-shrink: 0; display: flex; align-items: center; gap: 8px; height: 38px; margin: 12px 16px; padding: 0 12px; border-radius: 8px; background: var(--gkim-surface-2); color: var(--gkim-text-3); }
+.gkim-gsearch input { flex: 1; min-width: 0; height: 100%; border: 0; outline: none; background: transparent; font: inherit; color: var(--gkim-text); }
+
+.gkim-gtag { flex-shrink: 0; padding: 1px 6px; border-radius: 4px; font-size: 11px; line-height: 18px; }
+.gkim-gtag--owner { color: #92400E; background: #FEF3C7; }
+.gkim-gtag--admin { color: #1E40AF; background: #DBEAFE; }
+.gkim-gtag--muted { color: var(--gkim-danger); background: color-mix(in srgb, var(--gkim-danger) 8%, white); }
+
+/* 群资料 */
+.gkim-ginfo__head { display: flex; align-items: center; gap: 14px; padding: 18px 20px 20px; background: var(--gkim-surface); }
+.gkim-ginfo__headtext { min-width: 0; }
+.gkim-ginfo__name { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-ginfo__meta { margin-top: 2px; font-size: 13px; color: var(--gkim-text-2); }
+.gkim-ginfo__grid { list-style: none; margin: 0; padding: 16px 8px 4px; display: grid; grid-template-columns: repeat(5, 1fr); row-gap: 12px; }
+.gkim-ginfo__cell { width: 100%; padding: 0; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+.gkim-ginfo__cellav { position: relative; display: inline-flex; }
+.gkim-ginfo__role { position: absolute; left: 50%; bottom: -4px; transform: translateX(-50%); padding: 0 4px; border-radius: 4px; background: var(--gkim-accent); color: #FFFFFF; font-size: 9px; font-weight: 600; line-height: 14px; white-space: nowrap; }
+.gkim-ginfo__celllabel { max-width: 100%; padding: 0 2px; font-size: 12px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-ginfo__dashed { width: 48px; height: 48px; border-radius: 50%; border: 1px dashed var(--gkim-text-3); color: var(--gkim-text-2); display: flex; align-items: center; justify-content: center; }
+.gkim-ginfo__all { display: block; width: 100%; height: 44px; border: 0; background: transparent; color: var(--gkim-text-2) !important; font-size: 14px; }
+.gkim-ginfo__all:hover { color: var(--gkim-text) !important; }
+.gkim-ginfo__nameinput { flex: 1; min-width: 0; height: 32px; padding: 0 10px; border: 1px solid var(--gkim-accent); border-radius: 6px; outline: none; font: inherit; text-align: right; }
+.gkim-ginfo__danger { display: flex; flex-direction: column; }
+.gkim-ginfo__dangerbtn { height: 52px; border: 0; border-bottom: 1px solid var(--gkim-divider); background: transparent; color: var(--gkim-danger) !important; font-size: 15px; }
+.gkim-ginfo__dangerbtn:last-child { border-bottom: 0; }
+.gkim-ginfo__dangerbtn:hover { background: var(--gkim-surface-2); }
+.gkim-ginfo__tip { margin: 12px 20px 24px; text-align: center; font-size: 12px; color: var(--gkim-text-3); }
+
+/* 群成员 */
+.gkim-gmembers .gkim-gsearch { background: var(--gkim-surface); }
+.gkim-gmembers__list { list-style: none; margin: 0; padding: 0; background: var(--gkim-surface); }
+.gkim-gmember { display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 0 12px 0 20px; cursor: pointer; }
+.gkim-gmember:hover, .gkim-gmember--active { background: var(--gkim-surface-2); }
+.gkim-gmember__name { min-width: 0; margin-left: 2px; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* 用 opacity 而不是 visibility 藏，键盘还能 Tab 到 */
+.gkim-gmember__more { opacity: 0; }
+.gkim-gmember:hover .gkim-gmember__more, .gkim-gmember--active .gkim-gmember__more, .gkim-gmember__more:focus-visible { opacity: 1; }
+/* 窄屏（触屏没有悬停）：「…」常驻 */
+.gkim-page--page .gkim-gmember__more { opacity: 1; }
+
+/* 选择好友（对话框，宽屏左右两栏；窄屏已选收成上方一条） */
+.gkim-dialog:has(> .gkim-selfriends) { width: 720px; }
+.gkim-page--dialog.gkim-selfriends { height: min(640px, 100%); }
+.gkim-page--dialog.gkim-selfriends .gkim-page__head { border-bottom: 1px solid var(--gkim-divider); }
+.gkim-page--dialog.gkim-selfriends .gkim-page__foot { border-top: 1px solid var(--gkim-divider); padding-top: 12px; }
+.gkim-selfriends__panes { flex: 1; min-height: 0; display: flex; }
+.gkim-selfriends__left { flex: 1; min-width: 0; display: flex; flex-direction: column; border-right: 1px solid var(--gkim-divider); }
+.gkim-selfriends__left .gkim-gsearch { margin: 12px 16px 8px; }
+.gkim-selfriends__right { width: 44%; flex-shrink: 0; display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; }
+.gkim-selfriends__row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; cursor: pointer; }
+.gkim-selfriends__row:hover { background: var(--gkim-surface-2); }
+.gkim-selfriends__row input { accent-color: var(--gkim-accent); width: 16px; height: 16px; margin: 0; flex-shrink: 0; }
+.gkim-selfriends__row--off { opacity: .45; cursor: default; }
+.gkim-selfriends__row--off:hover { background: transparent; }
+.gkim-selfriends__name { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-selfriends__in { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-selfriends__count { flex-shrink: 0; margin-bottom: 8px; font-size: 13px; color: var(--gkim-text-2); }
+.gkim-selfriends__picked { list-style: none; margin: 0; padding: 0; flex: 1; min-height: 0; overflow-y: auto; }
+.gkim-selfriends__chip { display: flex; align-items: center; gap: 10px; min-height: 48px; }
+.gkim-selfriends__x { width: 28px; height: 28px; }
+.gkim-page--page .gkim-selfriends__panes { flex-direction: column-reverse; }
+.gkim-page--page .gkim-selfriends__left { border-right: 0; }
+.gkim-page--page .gkim-selfriends__right { width: auto; padding: 8px 16px 0; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-page--page .gkim-selfriends__picked { display: flex; gap: 8px; overflow-x: auto; overflow-y: hidden; padding-bottom: 8px; }
+.gkim-page--page .gkim-selfriends__chip { flex-shrink: 0; gap: 4px; min-height: 0; padding: 2px 4px 2px 2px; border-radius: 18px; background: var(--gkim-surface-2); }
+.gkim-page--page .gkim-selfriends__chip .gkim-selfriends__name { max-width: 5em; font-size: 13px; }
+
+/* 群公告 */
+.gkim-gnotice .gkim-page__body { padding: 20px; }
+.gkim-gnotice__link { border: 0; background: transparent; padding: 0 8px; height: 32px; color: var(--gkim-accent) !important; font-size: 14px; }
+.gkim-gnotice--edit .gkim-gnotice__link { color: var(--gkim-text-2) !important; }
+.gkim-gnotice__publish { height: 30px; padding: 0 14px; font-size: 13px; margin-right: 4px; }
+.gkim-gnotice__by { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; }
+.gkim-gnotice__name { font-size: 15px; font-weight: 600; }
+.gkim-gnotice__time { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-gnotice__text { font-size: 15px; line-height: 1.8; white-space: pre-wrap; word-break: break-word; }
+.gkim-gnotice__empty { padding: 48px 0; }
+.gkim-gnotice__tip { margin: 24px 0 0; font-size: 12px; color: var(--gkim-text-3); }
+.gkim-gnotice__field { flex: 1; min-height: 240px; padding: 12px; border: 1px solid var(--gkim-divider); border-radius: 8px; outline: none; resize: none; font: inherit; font-size: 15px; line-height: 1.8; color: var(--gkim-text); background: var(--gkim-surface); }
+.gkim-gnotice__field:focus { border-color: var(--gkim-accent); }
+.gkim-gnotice__foot { display: flex; justify-content: space-between; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--gkim-text-3); }
+
+/* 群聊列表 */
+.gkim-gchats__list { list-style: none; margin: 0; padding: 0; }
+.gkim-gchats__row { width: 100%; display: flex; align-items: center; gap: 12px; height: 64px; padding: 0 20px; border: 0; border-bottom: 1px solid var(--gkim-divider); background: transparent; text-align: left; }
+.gkim-gchats__row:hover { background: var(--gkim-surface-2); }
+.gkim-gchats__title { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
