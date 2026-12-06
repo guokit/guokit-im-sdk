@@ -9,12 +9,12 @@ guokit IM 的 React UI 组件：开箱即用的整页会话与聊天，可换皮
 - **通讯录与资料卡**（0.28.0 起）：首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友（角标）、群聊列表；添加朋友（按完整账号或搜索号）；资料卡分好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除
 - **群资料**（0.28.0 起）：成员格、全部成员与操作菜单（设管理员、禁言时长、移出、转让群主）、邀请与发起群聊、群名与群公告、免打扰与置顶、全员禁言、仅管理员可邀请、清空记录、退群与解散
 - **隐私**（0.28.0 起）：加好友方式、黑名单
+- **消息搜索**（0.29.0 起）：会话列表顶部搜索框进全局搜索，联系人、群聊本地筛、聊天记录服务端搜并按会话归组，命中词高亮；资料卡、群资料的「查找聊天记录」进会话内搜索（宽屏与聊天并排）。点结果定位到那条消息（锚点模式），可上下翻、「回到最新消息」，发消息前自动回到最新
+- **客服会话**（0.29.0 起）：`<ImChat service="" />` 打开平台客服，顶部接待状态条（智能助手 / 排队 / 人工 / 不在线）、转人工、留联系方式；客服推来的评价卡片可打星与填写感受
 - **换皮**：一组 CSS 变量，`theme` 属性或宿主 CSS 都能改；文案可整体或部分替换
 - **零运行时依赖**，样式是纯 CSS，不要求宿主用 Tailwind 或任何 CSS-in-JS
 
-消息搜索、客服会话（C 期）随后续版本加入。
-
-需要 IM 服务端 ≥ v1.30.0（按搜索号查人、黑名单带昵称；只用会话与聊天时 ≥ v1.19.0 即可），JS SDK ≥ 0.28.0。
+需要 IM 服务端 ≥ v1.30.0（按搜索号查人、黑名单带昵称）；只用会话与聊天时 ≥ v1.19.0 即可，消息搜索要 ≥ v1.27.0。JS SDK ≥ 0.29.0。
 
 ## 安装
 
@@ -22,7 +22,7 @@ guokit IM 的 React UI 组件：开箱即用的整页会话与聊天，可换皮
 npm i @guokit-dev/im @guokit-dev/im-react
 ```
 
-peer 依赖：`react` / `react-dom` ≥ 18.2，`@guokit-dev/im` ≥ 0.28.0 且 < 1。
+peer 依赖：`react` / `react-dom` ≥ 18.2，`@guokit-dev/im` ≥ 0.29.0 且 < 1。
 
 ## 最小接入
 
@@ -67,8 +67,9 @@ export function MessagesPage() {
 
 | 组件 | 说明 |
 |---|---|
-| `ImConversationList` | 会话列表。props：`onOpen(conversation)`、`selectedId`、`showAddMenu`（默认 true，右上角「+」菜单）；`showSearch` 随 C 期生效 |
-| `ImChat` | 聊天页。目标三选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）；传空或多传同步抛 `TypeError` |
+| `ImConversationList` | 会话列表。props：`onOpen(conversation)`、`selectedId`、`showAddMenu`（默认 true，右上角「+」菜单）、`showSearch`（默认 true，顶部搜索框，单页模式下就地换成 `ImSearch`） |
+| `ImChat` | 聊天页。目标五选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）、`service`（客服主体，空串是平台客服，0.29.0 起）、`anchor`（定位到这条消息，可同时带 `conversation`，0.29.0 起）；传空或多传同步抛 `TypeError` |
+| `ImSearch` | 全局搜索（0.29.0 起）。props：`onCancel()`，不传时回会话列表 |
 | `ImContacts` | 通讯录。props：`onSelect(userId)`，不传时打开内置资料卡 |
 | `ImUserCard` | 资料卡。props：`userId`；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
 | `ImGroupInfo` | 群资料。props：`groupId` |
@@ -76,7 +77,7 @@ export function MessagesPage() {
 | `ImUnreadBadge` | 总未读角标，放宿主自己的导航上 |
 | `ImAvatar` / `ImGroupAvatar` | 头像，配色与 Flutter 版一致；群头像用群头像图，没有时拼前 9 个成员的九宫格（进入视口才拉成员，同一实例共用缓存） |
 
-单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target)`，由宿主决定去哪。单页组件里打开的资料卡、群资料、新的朋友、群成员等页面以右侧抽屉或对话框浮在 `GuokitImUi` 里，不用宿主接路由；要开聊天时回调 `onOpenConversation`。
+单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target, opened)`，由宿主决定去哪。`opened` 是原始打开目标（0.29.0 起）：从搜索结果来的带 `anchor`，宿主照原样传给 `<ImChat anchor={opened.anchor} />` 就能定位；客服会话带 `service`。单页组件里打开的资料卡、群资料、新的朋友、群成员等页面以右侧抽屉或对话框浮在 `GuokitImUi` 里，不用宿主接路由；要开聊天时回调 `onOpenConversation`。
 
 Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()`、`useFriends()`（好友快照，`friendsChanged` 时刷新）、`useImNavigator()`（`open(route)` / `back()` / `close()`，`ImWorkspace` 内用）。
 

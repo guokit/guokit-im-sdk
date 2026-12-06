@@ -2,6 +2,21 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.29.0 — 2026-12-06
+
+React UI 组件 C 期：消息搜索与客服会话。服务端无改动；**消息搜索需要服务端 ≥ v1.27.0**，客服留联系方式需要 ≥ v1.13.0。JS SDK 与 React UI 组件有改动；Flutter、iOS、Android、PHP、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.29.0，与 0.25.2 相同）。
+
+- **JS** `@guokit-dev/im` 0.29.0：`messages(id, { after: message })` 从某条消息往后取最早的一页（口径同 Flutter 0.26.0）：本地从起点连续满一页直接用，否则按 `after_seq` 拉取入库再读；返回空表示已到最新，after 页不附未确认消息；`before` 与 `after` 同传、`after` 是未确认消息时同步抛 `TypeError`
+- **React UI** `@guokit-dev/im-react` 0.29.0（peer 改为 `@guokit-dev/im` ≥ 0.29.0 且 < 1）：
+  - 全局搜索 `ImSearch`（设计稿同 Flutter C 期）：会话列表顶部搜索框进入，300ms 防抖；联系人、群聊本地筛各显示 3 条，聊天记录服务端搜、按会话归组（有下一页显示「N+」），片段截取并高亮命中词；只有 1 条的直接定位，多条的打开会话并列出会话内结果
+  - 会话内搜索：资料卡、群资料加「查找聊天记录」入口；宽屏与聊天主区并排（主区让出宽度仍可操作），窄屏是一页
+  - 锚点模式：`<ImChat anchor={message} />` 定位到某条消息并高亮，上下各取一页、滚动继续翻；期间新消息不打断、不标已读，「回到最新消息」或翻到底自然退出；锚点模式下发送前先回到最新
+  - 客服会话：`<ImChat service="" />`（空串是平台客服），顶部接待状态条（智能助手 / 排队 / 人工 / 不在线）、转人工、留联系方式对话框；客服推来的评价卡片可打星、填写感受并提交，已评价显示「已评价」
+  - `ImChat` 目标改为五选一（新增 `service`、`anchor`，`anchor` 可与 `conversation` 同传）；`ImConversationList` 的 `showSearch` 生效；`callbacks.onOpenConversation` 加第二个参数 `opened`（原始打开目标，从搜索来的带 `anchor`），只取第一个参数的宿主不受影响
+  - 修复：隐私页的 `.gkim-row`（0.28.0 引入）与聊天行撞名，把两行以上的消息与卡片压成 50px 上下重叠；隐私页类名改为 `.gkim-privacy__row` / `.gkim-privacy__row-value`，覆盖过旧名的宿主要跟着改
+- **演示**：`demo/web` 演示条加「联系客服」，右侧放单页组件 `<ImChat service="" />`；Chrome 宽屏与 390 窄屏端到端实测全局搜索、会话内搜索、单条直接定位、锚点上下翻 / 回到最新 / 翻到底退出、资料卡入口、客服状态条、留联系方式与评价提交（转人工需要在线的智能助手，本地站点未开，由单测覆盖）
+- 文档：`react/README.md`（功能清单、单页组件表、`onOpenConversation`）、`js/README.md`（after）、根 README、接入文档 §11、`llms.txt`、`llms-full.txt`、Skill 同步
+
 ## v0.28.0 — 2026-12-06
 
 React UI 组件 B 期：通讯录、资料卡、群资料与隐私。服务端无改动；**通讯录相关页面需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称），只用会话与聊天仍是 ≥ v1.19.0。JS SDK 与 React UI 组件有改动；Flutter、iOS、Android、PHP、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.28.0，与 0.25.2 相同）。

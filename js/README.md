@@ -21,7 +21,7 @@ npm 装：`npm i @guokit-dev/im`。HBuilderX 与不用 npm 的工程从 [Release
 
 | 工程 | 用哪个 |
 |---|---|
-| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.28.0.tgz` |
+| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.29.0.tgz` |
 | HBuilderX、不用 npm 的 uni-app Vue3 | 把 `guokit-im.esm.js` 放进工程，`import { GuokitIm, uniPlatform } from '@/libs/guokit-im.esm.js'` |
 | 微信原生小程序、webpack 工程 | 把 `guokit-im.min.js` 放进工程，`const { GuokitIm, uniPlatform } = require('./guokit-im.min.js')` |
 | 浏览器 `<script>` | `guokit-im.min.js`，得到全局 `GuokitIm`（`new GuokitIm.GuokitIm({…})`） |

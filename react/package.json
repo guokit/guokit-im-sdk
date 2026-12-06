@@ -1,6 +1,6 @@
 {
   "name": "@guokit-dev/im-react",
-  "version": "0.28.0",
+  "version": "0.29.0",
   "description": "guokit IM 的 React UI 组件：开箱即用的整页会话、聊天，可换皮",
   "license": "MIT",
   "publishConfig": {
@@ -37,7 +37,7 @@
     "type-check": "tsc --noEmit -p tsconfig.test.json"
   },
   "peerDependencies": {
-    "@guokit-dev/im": ">=0.28.0 <1",
+    "@guokit-dev/im": ">=0.29.0 <1",
     "react": ">=18.2 <20",
     "react-dom": ">=18.2 <20"
   },

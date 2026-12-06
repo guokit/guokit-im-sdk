@@ -7,7 +7,7 @@
 ## SDK
 
 - [JS 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/js/README.md)：`@guokit-dev/im`，浏览器、uni-app、微信小程序
-- [React UI 组件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/react/README.md)：`@guokit-dev/im-react`，基于 `@guokit-dev/im` 的整页会话与聊天、通讯录、资料卡、群资料与隐私（宽屏分栏、窄屏单栏），CSS 变量换皮
+- [React UI 组件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/react/README.md)：`@guokit-dev/im-react`，基于 `@guokit-dev/im` 的整页会话与聊天、通讯录、资料卡、群资料、隐私、消息搜索与客服会话（宽屏分栏、窄屏单栏），CSS 变量换皮
 - [Flutter 客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter/README.md)：`guokit_im`
 - [Flutter UI 组件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/flutter_ui/README.md)：`guokit_im_ui`，基于 `guokit_im` 的会话列表、聊天页与输入框，通讯录、资料卡、群资料与隐私页，消息搜索与客服会话，可换皮
 - [iOS 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/ios/README.md)：`GuokitIM`，Swift Package Manager
