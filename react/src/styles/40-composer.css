@@ -1,0 +1,10 @@
+/* 输入区 */
+.gkim-composer { display: flex; flex-direction: column; gap: 4px; padding: 8px 16px 12px; background: var(--gkim-surface); border-top: 1px solid var(--gkim-divider); }
+.gkim-composer--disabled { align-items: center; justify-content: center; min-height: 56px; color: var(--gkim-text-2); font-size: 13px; }
+.gkim-composer__field { display: block; }
+.gkim-composer__field textarea { display: block; width: 100%; min-height: 63px; max-height: calc(1.5em * 6 + 8px); padding: 4px 0; border: 0; resize: none; font: inherit; font-size: 14px; line-height: 1.5; color: var(--gkim-text); background: transparent; outline: none; field-sizing: content; }
+.gkim-page--page .gkim-composer__field textarea { min-height: 0; }
+.gkim-composer__foot { display: flex; align-items: center; justify-content: flex-end; gap: 12px; }
+.gkim-composer__hint { font-size: 12px; color: var(--gkim-text-3); }
+.gkim-page--page .gkim-composer__hint { display: none; }
+.gkim-composer__send { height: 32px; }

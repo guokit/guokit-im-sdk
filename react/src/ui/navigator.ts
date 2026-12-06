@@ -13,7 +13,7 @@ export type ImRoute =
   | { name: 'conversations' }
   | { name: 'chat'; target: ChatRouteTarget }
   | { name: 'report'; target: ImTarget; title: string; messageIds?: number[] }
-  | { name: 'imageViewer'; conversationId: number; clientMsgId: string }
+  | { name: 'imageViewer'; images: ImMessage[]; index: number }
   | { name: 'videoPlayer'; message: ImMessage }
 
 export type ImRouteName = ImRoute['name']

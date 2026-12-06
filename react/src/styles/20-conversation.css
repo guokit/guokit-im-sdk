@@ -1,0 +1,35 @@
+/* 会话列表与通用菜单、横条 */
+.gkim-grow { flex: 1; }
+.gkim-listpane { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+.gkim-listpane__head { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px 0 12px; }
+.gkim-banner { padding: 10px 16px; font-size: 13px; flex-shrink: 0; }
+.gkim-banner--danger { background: color-mix(in srgb, var(--gkim-danger) 10%, white); color: color-mix(in srgb, var(--gkim-danger) 80%, black); }
+.gkim-conv-list { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; min-height: 0; }
+.gkim-conv__btn { width: 100%; height: 68px; padding: 0 12px; border: 0; background: var(--gkim-surface); display: flex; align-items: center; gap: 10px; text-align: left; -webkit-touch-callout: none; user-select: none; }
+.gkim-page--page .gkim-conv__btn { height: 72px; padding: 0 16px; gap: 12px; }
+.gkim-conv__btn:hover { background: var(--gkim-surface-2); }
+.gkim-conv--pinned .gkim-conv__btn { background: #F7F8FA; }
+.gkim-conv--selected .gkim-conv__btn { background: var(--gkim-accent-soft); }
+.gkim-conv__avatar { position: relative; flex-shrink: 0; display: flex; }
+.gkim-conv__avatar .gkim-avatar { --gkim-av: calc(var(--gkim-avatar-size) * 1.1); }
+.gkim-page--page .gkim-conv__avatar .gkim-avatar { --gkim-av: calc(var(--gkim-avatar-size) * 1.2); }
+.gkim-conv__badge { position: absolute; top: -6px; right: -8px; }
+.gkim-conv__badge .gkim-badge { box-shadow: 0 0 0 2px var(--gkim-surface); }
+.gkim-conv__badge .gkim-badge--dot { width: 12px; height: 12px; border-radius: 6px; margin: 3px 5px 0 0; }
+.gkim-conv__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.gkim-conv__line { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gkim-conv__title { flex: 1; min-width: 0; font-size: 14px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-page--page .gkim-conv__title { font-size: 16px; }
+.gkim-conv__time { flex-shrink: 0; font-size: 11px; color: var(--gkim-text-2); }
+.gkim-conv__preview { flex: 1; min-width: 0; font-size: 12px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-page--page .gkim-conv__preview { font-size: 14px; }
+.gkim-conv__at { color: var(--gkim-danger); }
+.gkim-conv__muted { color: var(--gkim-text-3); display: flex; }
+
+/* 浮动菜单 */
+.gkim-menu { position: fixed; z-index: 950; min-width: 160px; padding: 6px; background: var(--gkim-surface); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 23, 42, .18); border: 1px solid var(--gkim-divider); display: flex; flex-direction: column; }
+.gkim-menu--sub { position: absolute; left: 100%; top: -6px; margin-left: 4px; }
+.gkim-menu__item { position: relative; height: 34px; padding: 0 10px; border: 0; border-radius: 6px; background: transparent; display: flex; align-items: center; gap: 10px; font-size: 13px; text-align: left; white-space: nowrap; cursor: pointer; color: var(--gkim-text); }
+.gkim-menu__item:hover, .gkim-menu__item:focus-visible { background: var(--gkim-surface-2); outline: none; }
+.gkim-menu__item--danger { color: var(--gkim-danger) !important; }
+.gkim-menu__arrow { margin-left: auto; color: var(--gkim-text-3); }
