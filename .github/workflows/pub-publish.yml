@@ -1,0 +1,96 @@
+# Flutter SDK guokit_im 与 UI 组件 guokit_im_ui 发布到 pub.dev：推 v* tag 时触发，用 pub.dev 自动发布（OIDC），仓库里不存凭据。
+# 没改动的包不重发：pubspec.yaml 的版本在 pub.dev 上已存在就跳过；没发过的版本必须与 tag 一致（pub.dev 按 tag 校验版本）。
+# 先发 guokit_im，等它在 pub.dev 上查得到再发 guokit_im_ui（后者依赖前者的新版本）。
+# pub.dev 两个包的 Admin → Automated publishing 都要填：仓库 guokit/guokit-im-sdk，tag pattern v{{version}}。
+# 手动触发（workflow_dispatch）只做 dry-run：pub.dev 只接受 tag 触发的发布。
+name: pub.dev 发布
+
+on:
+  push:
+    tags: ['v[0-9]+.[0-9]+.[0-9]+*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+jobs:
+  guokit_im:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter
+    steps:
+      - uses: actions/checkout@v7
+
+      # setup-dart 负责拿 GitHub OIDC 令牌并配给 pub；随后装的 Flutter 共用同一份 pub 配置
+      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: 判断要不要发
+        id: check
+        run: |
+          bash ../.github/scripts/pub-check.sh guokit_im
+
+      - if: steps.check.outputs.mode != 'skip'
+        run: flutter pub get
+
+      - if: steps.check.outputs.mode != 'skip'
+        run: flutter analyze && flutter test
+
+      - if: steps.check.outputs.mode == 'dry-run'
+        run: flutter pub publish --dry-run
+
+      - if: steps.check.outputs.mode == 'publish'
+        run: flutter pub publish --force
+
+  guokit_im_ui:
+    needs: guokit_im
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: flutter_ui
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dart-lang/setup-dart@v1
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+
+      - name: 判断要不要发
+        id: check
+        run: |
+          bash ../.github/scripts/pub-check.sh guokit_im_ui
+
+      # 仓内联调用的 path override 去掉，按用户的装法从 pub.dev 解析 guokit_im
+      - if: steps.check.outputs.mode != 'skip'
+        name: 等依赖的 guokit_im 版本在 pub.dev 上查得到
+        run: |
+          rm -f pubspec_overrides.yaml
+          need=$(sed -n 's/^version: *//p' ../flutter/pubspec.yaml)
+          for i in $(seq 1 20); do
+            if curl -fsS -H 'Accept: application/vnd.pub.v2+json' https://pub.dev/api/packages/guokit_im \
+              | grep -q "\"version\":\"$need\""; then
+              echo "guokit_im $need 已可用"
+              exit 0
+            fi
+            echo "等 guokit_im $need（第 $i 次）"
+            sleep 30
+          done
+          echo "::error::10 分钟内 pub.dev 上仍查不到 guokit_im $need"
+          exit 1
+
+      - if: steps.check.outputs.mode != 'skip'
+        run: flutter pub get
+
+      - if: steps.check.outputs.mode != 'skip'
+        run: flutter analyze && flutter test
+
+      - if: steps.check.outputs.mode == 'dry-run'
+        run: flutter pub publish --dry-run
+
+      - if: steps.check.outputs.mode == 'publish'
+        run: flutter pub publish --force
