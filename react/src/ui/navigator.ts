@@ -1,11 +1,18 @@
 import { createContext, useCallback, useContext, useMemo, useReducer } from 'react'
 import type { ImConversation, ImMessage, ImTarget } from '@guokit-dev/im'
 
-/** 打开聊天的目标：三选一（C 期再加 service / anchor）。 */
+/**
+ * 打开聊天的目标：`conversation` / `peer` / `group` / `service` / `anchor` 五选一；
+ * `anchor` 可以同时带 `conversation` 省一次查找（同 Flutter `ImChatPage.anchor(message, conversation:)`）。
+ */
 export interface ChatRouteTarget {
   conversation?: ImConversation
   peer?: string
   group?: string
+  /** 客服会话：serviceId，空串是平台客服（同 Flutter `ImChatPage.service`）。 */
+  service?: string
+  /** 定位到这条消息（锚点模式，FC §3.5）。 */
+  anchor?: ImMessage
 }
 
 /** 内置视图栈的路由。各期往这里加成员；宽屏放在哪由 `routePlacement` 决定（spec §4）。 */
@@ -31,6 +38,11 @@ export type ImRoute =
   | { name: 'addFriend' }
   /** 不传 groupId 是发起群聊，传了是邀请进群。 */
   | { name: 'selectFriends'; groupId?: string }
+  // C 期
+  /** 全局搜索：替换列表栏（宽屏）/ 整页（窄屏）。 */
+  | { name: 'search' }
+  /** 会话内搜索：抽屉。`keyword` 是从全局搜索带过来的关键词，带了就立即搜。 */
+  | { name: 'convSearch'; conversationId: number; title: string; keyword?: string }
 
 export type ImRouteName = ImRoute['name']
 
@@ -60,6 +72,8 @@ export const routePlacement: Record<ImRouteName, ImPlacement> = {
   groupNotice: 'drawer',
   addFriend: 'dialog',
   selectFriends: 'dialog',
+  search: 'list',
+  convSearch: 'drawer',
 }
 
 export interface NavState {
@@ -80,7 +94,9 @@ export function navReducer(s: NavState, a: Action): NavState {
       const p = a.as ?? routePlacement[a.route.name]
       if (p === 'list') {
         // 换列表栏（切到另一个标签）时主区一起清掉；隐私、黑名单是整页（列表栏隐藏），切任何标签都要离开。
-        const leave = a.route.name !== s.list.name || s.main?.name === 'privacy' || s.main?.name === 'blocklist'
+        // 全局搜索是消息标签里临时换掉列表栏，进出都保留主区。
+        const search = a.route.name === 'search' || s.list.name === 'search'
+        const leave = (a.route.name !== s.list.name && !search) || s.main?.name === 'privacy' || s.main?.name === 'blocklist'
         return { ...s, list: a.route, main: leave ? null : s.main, drawer: [], dialog: [] }
       }
       // 主区换内容时，挂在旧内容上的抽屉与对话框一起关掉。
