@@ -15,6 +15,22 @@ export type ImRoute =
   | { name: 'report'; target: ImTarget; title: string; messageIds?: number[] }
   | { name: 'imageViewer'; images: ImMessage[]; index: number }
   | { name: 'videoPlayer'; message: ImMessage }
+  // B 期
+  | { name: 'contacts' }
+  | { name: 'contactProfile'; userId: string }
+  | { name: 'newFriends' }
+  | { name: 'groupChats' }
+  | { name: 'privacy' }
+  | { name: 'blocklist' }
+  | { name: 'userCard'; userId: string }
+  | { name: 'friendSettings'; userId: string }
+  | { name: 'friendGroups' }
+  | { name: 'groupInfo'; groupId: string }
+  | { name: 'groupMembers'; groupId: string }
+  | { name: 'groupNotice'; groupId: string }
+  | { name: 'addFriend' }
+  /** 不传 groupId 是发起群聊，传了是邀请进群。 */
+  | { name: 'selectFriends'; groupId?: string }
 
 export type ImRouteName = ImRoute['name']
 
@@ -30,6 +46,20 @@ export const routePlacement: Record<ImRouteName, ImPlacement> = {
   report: 'dialog',
   imageViewer: 'overlay',
   videoPlayer: 'overlay',
+  contacts: 'list',
+  contactProfile: 'main',
+  newFriends: 'main',
+  groupChats: 'main',
+  privacy: 'main',
+  blocklist: 'main',
+  userCard: 'drawer',
+  friendSettings: 'drawer',
+  friendGroups: 'drawer',
+  groupInfo: 'drawer',
+  groupMembers: 'drawer',
+  groupNotice: 'drawer',
+  addFriend: 'dialog',
+  selectFriends: 'dialog',
 }
 
 export interface NavState {
@@ -42,12 +72,12 @@ export interface NavState {
 
 export const initialNav: NavState = { list: { name: 'conversations' }, main: null, drawer: [], dialog: [], overlay: [] }
 
-type Action = { type: 'open'; route: ImRoute } | { type: 'back' } | { type: 'close' }
+type Action = { type: 'open'; route: ImRoute; as?: ImPlacement } | { type: 'back' } | { type: 'close' }
 
 export function navReducer(s: NavState, a: Action): NavState {
   switch (a.type) {
     case 'open': {
-      const p = routePlacement[a.route.name]
+      const p = a.as ?? routePlacement[a.route.name]
       if (p === 'list') return { ...s, list: a.route, drawer: [], dialog: [] }
       // 主区换内容时，挂在旧内容上的抽屉与对话框一起关掉。
       if (p === 'main') return { ...s, main: a.route, drawer: [], dialog: [] }
@@ -94,7 +124,10 @@ export function useNavState(workspace: boolean, onMainOrList?: (r: ImRoute) => v
   const open = useCallback((route: ImRoute) => {
     const p = routePlacement[route.name]
     if (!workspace && (p === 'main' || p === 'list')) {
-      onMainOrList?.(route)
+      // 单页组件模式：聊天交给宿主；资料卡换成抽屉；其他主区页（新的朋友、隐私…）也放进抽屉，列表栏类交给宿主。
+      if (route.name === 'contactProfile') dispatch({ type: 'open', route: { name: 'userCard', userId: route.userId } })
+      else if (p === 'main' && route.name !== 'chat') dispatch({ type: 'open', route, as: 'drawer' })
+      else onMainOrList?.(route)
       return
     }
     dispatch({ type: 'open', route })

@@ -126,7 +126,12 @@ export function ImChat(props: ImChatProps) {
     nav.open({ name: 'videoPlayer', message: m })
   }, [nav])
   const onResend = useCallback((m: ImMessage) => { ctl?.resend(m).catch(() => toast(s.sendRejected)) }, [ctl, toast, s])
-  const onAvatar = callbacks.onAvatarTap
+  // 宿主传了回调走宿主，没传打开内置资料卡（同 Flutter B 期默认路由）。
+  const hostAvatar = callbacks.onAvatarTap
+  const onAvatar = useCallback((userId: string) => {
+    if (hostAvatar) hostAvatar(userId)
+    else nav.open({ name: 'userCard', userId })
+  }, [hostAvatar, nav])
 
   const scrollToLatest = useRef<(() => void) | null>(null)
   const send = useCallback(async (text: string, at: string[]) => {
@@ -241,9 +246,11 @@ export function ImChat(props: ImChatProps) {
     if (!count) count = null
   }
   if (!title) title = s.groupChat
+  // 群聊右上角始终显示群资料按钮：宿主传了回调走宿主，没传打开内置群资料。
   const groupInfo = callbacks.onGroupInfoTap
-  const actions = isGroup && groupId && groupInfo
-    ? <button type="button" className="gkim-iconbtn" aria-label={s.groupInfoTitle} onClick={() => groupInfo(groupId)}><Icon name="more" /></button>
+  const actions = isGroup && groupId
+    ? <button type="button" className="gkim-iconbtn" aria-label={s.groupInfoTitle}
+      onClick={() => (groupInfo ? groupInfo(groupId) : nav.open({ name: 'groupInfo', groupId }))}><Icon name="more" /></button>
     : null
 
   return (

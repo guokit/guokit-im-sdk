@@ -24,6 +24,17 @@ const PATHS = {
   check: <path d="M5 12l5 5 9-10" />,
   checkAll: <><path d="M2 12l5 5 9-10" /><path d="M12 16l1 1 9-10" /></>,
   mute: <><path d="M13.7 21a2 2 0 0 1-3.4 0" /><path d="M18 8a6 6 0 0 0-9.3-5" /><path d="M6.3 6.3A6 6 0 0 0 6 8c0 7-3 9-3 9h14" /><path d="M3 3l18 18" /></>,
+  add: <path d="M12 5v14M5 12h14" />,
+  userPlus: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M19 8v6M16 11h6" /></>,
+  chatPlus: <><path d="M4 5h16v11H9l-5 4z" /><path d="M12 8v5M9.5 10.5h5" /></>,
+  contacts: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /><path d="M16 4.5a3.5 3.5 0 0 1 0 7" /><path d="M18 14a6 6 0 0 1 3.5 6" /></>,
+  shield: <path d="M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6z" />,
+  block: <><circle cx="12" cy="12" r="9" /><path d="M5.6 5.6l12.8 12.8" /></>,
+  search: <><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></>,
+  edit: <path d="M4 20h4L19 9l-4-4L4 16z" />,
+  grip: <path d="M5 8h14M5 12h14M5 16h14" />,
+  minus: <><circle cx="12" cy="12" r="9.5" /><path d="M8 12h8" /></>,
+  chevron: <path d="M9 5l7 7-7 7" />,
 } as const
 
 export type IconName = keyof typeof PATHS

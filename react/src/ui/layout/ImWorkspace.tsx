@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { useImUi } from '../context'
 import { useTotalUnread } from '../hooks'
-import { NavContext, topRoute, useNavState, type NavContextValue } from '../navigator'
+import { NavContext, topRoute, useNavState, type NavContextValue, type NavState } from '../navigator'
 import { renderRoute } from '../routes'
 import { Avatar } from '../widgets/Avatar'
 import { Icon } from '../widgets/Icon'
@@ -10,18 +10,64 @@ import { FrameContext } from './frame'
 import { DialogLayer, DrawerLayer, OverlayLayer } from './Layers'
 import { useWide } from './useWide'
 
-function Rail() {
-  const { im, me, strings: s } = useImUi()
+type Tab = 'messages' | 'contacts' | 'privacy'
+
+function currentTab(st: NavState): Tab {
+  if (st.main?.name === 'privacy' || st.main?.name === 'blocklist') return 'privacy'
+  return st.list.name === 'contacts' ? 'contacts' : 'messages'
+}
+
+/** 三个入口：消息（总未读）/ 通讯录 / 隐私。宽屏是左侧导航条，窄屏是底页下方的标签条。 */
+function useTabs(nav: NavContextValue) {
+  const { strings: s } = useImUi()
   const unread = useTotalUnread()
+  const cur = currentTab(nav.state)
+  const go = (t: Tab) => {
+    if (t === 'messages') nav.open({ name: 'conversations' })
+    else if (t === 'contacts') nav.open({ name: 'contacts' })
+    else nav.open({ name: 'privacy' })
+  }
+  return [
+    { key: 'messages' as Tab, label: s.navMessages, icon: 'message' as const, badge: unread },
+    { key: 'contacts' as Tab, label: s.contactsTitle, icon: 'contacts' as const, badge: 0 },
+    { key: 'privacy' as Tab, label: s.privacyTitle, icon: 'shield' as const, badge: 0 },
+  ].map((t) => ({ ...t, current: t.key === cur, onClick: () => go(t.key) }))
+}
+
+function Rail({ nav }: { nav: NavContextValue }) {
+  const { im, me } = useImUi()
+  const tabs = useTabs(nav)
   const uid = im.currentUserId ?? ''
+  const item = (t: (typeof tabs)[number]) => (
+    <button key={t.key} type="button" className="gkim-rail__item" aria-label={t.label} title={t.label}
+      aria-current={t.current ? 'page' : undefined} onClick={t.onClick}>
+      <Icon name={t.icon} size={22} />
+      {t.badge > 0 && <Badge count={t.badge} />}
+    </button>
+  )
   return (
     <nav className="gkim-rail" aria-label="IM">
       <Avatar id={uid} name={me.nickname ?? ''} url={me.avatarUrl} size={36} />
-      <button type="button" className="gkim-rail__item" aria-label={s.navMessages} aria-current="page">
-        <Icon name="message" size={22} />
-        <Badge count={unread} />
-      </button>
+      {item(tabs[0])}
+      {item(tabs[1])}
+      <div className="gkim-grow" />
+      {item(tabs[2])}
     </nav>
+  )
+}
+
+/** 窄屏底页下方的标签条（不是 nav 地标：窄屏只有一个页面栈）。 */
+function TabBar({ nav }: { nav: NavContextValue }) {
+  const tabs = useTabs(nav)
+  return (
+    <div className="gkim-tabbar" role="tablist" aria-label="IM">
+      {tabs.map((t) => (
+        <button key={t.key} type="button" role="tab" aria-selected={t.current} className="gkim-tabbar__item" onClick={t.onClick}>
+          <span className="gkim-tabbar__icon"><Icon name={t.icon} size={22} />{t.badge > 0 && <Badge count={t.badge} />}</span>
+          <span>{t.label}</span>
+        </button>
+      ))}
+    </div>
   )
 }
 
@@ -31,7 +77,7 @@ function Wide({ nav }: { nav: NavContextValue }) {
   const noop = () => {}
   return (
     <>
-      <Rail />
+      <Rail nav={nav} />
       <div className="gkim-listcol">
         <FrameContext.Provider value={{ kind: 'list', canBack: false, back: noop, close: noop }}>{renderRoute(st.list)}</FrameContext.Provider>
       </div>
@@ -61,6 +107,7 @@ function Narrow({ nav }: { nav: NavContextValue }) {
       {pages.map((p, i) => (
         <div key={p.key} className="gkim-stack-item gkim-narrow-page" hidden={i !== pages.length - 1}>
           <FrameContext.Provider value={{ kind: 'page', canBack: i > 0, back, close: back }}>{renderRoute(p.route)}</FrameContext.Provider>
+          {i === 0 && <TabBar nav={nav} />}
         </div>
       ))}
       <OverlayLayer stack={st.overlay} back={back} />

@@ -24,3 +24,5 @@ export {
   type VideoMeta,
 } from './media'
 export { defaultStrings, mergeStrings, fill, type ImUiStrings } from './strings'
+export { indexLetterOf, indexSections, indexLetters, type IndexLetter, type IndexSection } from './pinyinIndex'
+export { GroupAvatarCache } from './groupAvatarCache'

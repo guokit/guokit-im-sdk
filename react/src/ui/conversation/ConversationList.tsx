@@ -6,6 +6,7 @@ import { useConnection, useConversations } from '../hooks'
 import { useFrame } from '../layout/frame'
 import { useNavContext } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
+import { ImGroupAvatar } from '../widgets/GroupAvatar'
 import { useFeedback } from '../widgets/feedback'
 import { Icon } from '../widgets/Icon'
 import { Menu, useContextMenu, type MenuEntry } from '../widgets/Menu'
@@ -50,9 +51,9 @@ function Row({ c, selected, onOpen }: { c: ImConversation; selected: boolean; on
       <button type="button" className="gkim-conv__btn" onClick={onOpen} aria-current={selected || undefined}
         aria-label={c.unread > 0 ? `${title}，${c.unread} 条未读` : title} {...menu.bind}>
         <span className="gkim-conv__avatar">
-          {/* 九宫格群头像 B 期接入；先用单色块。 */}
-          <Avatar id={g?.groupId ?? c.peer?.userId ?? ''} name={title} url={g?.avatarUrl ?? c.peer?.avatarUrl} group={!!g}
-            size={undefined} />
+          {g
+            ? <ImGroupAvatar groupId={g.groupId} name={title} url={g.avatarUrl} />
+            : <Avatar id={c.peer?.userId ?? ''} name={title} url={c.peer?.avatarUrl} />}
           {c.unread > 0 && <span className="gkim-conv__badge"><Badge count={c.unread} dot={c.muted} /></span>}
         </span>
         <span className="gkim-conv__body">
@@ -82,7 +83,7 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
   const nav = useNavContext()
   const frame = useFrame()
   const [busy, setBusy] = useState(false)
-  void showAddMenu // B 期接「发起群聊 / 添加朋友」。
+  const add = useContextMenu()
   void showSearch // C 期接全局搜索。
   const mainChat = nav.state.main?.name === 'chat' ? nav.state.main.target : null
   const selected = selectedId !== undefined ? selectedId : mainChat?.conversation?.id ?? null
@@ -97,6 +98,20 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
     <button type="button" className="gkim-iconbtn" aria-label={s.markAllRead} title={s.markAllRead}
       disabled={!anyUnread || busy} onClick={markAll}><Icon name="checkAll" /></button>
   )
+  const addEntries: MenuEntry[] = [
+    { label: s.startGroupChat, icon: <Icon name="chatPlus" size={18} />, onSelect: () => nav.open({ name: 'selectFriends' }) },
+    { label: s.addFriend, icon: <Icon name="userPlus" size={18} />, onSelect: () => nav.open({ name: 'addFriend' }) },
+  ]
+  const addBtn = showAddMenu
+    ? (
+      <button type="button" className="gkim-iconbtn" aria-label={s.startGroupChat + ' / ' + s.addFriend} aria-haspopup="menu"
+        aria-expanded={!!add.at} onClick={(e) => {
+          const r = e.currentTarget.getBoundingClientRect()
+          add.open({ x: r.left, y: r.bottom + 4 })
+        }}><Icon name="add" /></button>
+    )
+    : null
+  const addMenu = add.at && <Menu entries={addEntries} x={add.at.x} y={add.at.y} onClose={add.close} />
   const banner = conn === 'disconnected'
     ? <div className="gkim-banner gkim-banner--danger" role="status">{s.disconnected}</div>
     : null
@@ -115,12 +130,14 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
           <h2 className="gkim-sr-only">{s.conversationsTitle}</h2>
           <div className="gkim-grow" />
           {markAllBtn}
+          {addBtn}
         </div>
         {banner}
         {list}
+        {addMenu}
       </div>
     )
   }
-  return <Page title={s.conversationsTitle} actions={markAllBtn} banner={banner}>{list}</Page>
+  return <Page title={s.conversationsTitle} actions={<>{markAllBtn}{addBtn}</>} banner={banner}>{list}{addMenu}</Page>
 }
 

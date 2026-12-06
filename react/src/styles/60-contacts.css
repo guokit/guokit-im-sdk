@@ -1,0 +1,24 @@
+/* B 期基础件：窄屏标签条、九宫格群头像、首字母分节列表与索引条 */
+.gkim-tabbar { flex-shrink: 0; display: flex; height: 56px; border-top: 1px solid var(--gkim-divider); background: var(--gkim-surface); }
+.gkim-tabbar__item { flex: 1; border: 0; background: transparent; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; color: var(--gkim-text-2) !important; }
+.gkim-tabbar__item[aria-selected="true"] { color: var(--gkim-accent) !important; }
+.gkim-tabbar__icon { position: relative; display: flex; }
+.gkim-tabbar__icon .gkim-badge { position: absolute; top: -4px; left: 14px; }
+.gkim-rail__item .gkim-badge { position: absolute; top: 2px; right: 0; }
+
+.gkim-groupavatar-slot { display: inline-flex; flex-shrink: 0; }
+.gkim-groupgrid { background: #E5E7EB; align-items: center; justify-content: center; padding: 2px; }
+.gkim-groupgrid .gkim-groupgrid__tiles { --gkim-grid-tile: calc((var(--gkim-av) - 4px - (var(--gkim-grid-cols) - 1) * 2px) / var(--gkim-grid-cols));
+  width: calc(var(--gkim-grid-tile) * var(--gkim-grid-cols) + (var(--gkim-grid-cols) - 1) * 2px); height: auto; display: flex; flex-wrap: wrap; gap: 2px; background: transparent; }
+.gkim-groupgrid .gkim-groupgrid__tile { position: relative; width: var(--gkim-grid-tile); height: var(--gkim-grid-tile); border-radius: 2px; overflow: hidden; display: block; }
+.gkim-groupgrid .gkim-groupgrid__tile > span { position: absolute; inset: 0; width: auto; height: auto; font-size: max(7px, calc(var(--gkim-grid-tile) * .5)); font-weight: 500; }
+.gkim-groupgrid .gkim-groupgrid__tile > img { position: absolute; inset: 0; z-index: 1; }
+
+.gkim-indexed { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.gkim-indexed__scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.gkim-indexed__head { margin: 0; height: 26px; padding: 0 16px; display: flex; align-items: center; font-size: 12px; font-weight: 600; color: var(--gkim-text-2); background: var(--gkim-chat-bg); }
+.gkim-indexed__list { list-style: none; margin: 0; padding: 0 22px 0 0; }
+.gkim-indexbar { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 20px; display: flex; flex-direction: column; align-items: center; touch-action: none; user-select: none; }
+.gkim-indexbar__l { height: 15px; width: 20px; padding: 0; border: 0; background: transparent; font-size: 10px; line-height: 15px; color: var(--gkim-text-3) !important; }
+.gkim-indexbar__l--on { color: var(--gkim-accent) !important; font-weight: 600; }
+.gkim-indexbubble { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 64px; height: 64px; border-radius: 12px; display: flex; align-items: center; justify-content: center; background: rgba(0, 0, 0, .6); color: #FFFFFF; font-size: 28px; font-weight: 600; pointer-events: none; }
