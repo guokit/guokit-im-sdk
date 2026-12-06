@@ -1,17 +1,12 @@
 import type { ReactNode } from 'react'
 import type { ImCard, ImMessage } from '@guokit-dev/im'
+import type { ChatTargetInfo } from '../core/chatController'
 
-/** 当前聊天的对象，给「+」菜单的宿主扩展项用：`im.sendCustom(target.to, data, desc, …)`，群聊再带 groupId。同 Flutter `ImChatTarget`。 */
-export interface ImChatTarget {
-  /** 单聊对方；群聊为 null。 */
-  peerId: string | null
-  /** 群号；单聊为 null。 */
-  groupId: string | null
-  /** 会话 id；还没有会话时为 null。 */
-  conversationId: number | null
-  /** `send*` 的 `to` 参数：群聊是空串。 */
-  to: string
-}
+/**
+ * 当前聊天的对象，给「+」菜单的宿主扩展项用：单聊 `im.sendCustom(target.to, …)`，群聊 `im.sendCustom({ groupId: target.groupId }, …)`。
+ * 字段同 Flutter `ImChatTarget`：peerId 单聊对方（群聊 null）、groupId 群号（单聊 null）、conversationId 会话 id（还没有会话时 null）、to 群聊为空串。
+ */
+export type ImChatTarget = ChatTargetInfo
 
 /** 「+」菜单里宿主追加的一项。 */
 export interface ImMoreItem {
