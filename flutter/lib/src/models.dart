@@ -1057,7 +1057,7 @@ class ImFriendRequest {
     createdAt: parseCst(json['created_at'] as String),
     updatedAt: parseCst(json['updated_at'] as String),
     source: (json['source'] as String?) ?? '',
-    referrer: ImReferrer.tryParse(json['referrer']),
+    referrer: ImFriendReferrer.tryParse(json['referrer']),
   );
 
   final int requestId;
@@ -1075,19 +1075,19 @@ class ImFriendRequest {
   final String source;
 
   /// 推荐人（名片发送者）；没有推荐人或推荐人已注销时为 null。可显示成「通过 某某 的名片」。
-  final ImReferrer? referrer;
+  final ImFriendReferrer? referrer;
 }
 
 /// 好友申请的推荐人，昵称为当前昵称。
-class ImReferrer {
-  const ImReferrer({required this.userId, this.nickname = ''});
+class ImFriendReferrer {
+  const ImFriendReferrer({required this.userId, this.nickname = ''});
 
-  static ImReferrer? tryParse(Object? json) {
+  static ImFriendReferrer? tryParse(Object? json) {
     if (json is! Map) return null;
     final id = json['user_id'];
     if (id is! String || id.isEmpty) return null;
     final nickname = json['nickname'];
-    return ImReferrer(userId: id, nickname: nickname is String ? nickname : '');
+    return ImFriendReferrer(userId: id, nickname: nickname is String ? nickname : '');
   }
 
   final String userId;
