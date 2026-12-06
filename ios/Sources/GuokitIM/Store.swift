@@ -262,7 +262,8 @@ func clearedConversation(_ c: ImConversation, _ clearSeq: Int, cseqAtClear: Int?
 }
 
 /// 会话预览文字，口径同服务端：text 前 50 字，image `[图片]`，voice `[语音]`，
-/// file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，custom 取 desc。
+/// file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，
+/// user_card `[个人名片] 昵称`（共 50 字以内，昵称取快照），custom 取 desc。
 func previewOf(_ m: ImMessage) -> String {
     switch m.type {
     case "text":
@@ -279,6 +280,8 @@ func previewOf(_ m: ImMessage) -> String {
         return "[消息已撤回]"
     case "location":
         return "[位置]"
+    case "user_card":
+        return first50("[个人名片] \(m.content["nickname"]?.stringValue ?? "")")
     case "custom":
         return m.content["desc"]?.stringValue ?? ""
     case "group_tip":

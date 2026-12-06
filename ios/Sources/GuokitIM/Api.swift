@@ -263,10 +263,16 @@ final class ImApi: @unchecked Sendable {
         return (try R.list(d, "items").map { try ImFriend.fromServer(R.anyObject($0)) }, try R.cursor(d))
     }
 
-    /// `POST /friends`：加好友。status 为 friend 或 pending。
-    func addFriend(_ target: String, message: String? = nil) async throws -> (status: String, requestId: Int?) {
+    /// `POST /friends`：加好友。status 为 friend 或 pending。带 `cardMessageId` 时发 `source: card` 与 `card_message_id`。
+    func addFriend(_ target: String, message: String? = nil, cardMessageId: Int? = nil) async throws
+        -> (status: String, requestId: Int?)
+    {
         var body: [String: Any] = ["target": target]
         if let m = message, !m.isEmpty { body["message"] = m }
+        if let c = cardMessageId {
+            body["source"] = "card"
+            body["card_message_id"] = c
+        }
         let d = try R.map(try await json("POST", "/friends", body: body))
         return (try R.str(d, "status"), try R.intOpt(d, "request_id"))
     }
@@ -323,6 +329,10 @@ final class ImApi: @unchecked Sendable {
 
     func setFriendAddPolicy(_ policy: Int) async throws {
         _ = try await json("PUT", "/me/friend-settings", body: ["add_policy": policy])
+    }
+
+    func setFriendAddByCard(_ allow: Bool) async throws {
+        _ = try await json("PUT", "/me/friend-settings", body: ["add_by_card": allow])
     }
 
     /// `POST /reports`：举报用户。不传的可选项不发。

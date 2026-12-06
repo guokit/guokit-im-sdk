@@ -277,6 +277,14 @@ final class SenderTests: XCTestCase {
         await senderThrowsArgument { try await self.sender.sendText("u2", "x", at: ["u3"]) }
     }
 
+    func testSendUserCardSendsOnlyUserId() async throws {
+        let m = try await sender.sendUserCard("u2", "u3")
+        XCTAssertEqual(sent.value.last?["type"], "user_card")
+        XCTAssertEqual(sentContent, ["user_id": "u3"])
+        XCTAssertEqual(m.status, .sent)
+        XCTAssertEqual(m.userCard, ImUserCard(userId: "u3"))
+    }
+
     func testSendTextStoresOnceEvenWhenPushArrivesAgain() async throws {
         let m = try await sender.sendText("u2", "hi")
         XCTAssertEqual(m.status, .sent)

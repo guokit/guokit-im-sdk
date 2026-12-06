@@ -340,4 +340,48 @@ final class ApiTests: XCTestCase {
             XCTFail("不存在的文件应在取块时抛错")
         } catch {}
     }
+
+    // 个人名片：加好友带来源、名片开关、/me 的 add_by_card、申请项的 source 与 referrer。
+    func testAddFriendByCardAndAddByCardSetting() async throws {
+        let bodies = ApiTestBox<[NSDictionary]>([])
+        let api = makeApi { req, body in
+            bodies.update { $0.append(apiJSON(body)) }
+            if req.url!.path.hasSuffix("/me") {
+                return apiRes(["code": 0, "message": "ok", "data": ["user_id": "u1", "add_policy": 0, "add_by_card": false]])
+            }
+            return apiRes(["code": 0, "message": "ok", "data": ["status": "pending", "request_id": 7, "add_by_card": false]])
+        }
+        let r = try await api.addFriend("u3", message: "你好", cardMessageId: 9001)
+        XCTAssertEqual(r.status, "pending")
+        XCTAssertEqual(r.requestId, 7)
+        _ = try await api.addFriend("u3")
+        try await api.setFriendAddByCard(false)
+        XCTAssertEqual(bodies.value, [
+            ["target": "u3", "message": "你好", "source": "card", "card_message_id": 9001],
+            ["target": "u3"],
+            ["add_by_card": false],
+        ])
+        let f = try await api.features()
+        XCTAssertFalse(f.addByCard)
+        // 旧版服务端没有 add_by_card：按允许
+        XCTAssertTrue(try ImFeatures.fromServer(["add_policy": 1]).addByCard)
+
+        let req = try ImFriendRequest.fromServer([
+            "request_id": 1, "user_id": "u3", "status": "pending", "source": "card",
+            "referrer": ["user_id": "u2", "nickname": "李四"],
+            "created_at": "2026-12-06 10:00:00", "updated_at": "2026-12-06 10:00:00",
+        ])
+        XCTAssertEqual(req.source, "card")
+        XCTAssertEqual(req.referrer, ImFriendReferrer(userId: "u2", nickname: "李四"))
+        let plain = try ImFriendRequest.fromServer([
+            "request_id": 2, "user_id": "u4", "status": "pending",
+            "created_at": "2026-12-06 10:00:00", "updated_at": "2026-12-06 10:00:00",
+        ])
+        XCTAssertEqual(plain.source, "")
+        XCTAssertNil(plain.referrer)
+        XCTAssertThrowsError(try ImFriendRequest.fromServer([
+            "request_id": 3, "user_id": "u5", "status": "pending", "referrer": "u2",
+            "created_at": "2026-12-06 10:00:00", "updated_at": "2026-12-06 10:00:00",
+        ]))
+    }
 }

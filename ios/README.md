@@ -93,6 +93,7 @@ try await im.sendImage(to: "u1002", data: jpeg, filename: "a.jpg")   // Data 版
 try await im.sendVoice(to: "u1002", fileURL: m4a, duration: 12.5)    // 时长单位：秒
 try await im.sendFile(to: "u1002", fileURL: pdf, name: "报价.pdf")
 try await im.sendVideo(to: "u1002", fileURL: mp4, duration: 30, width: 1280, height: 720, coverData: cover)
+try await im.sendUserCard(to: "u1002", userId: "u1003")              // 个人名片：只能发自己或好友的
 try await im.sendText(to: "", text: "大家好", groupId: "g1")         // 群消息：to 传空串
 ```
 

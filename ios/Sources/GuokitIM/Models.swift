@@ -235,7 +235,7 @@ public struct ImMessage: Sendable, Equatable, CustomStringConvertible {
     public var groupId: String?
     /// 是否当前用户发出（含本人在其他设备发出的）。
     public var isSelf: Bool
-    /// `text` / `image` / `voice` / `file` / `video` / `location` / `custom`，已撤回的为 `recalled`（见 `isRecalled`），
+    /// `text` / `image` / `voice` / `file` / `video` / `location` / `user_card` / `custom`，已撤回的为 `recalled`（见 `isRecalled`），
     /// 群变动为 `group_tip`。保留字符串，服务端将来加类型时不至于解析失败，App 遇到不认识的类型请兜底显示。
     public var type: String
     /// 按 `type` 的内容，形状见接入文档 §5.1。
@@ -387,6 +387,10 @@ public struct ImMessage: Sendable, Equatable, CustomStringConvertible {
     /// 业务卡片（接入文档 §5.9）：custom 消息的 `content["data"]["im_card"]`；
     /// 不是 custom、没带卡片或卡片缺 `title` 时为 nil，调用方退回显示 `desc`（格式由服务端发送时把关）。
     public var card: ImCard? { type == "custom" ? ImCard.tryParse(content["data"]) : nil }
+
+    /// 个人名片（接入文档 §5.1，服务端 v1.32.0 起）：`user_card` 消息的 `{user_id, nickname, avatar_url}`。
+    /// 昵称头像是发送那一刻的快照；本设备刚发出、还没确认的只有 `userId`。不是名片或缺 `user_id` 时为 nil。
+    public var userCard: ImUserCard? { type == "user_card" ? ImUserCard.tryParse(content) : nil }
 
     /// 复制并替换部分字段。可空字段用双层可选：不传（nil）= 保持原值；传 `.some(nil)` = 清空
     /// （如重发前清掉 `errorCode`）；传 `.some(x)` 或直接传值 = 设置。
@@ -546,6 +550,33 @@ public struct ImCard: Sendable, Equatable {
     }
 }
 
+// MARK: - 个人名片
+
+/// 个人名片消息的内容（`ImMessage.userCard`）。点开名片加好友时，把这条消息的 `id` 作为
+/// `addFriend` 的 `cardMessageId` 带上，对方的申请里就会显示推荐人。
+public struct ImUserCard: Sendable, Equatable {
+    public let userId: String
+    /// 发送那一刻的昵称快照，之后对方改资料不回写；没有为空串。
+    public let nickname: String
+    /// 发送那一刻的头像快照；没有为空串。
+    public let avatarUrl: String
+
+    public init(userId: String, nickname: String = "", avatarUrl: String = "") {
+        self.userId = userId
+        self.nickname = nickname
+        self.avatarUrl = avatarUrl
+    }
+
+    /// 解析 `user_card` 消息的 content；`user_id` 不是非空字符串时返回 nil，其余字段类型不对按空串。不抛错。
+    public static func tryParse(_ content: [String: JSONValue]) -> ImUserCard? {
+        guard let uid = content["user_id"]?.stringValue, !uid.isEmpty else { return nil }
+        return ImUserCard(
+            userId: uid,
+            nickname: content["nickname"]?.stringValue ?? "",
+            avatarUrl: content["avatar_url"]?.stringValue ?? "")
+    }
+}
+
 // MARK: - 会话
 
 /// 会话列表里的最后一条消息摘要（不是完整消息，服务端只给这几个字段）。
@@ -554,7 +585,7 @@ public struct ImMessagePreview: Sendable, Equatable {
     public let from: String
     public let type: String
     /// 预览文字：text 前 50 字，image `[图片]`，voice `[语音]`，file `[文件] 名字`（共 50 字以内），video `[视频]`，
-    /// location `[位置]`，custom 取 `desc`，已撤回 `[消息已撤回]`。
+    /// location `[位置]`，user_card `[个人名片] 昵称`（共 50 字以内），custom 取 `desc`，已撤回 `[消息已撤回]`。
     public let preview: String
     public let createdAt: Date
 
@@ -1030,14 +1061,17 @@ public struct ImFeatures: Sendable, Equatable {
     public let friendOnly: Bool
     /// 本人的加好友方式（不是站点开关，同在 /me 里）：0 需要验证、1 任何人直接加、2 不允许任何人加。
     public let addPolicy: Int
+    /// 本人是否允许别人通过个人名片加我（同在 /me 里，服务端 v1.32.0 起）；旧版服务端没有，按允许。
+    public let addByCard: Bool
 
-    public init(recallMinutes: Int, readReceipt: Bool, fileMaxMb: Int = 0, videoMaxMb: Int = 0, friendOnly: Bool = false, addPolicy: Int = 0) {
+    public init(recallMinutes: Int, readReceipt: Bool, fileMaxMb: Int = 0, videoMaxMb: Int = 0, friendOnly: Bool = false, addPolicy: Int = 0, addByCard: Bool = true) {
         self.recallMinutes = recallMinutes
         self.readReceipt = readReceipt
         self.fileMaxMb = fileMaxMb
         self.videoMaxMb = videoMaxMb
         self.friendOnly = friendOnly
         self.addPolicy = addPolicy
+        self.addByCard = addByCard
     }
 
     public static func fromServer(_ json: [String: Any]) throws -> ImFeatures {
@@ -1049,7 +1083,8 @@ public struct ImFeatures: Sendable, Equatable {
             fileMaxMb: try J.intOpt(f, "file_max_mb") ?? 0,
             videoMaxMb: try J.intOpt(f, "video_max_mb") ?? 0,
             friendOnly: try J.boolOpt(f, "friend_only") ?? false,
-            addPolicy: policy >= 0 && policy <= 2 ? policy : 0)
+            addPolicy: policy >= 0 && policy <= 2 ? policy : 0,
+            addByCard: try J.boolOpt(json, "add_by_card") ?? true)
     }
 }
 
@@ -1111,10 +1146,14 @@ public struct ImFriendRequest: Sendable, Equatable, Identifiable {
     public let status: String
     public let createdAt: Date
     public let updatedAt: Date
+    /// 申请来源（服务端 v1.32.0 起）：空串 = 未标注，`card` = 通过个人名片。
+    public let source: String
+    /// 推荐人（名片发送者）；没有推荐人或推荐人已注销时为 nil。可显示成「通过 李四 的名片」。
+    public let referrer: ImFriendReferrer?
 
     public var id: Int { requestId }
 
-    public init(requestId: Int, userId: String, nickname: String, avatarUrl: String, message: String, status: String, createdAt: Date, updatedAt: Date) {
+    public init(requestId: Int, userId: String, nickname: String, avatarUrl: String, message: String, status: String, createdAt: Date, updatedAt: Date, source: String = "", referrer: ImFriendReferrer? = nil) {
         self.requestId = requestId
         self.userId = userId
         self.nickname = nickname
@@ -1123,6 +1162,8 @@ public struct ImFriendRequest: Sendable, Equatable, Identifiable {
         self.status = status
         self.createdAt = createdAt
         self.updatedAt = updatedAt
+        self.source = source
+        self.referrer = referrer
     }
 
     public static func fromServer(_ json: [String: Any]) throws -> ImFriendRequest {
@@ -1134,7 +1175,24 @@ public struct ImFriendRequest: Sendable, Equatable, Identifiable {
             message: try J.strOpt(json, "message") ?? "",
             status: try J.str(json, "status"),
             createdAt: try J.cst(json, "created_at"),
-            updatedAt: try J.cst(json, "updated_at"))
+            updatedAt: try J.cst(json, "updated_at"),
+            source: try J.strOpt(json, "source") ?? "",
+            referrer: try J.mapOpt(json, "referrer").map(ImFriendReferrer.fromServer))
+    }
+}
+
+/// 好友申请的推荐人（名片发送者）。昵称为当前昵称。
+public struct ImFriendReferrer: Sendable, Equatable {
+    public let userId: String
+    public let nickname: String
+
+    public init(userId: String, nickname: String = "") {
+        self.userId = userId
+        self.nickname = nickname
+    }
+
+    public static func fromServer(_ json: [String: Any]) throws -> ImFriendReferrer {
+        ImFriendReferrer(userId: try J.str(json, "user_id"), nickname: try J.strOpt(json, "nickname") ?? "")
     }
 }
 

@@ -936,9 +936,14 @@ public actor GuokitIM {
 
     /// 加好友。status 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。
     /// 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 `ImApiError`。
-    public func addFriend(_ target: String, message: String? = nil) async throws -> (status: String, requestId: Int?) {
+    ///
+    /// 从个人名片点进来加好友时，把那条名片消息的 `id` 传给 `cardMessageId`（服务端 v1.32.0 起），对方的申请里会显示推荐人；
+    /// 名片无效（已撤回、不是这个人的名片、不在我能看到的范围）回 `VALIDATION`，对方关了「允许通过名片添加我」回 IM_FRIEND_ADD_DENIED。
+    public func addFriend(_ target: String, message: String? = nil, cardMessageId: Int? = nil) async throws
+        -> (status: String, requestId: Int?)
+    {
         try await call { s in
-            let r = try await s.api.addFriend(target, message: message)
+            let r = try await s.api.addFriend(target, message: message, cardMessageId: cardMessageId)
             if r.status == "friend" && s.friends.used {
                 s.friends.reconcile()  // 推送会到，这里兜底
             }
@@ -1003,6 +1008,11 @@ public actor GuokitIM {
             throw ImArgumentError("policy 只能是 0、1、2：\(policy)")
         }
         try await call { s in try await s.api.setFriendAddPolicy(policy) }
+    }
+
+    /// 是否允许别人通过个人名片加我（服务端 v1.32.0 起，默认允许）。当前值看 `features().addByCard`。
+    public func setFriendAddByCard(_ allow: Bool) async throws {
+        try await call { s in try await s.api.setFriendAddByCard(allow) }
     }
 
     private func onFriendPush(_ s: ImSession, _ ev: [String: JSONValue]) {
@@ -1276,6 +1286,12 @@ public actor GuokitIM {
         to: String, lat: Double, lng: Double, name: String? = nil, address: String? = nil, groupId: String? = nil
     ) async throws -> ImMessage {
         try await session().sender.sendLocation(to, lat, lng, name: name, address: address, groupId: groupId)
+    }
+
+    /// 发个人名片（服务端 v1.32.0 起）：只能发自己或自己好友的名片，否则消息被拒（`VALIDATION`）；
+    /// 名片上的人不存在或已注销为 `IM_USER_NOT_FOUND`；客服会话不支持。昵称头像由服务端补快照。群聊 `to` 传空串（同 `sendText`）。
+    public func sendUserCard(to: String, userId: String, groupId: String? = nil) async throws -> ImMessage {
+        try await session().sender.sendUserCard(to, userId, groupId: groupId)
     }
 
     /// 发自定义消息。`data` 是 JSON 对象，`desc` 用于会话预览与离线推送文字。

@@ -142,6 +142,11 @@ actor ImSender {
         return try await sendNew(to, "location", content, groupId: groupId)
     }
 
+    /// 个人名片：只发 `user_id`，昵称头像由服务端补快照（确认后的消息才有）。
+    func sendUserCard(_ to: String, _ userId: String, groupId: String? = nil) async throws -> ImMessage {
+        try await sendNew(to, "user_card", ["user_id": .string(userId)], groupId: groupId)
+    }
+
     /// `data` 必须是 JSON 对象（服务端要求），`desc` 用于会话预览与离线推送文字。
     func sendCustom(_ to: String, _ data: [String: JSONValue], _ desc: String, groupId: String? = nil) async throws
         -> ImMessage
