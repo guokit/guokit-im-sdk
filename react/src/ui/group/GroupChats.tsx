@@ -23,7 +23,7 @@ export function GroupChatsPage() {
               const title = conversationTitle(c, s)
               return (
                 <li key={c.id}>
-                  <button type="button" className="gkim-gchats__row" onClick={() => nav.open({ name: 'chat', target: { conversation: c } })}>
+                  <button type="button" className="gkim-gchats__row" onClick={() => { nav.open({ name: 'chat', target: { conversation: c } }); if (!nav.workspace) nav.close() }}>
                     <ImGroupAvatar groupId={g.groupId} name={title} url={g.avatarUrl} size={40} />
                     <span className="gkim-gchats__title">{g.memberCount > 0 ? `${title}（${g.memberCount}）` : title}</span>
                   </button>

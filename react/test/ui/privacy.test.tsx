@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, test } from 'vitest'
 import { GuokitImUi, ImWorkspace } from '../../src'
 import { fail, flush, loggedInIm, mockResizeObserver, ok } from '../helpers/fakeIm'
+import { initialNav, navReducer, type ImRoute, type NavState } from '../../src/ui/navigator'
 
 afterEach(cleanup)
 
@@ -34,4 +35,15 @@ test('宽屏隐私页：读出加好友方式、切换即保存（失败回滚�
   await act(async () => { await flush() })
   expect(screen.queryByText('推广小号')).toBeNull()
   im.dispose()
+})
+
+test('离开隐私 / 黑名单：切任何标签都清掉主区；同一标签再点保留主区里的会话', () => {
+  const open = (st: NavState, route: ImRoute) => navReducer(st, { type: 'open', route })
+  let st = open(initialNav, { name: 'privacy' })
+  expect(open(st, { name: 'conversations' }).main).toBeNull()
+  st = open(open(initialNav, { name: 'contacts' }), { name: 'blocklist' })
+  expect(open(st, { name: 'contacts' }).main).toBeNull()
+  st = open(initialNav, { name: 'chat', target: { peer: 'u2' } })
+  expect(open(st, { name: 'conversations' }).main?.name).toBe('chat')
+  expect(open(st, { name: 'contacts' }).main).toBeNull()
 })

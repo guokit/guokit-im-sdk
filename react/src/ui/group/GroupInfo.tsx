@@ -2,7 +2,7 @@ import { useRef, useState, type KeyboardEvent } from 'react'
 import { fill } from '../../core/strings'
 import { useImUi } from '../context'
 import { useFrame } from '../layout/frame'
-import { rememberUser } from '../contacts/shared'
+import { openUserCard } from '../contacts/shared'
 import { useNavContext } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
 import { ImGroupAvatar } from '../widgets/GroupAvatar'
@@ -24,7 +24,7 @@ export interface ImGroupInfoProps {
  * 群资料与成员不缓存，进来拉一次，收到本群的 `groupChanged` 再拉。
  */
 export function ImGroupInfo({ groupId }: ImGroupInfoProps) {
-  const { im, strings: s } = useImUi()
+  const { im, strings: s, callbacks } = useImUi()
   const { toast, confirm } = useFeedback()
   const nav = useNavContext()
   const frame = useFrame()
@@ -103,7 +103,7 @@ export function ImGroupInfo({ groupId }: ImGroupInfoProps) {
               const name = memberName(m)
               return (
                 <li key={m.userId}>
-                  <button type="button" className="gkim-ginfo__cell" onClick={() => { rememberUser(im, m.userId, m); nav.open({ name: 'userCard', userId: m.userId }) }}>
+                  <button type="button" className="gkim-ginfo__cell" onClick={() => openUserCard({ im, callbacks, nav }, m.userId, m)}>
                     <span className="gkim-ginfo__cellav">
                       <Avatar id={m.userId} name={name} url={m.avatarUrl || undefined} size={48} />
                       {m.role > 0 && <span className="gkim-ginfo__role">{m.role === 2 ? s.roleOwner : s.roleAdmin}</span>}

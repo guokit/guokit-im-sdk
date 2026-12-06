@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react'
 import type { ImGroupMember } from '@guokit-dev/im'
 import { fill } from '../../core/strings'
 import { useImUi } from '../context'
-import { rememberUser } from '../contacts/shared'
+import { openUserCard } from '../contacts/shared'
 import { useNavContext } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
 import { useFeedback } from '../widgets/feedback'
@@ -23,7 +23,7 @@ export interface GroupMembersPageProps {
  * 移出群聊（群主对所有人、管理员对普通成员，二次确认）。窄屏点整行同样弹菜单。
  */
 export function GroupMembersPage({ groupId, now = Date.now }: GroupMembersPageProps) {
-  const { im, strings: s } = useImUi()
+  const { im, strings: s, callbacks } = useImUi()
   const { toast, confirm } = useFeedback()
   const nav = useNavContext()
   const { group, reload } = useGroup(groupId)
@@ -55,7 +55,7 @@ export function GroupMembersPage({ groupId, now = Date.now }: GroupMembersPagePr
     const role = roleName(m.role, s)
     const out: MenuEntry[] = [
       { label: `${name} · ${m.joinedAt ? fill(s.joinedAt, { role, date: ymd(m.joinedAt) }) : role}`, disabled: true, onSelect: () => {} },
-      { label: s.viewProfile, onSelect: () => { rememberUser(im, m.userId, m); nav.open({ name: 'userCard', userId: m.userId }) } },
+      { label: s.viewProfile, onSelect: () => openUserCard({ im, callbacks, nav }, m.userId, m) },
     ]
     if (isOwner) {
       out.push({ label: m.role === 1 ? s.unsetAdmin : s.setAdmin, onSelect: () => run(() => im.setGroupMember(groupId, m.userId, { role: m.role === 1 ? 0 : 1 })) })

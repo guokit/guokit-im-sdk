@@ -78,7 +78,11 @@ export function navReducer(s: NavState, a: Action): NavState {
   switch (a.type) {
     case 'open': {
       const p = a.as ?? routePlacement[a.route.name]
-      if (p === 'list') return { ...s, list: a.route, drawer: [], dialog: [] }
+      if (p === 'list') {
+        // 换列表栏（切到另一个标签）时主区一起清掉；隐私、黑名单是整页（列表栏隐藏），切任何标签都要离开。
+        const leave = a.route.name !== s.list.name || s.main?.name === 'privacy' || s.main?.name === 'blocklist'
+        return { ...s, list: a.route, main: leave ? null : s.main, drawer: [], dialog: [] }
+      }
       // 主区换内容时，挂在旧内容上的抽屉与对话框一起关掉。
       if (p === 'main') return { ...s, main: a.route, drawer: [], dialog: [] }
       if (p === 'drawer') return { ...s, drawer: [...s.drawer, a.route] }
