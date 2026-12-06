@@ -4,7 +4,7 @@
 > 本页的手写片段给暂时没有 SDK 的语言（Go / Node / Java）参考。
 
 前缀 `https://<IM 域名>/api/im/v1/server`，请求头 `X-Api-Key: imk_…`。响应 `{"code":0,"message":"ok","data":{…}}`，失败时 `code` 为字符串。
-下面片段是最小可用形态，演示正确的调用与判定方式；生产代码请补超时、重试与日志。字段以 `docs/IM接入文档.md` §4、§8 为准。
+下面片段是最小可用形态，演示正确的调用与判定方式；生产代码请补超时、重试与日志。字段以[接入文档](https://im.guokit.com/docs/) §4、§8 为准（全文单文件 https://im.guokit.com/llms-full.txt ）。
 
 ## 1. 调用封装与签令牌
 

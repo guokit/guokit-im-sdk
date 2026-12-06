@@ -7,7 +7,7 @@
 
 HTTP 前缀 `https://<IM 域名>/api/im/v1`，请求头 `Authorization: Bearer <用户令牌>`。
 长连接 `wss://<IM 域名>/api/im/v1/connect/websocket`，Centrifuge 协议，连接时把用户令牌作为 SDK 的 `token`。
-字段以 `docs/IM接入文档.md` §5–§7 为准。下面片段只示意正确的状态处理，存储层（`store`）换成你自己的本地库。
+字段以[接入文档](https://im.guokit.com/docs/) §5–§7 为准（全文单文件 https://im.guokit.com/llms-full.txt ）。下面片段只示意正确的状态处理，存储层（`store`）换成你自己的本地库。
 
 ## 1. 状态机要点
 

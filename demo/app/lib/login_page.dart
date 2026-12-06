@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:guokit_im_ui/guokit_im_ui.dart';
 
 import 'demo_api.dart';
+import 'epoch.dart';
 
 /// 登录页：从演示后端取账号，点选一个登录。
 class LoginPage extends StatefulWidget {
@@ -15,7 +16,14 @@ class LoginPage extends StatefulWidget {
 }
 
 class _LoginPageState extends State<LoginPage> {
-  late Future<({List<DemoAccount> accounts, String imBaseUrl})> _future = widget.api.accounts();
+  late Future<({List<DemoAccount> accounts, String imBaseUrl, String epoch})> _future = _load();
+
+  /// 取账号；演示数据清空重灌过就先清本机缓存，清完再给选账号。
+  Future<({List<DemoAccount> accounts, String imBaseUrl, String epoch})> _load() async {
+    final d = await widget.api.accounts();
+    await syncEpoch(d.epoch, d.imBaseUrl);
+    return d;
+  }
   String? _loggingIn;
 
   Future<void> _tap(DemoAccount a, String imBaseUrl) async {
@@ -48,7 +56,7 @@ class _LoginPageState extends State<LoginPage> {
                       Text('连不上演示后端：${snap.error}', textAlign: TextAlign.center),
                       const SizedBox(height: 16),
                       FilledButton(
-                        onPressed: () => setState(() => _future = widget.api.accounts()),
+                        onPressed: () => setState(() => _future = _load()),
                         child: const Text('重试'),
                       ),
                     ]),

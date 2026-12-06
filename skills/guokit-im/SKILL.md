@@ -11,7 +11,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 - **客户端（App / Web）**：用用户令牌调 `/api/im/v1/*`（`Authorization: Bearer`）发消息、拉会话；用同一令牌连 WebSocket **只收推送**。
 - **IM 服务端**：MySQL 为唯一真相，推送只是加速。
 
-权威资料：接口文档 `docs/IM接入文档.md`，机器可读规范 `spec/openapi.yaml`。本 skill 只讲流程与最容易写错的地方；字段细节以这两份为准，不要凭记忆编字段。
+权威资料：接口文档 https://im.guokit.com/docs/ （全文单文件 https://im.guokit.com/llms-full.txt ），机器可读规范 https://im.guokit.com/openapi.yaml 。本 skill 只讲流程与最容易写错的地方；字段细节以这两份为准，不要凭记忆编字段。
 
 ## 先看有没有 SDK
 

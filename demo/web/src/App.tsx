@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { GuokitIm } from '@guokit-dev/im'
 import { GuokitImUi, ImChat, ImWorkspace, type ImUiTheme } from '@guokit-dev/im-react'
 import { DEMO_SERVER, fetchAccounts, tokenProvider, type DemoAccount } from './demoApi'
+import { rememberLogin, syncEpoch } from './epoch'
 import { useLocationItem } from './location'
 import { useProductItem } from './product'
 
@@ -27,7 +28,8 @@ export function App() {
 
   useEffect(() => {
     fetchAccounts()
-      .then((r) => { setAccounts(r.items); setBaseUrl(r.im_base_url) })
+      // 演示数据清空重灌过就先清本机缓存，清完再给选账号
+      .then(async (r) => { await syncEpoch(r.epoch ?? '', r.im_base_url); setAccounts(r.items); setBaseUrl(r.im_base_url) })
       .catch((e: Error) => setLoadError(e.message))
   }, [])
 
@@ -38,6 +40,7 @@ export function App() {
     const im = new GuokitIm({ baseUrl, tokenProvider: tokenProvider(account.user_id) })
     try {
       await im.login(account.user_id)
+      rememberLogin(account.user_id)
       setSession({ im, account })
     } catch (e) {
       im.logout()

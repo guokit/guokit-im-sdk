@@ -8,6 +8,7 @@ import 'package:guokit_im/guokit_im.dart';
 import 'package:guokit_im_ui/guokit_im_ui.dart';
 
 import 'demo_api.dart';
+import 'epoch.dart';
 import 'home_page.dart';
 import 'login_page.dart';
 import 'product_item.dart';
@@ -50,6 +51,7 @@ class _DemoAppState extends State<DemoApp> {
       await im.dispose();
       rethrow;
     }
+    await rememberLogin(account.userId);
     setState(() => _session = DemoSession(im, account));
   }
 

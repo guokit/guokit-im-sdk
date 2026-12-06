@@ -14,9 +14,9 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 | React UI 组件 `@guokit-dev/im-react`（整页会话与聊天、通讯录、资料卡、群资料、隐私、消息搜索与客服会话，宽屏分栏、窄屏单栏，CSS 变量换皮）与演示 | [react/](react/README.md)、[demo/web](demo/web) |
 | uni-app x 插件 `guokit-im`（App 调原生 SDK，Web 与微信小程序调 JS SDK） | [uniapp-x/](uniapp-x/guokit-im/readme.md) |
 | PHP 服务端 SDK `guokit/im`（PHP ≥ 8.0） | [php/](php/README.md) |
-| 接入文档（人读） | [docs/IM接入文档.md](docs/IM接入文档.md) |
-| OpenAPI 3.1 规范（可导入 Postman / Apifox） | [spec/openapi.yaml](spec/openapi.yaml) |
-| AI 接入说明 | [llms.txt](llms.txt)、[llms-full.txt](llms-full.txt)、[skills/guokit-im](skills/guokit-im/SKILL.md) |
+| 接入文档（人读） | <https://im.guokit.com/docs/> |
+| OpenAPI 3.1 规范（可导入 Postman / Apifox） | <https://im.guokit.com/openapi.yaml> |
+| AI 接入说明 | [llms.txt](llms.txt)、全文 <https://im.guokit.com/llms-full.txt>、[skills/guokit-im](skills/guokit-im/SKILL.md) |
 
 ## SDK
 
@@ -112,7 +112,7 @@ await im.sendText('u1002', '你好')
      -d '{"to":"u1002","type":"text","content":{"text":"你好"},"client_msg_id":"6f1c7f3e-0b8a-4a59-9d1e-2b1e5f0c9a11"}'
    ```
 
-成功时 `code` 是**数字** `0`，失败时是字符串错误码。完整流程、同步规则与回调见[接入文档](docs/IM接入文档.md)。
+成功时 `code` 是**数字** `0`，失败时是字符串错误码。完整流程、同步规则与回调见[接入文档](https://im.guokit.com/docs/)。
 
 ## 让 AI 帮你写对接代码
 
@@ -132,7 +132,7 @@ mkdir -p .claude/skills && cp -R /tmp/guokit-im-sdk/skills/guokit-im .claude/ski
 **Cursor 及其他工具**：把下面的链接交给 AI（Cursor 可在 Docs 设置里添加为文档源），或把 `SKILL.md` 内容放进项目规则文件：
 
 ```
-https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/llms-full.txt
+https://im.guokit.com/llms-full.txt
 ```
 
 ## 许可证

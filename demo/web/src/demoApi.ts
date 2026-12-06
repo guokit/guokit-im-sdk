@@ -2,7 +2,7 @@ import { ImKickedOutError, type ImToken } from '@guokit-dev/im'
 
 /**
  * 演示后端地址；真实项目里这一层是自家后端。不传时：开发模式连本机 :8090，
- * 构建产物交给演示后端（DEMO_STATIC）托管，与它同源。
+ * 构建产物与演示后端同源（DEMO_STATIC 托管，或像 im.guokit.com 那样由 nginx 把 /try/ 与 /demo/ 放在同一域名下）。
  */
 export const DEMO_SERVER = (import.meta.env.VITE_DEMO_SERVER as string | undefined)?.replace(/\/+$/, '')
   || (import.meta.env.DEV ? 'http://127.0.0.1:8090' : window.location.origin)
@@ -35,7 +35,8 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   return env.data as T
 }
 
-export function fetchAccounts(): Promise<{ items: DemoAccount[]; im_base_url: string }> {
+/** epoch：演示数据的纪元，每天清空重灌后变化；演示后端没配时为空串（老版本演示后端没有这个字段）。 */
+export function fetchAccounts(): Promise<{ items: DemoAccount[]; im_base_url: string; epoch?: string }> {
   return call('GET', '/demo/accounts')
 }
 

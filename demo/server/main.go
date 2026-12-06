@@ -4,7 +4,8 @@
 // 这里把账号写死成 6 个演示账号，谁都能选一个登录——这是演示站的设计，不要照搬到生产。
 //
 // 环境变量：IM_BASE_URL、IM_API_KEY 必填；IM_PUBLIC_URL（客户端访问 IM 的地址，默认同 IM_BASE_URL）、
-// DEMO_ADDR（默认 :8090）、DEMO_STATIC（演示客户端 Web 版目录，可空）。
+// DEMO_ADDR（默认 :8090）、DEMO_STATIC（演示客户端 Web 版目录，可空）、
+// DEMO_EPOCH_FILE（演示数据清空后写入的时间戳文件，可空；内容原样下发给客户端判断要不要清本地缓存）。
 //
 //	IM_BASE_URL=https://im.example.com IM_API_KEY=xxx go run .          # 起服务
 //	IM_BASE_URL=https://im.example.com IM_API_KEY=xxx go run . seed     # 灌演示数据（可重跑）
@@ -202,11 +203,29 @@ func cors(next http.Handler) http.Handler {
 	})
 }
 
+// readEpoch 读演示数据的纪元（每天清库重灌后由定时脚本写入当前时间）。没配或读不到时为空串。
+//
+// 清库后服务端 seq 从头开始，客户端本地缓存的游标比它大会拉不到新消息：客户端发现纪元变了就清本地缓存。
+// 每次请求都读文件，定时脚本改写后不用重启演示后端。
+func readEpoch(file string) string {
+	if file == "" {
+		return ""
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
 // newHandler 组装路由。static 非空时同进程托管演示客户端的 Web 版。
 func newHandler(im *IMClient, lim *limiter, static string) http.Handler {
+	epochFile := os.Getenv("DEMO_EPOCH_FILE")
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /demo/accounts", func(w http.ResponseWriter, r *http.Request) {
-		writeJSON(w, http.StatusOK, 0, "ok", map[string]any{"items": accounts, "im_base_url": im.PublicURL})
+		writeJSON(w, http.StatusOK, 0, "ok", map[string]any{
+			"items": accounts, "im_base_url": im.PublicURL, "epoch": readEpoch(epochFile),
+		})
 	})
 	mux.HandleFunc("POST /demo/token", func(w http.ResponseWriter, r *http.Request) {
 		if !lim.allow(clientIP(r)) {

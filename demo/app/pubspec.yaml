@@ -13,6 +13,8 @@ dependencies:
   guokit_im_ui:
     path: ../../flutter_ui
   http: ^1.2.0
+  # 记演示数据纪元（epoch.dart）。已是 guokit_im 的间接依赖，这里只是显式声明，不多引包
+  path_provider: ^2.1.6
 
 dev_dependencies:
   flutter_lints: ^5.0.0

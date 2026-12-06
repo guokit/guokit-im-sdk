@@ -1,6 +1,6 @@
 {
-    "name": "guokit_im_demo",
-    "short_name": "guokit_im_demo",
+    "name": "guokit IM 演示",
+    "short_name": "guokit IM 演示",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

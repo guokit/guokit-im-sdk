@@ -55,11 +55,11 @@ class DemoApi {
     return Map<String, dynamic>.from(env['data'] as Map? ?? const {});
   }
 
-  /// 预置账号与客户端访问 IM 用的地址。
-  Future<({List<DemoAccount> accounts, String imBaseUrl})> accounts() async {
+  /// 预置账号、客户端访问 IM 用的地址与演示数据纪元（每天清空重灌后变化；没配或老版本演示后端为空串）。
+  Future<({List<DemoAccount> accounts, String imBaseUrl, String epoch})> accounts() async {
     final d = await _call('GET', '/demo/accounts');
     final items = (d['items'] as List).map((e) => DemoAccount.fromJson(Map<String, dynamic>.from(e as Map)));
-    return (accounts: items.toList(), imBaseUrl: d['im_base_url'] as String);
+    return (accounts: items.toList(), imBaseUrl: d['im_base_url'] as String, epoch: d['epoch'] as String? ?? '');
   }
 
   /// 给 [userId] 签令牌。账号被封禁时抛 [ImKickedOutException]，SDK 会据此登出。
