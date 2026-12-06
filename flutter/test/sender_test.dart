@@ -161,6 +161,18 @@ void main() {
     expect(() => im.sendText('u2', 'x', at: ['u3']), throwsArgumentError);
   });
 
+  test('sendUserCard：单聊、群聊只带 user_id；to 与 groupId 都不给抛 ArgumentError', () async {
+    final m = await im.sendUserCard('u2', 'u3');
+    expect(sent.single['type'], 'user_card');
+    expect(sent.single['to'], 'u2');
+    expect(sent.single['content'], {'user_id': 'u3'});
+    expect((m.status, m.type), (ImMessageStatus.sent, 'user_card'));
+    await im.sendUserCard('', 'u3', groupId: 'G1');
+    expect(sent.last['group_id'], 'G1');
+    expect(sent.last.containsKey('to'), false);
+    await expectLater(im.sendUserCard('', 'u3'), throwsArgumentError);
+  });
+
   test('sendText 成功只存一条，同条推送再到仍一条', () async {
     final news = <ImMessage>[];
     im.onNewMessage.listen(news.add);

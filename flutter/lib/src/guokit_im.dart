@@ -929,11 +929,19 @@ class GuokitIm {
 
   /// 加好友。status 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。
   /// 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 [ImApiException]。
+  ///
+  /// 从聊天里的个人名片点开加好友时把那条名片消息的 id 传给 [cardMessageId]，申请里会记下推荐人；
+  /// 名片无效（已撤回、不是这个人、不在本人能看到的范围）抛 `VALIDATION`，对方关了「允许通过名片添加我」抛 IM_FRIEND_ADD_DENIED。
   Future<({String status, int? requestId})> addFriend(
     String target, {
     String? message,
+    int? cardMessageId,
   }) => _call((s) async {
-    final r = await s.api.addFriend(target, message: message);
+    final r = await s.api.addFriend(
+      target,
+      message: message,
+      cardMessageId: cardMessageId,
+    );
     if (r.status == 'friend' && s.friends.used) {
       unawaited(s.friends.reconcile()); // 推送会到，这里兜底
     }
@@ -993,6 +1001,10 @@ class GuokitIm {
     }
     return _call((s) => s.api.setFriendAddPolicy(policy));
   }
+
+  /// 是否允许别人凭我的个人名片加我（默认允许）。当前值见 [features] 的 `addByCard`。
+  Future<void> setFriendAddByCard(bool allow) =>
+      _call((s) => s.api.setFriendAddByCard(allow));
 
   void _onFriendPush(_Session s, Map<String, dynamic> ev) {
     if (!_live(s)) return;
@@ -1305,6 +1317,11 @@ class GuokitIm {
     address: address,
     groupId: groupId,
   );
+
+  /// 发个人名片：只传被分享人的 [userId]，昵称头像由服务端补发送时的快照。单聊给 [to]，群聊给 [groupId]。
+  /// 只能发自己或自己好友的名片，否则 rejected（`VALIDATION`）；客服会话不支持。收到的用 [ImMessage.userCard] 解析。
+  Future<ImMessage> sendUserCard(String to, String userId, {String? groupId}) =>
+      _session().sender.sendUserCard(to, userId, groupId: groupId);
 
   /// 发自定义消息。[data] 必须是 JSON 对象，[desc] 用于会话预览与离线推送文字。
   Future<ImMessage> sendCustom(

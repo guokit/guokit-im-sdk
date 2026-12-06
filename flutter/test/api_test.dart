@@ -300,6 +300,66 @@ void main() {
     );
   });
 
+  test('名片：addFriend 带来源、名片开关请求体；features.addByCard 缺省 true；申请带推荐人', () async {
+    final bodies = <Map<String, dynamic>>[];
+    var addByCard = <String, dynamic>{};
+    final api = ImApi(
+      baseUrl: 'https://im.example.com',
+      tokens: TokenManager(() async => ImToken('t', _week)),
+      client: MockClient((req) async {
+        if (req.method != 'GET') {
+          bodies.add(jsonDecode(req.body) as Map<String, dynamic>);
+        }
+        final data = switch (req.url.path) {
+          '/api/im/v1/friends' => {'status': 'pending', 'request_id': 7},
+          '/api/im/v1/me' => {'user_id': 'u1', ...addByCard},
+          _ => <String, dynamic>{},
+        };
+        return _res({'code': 0, 'message': 'ok', 'data': data});
+      }),
+    );
+    final r = await api.addFriend('u3', message: '你好', cardMessageId: 9001);
+    expect(r.requestId, 7);
+    await api.addFriend('u3');
+    await api.setFriendAddByCard(false);
+    expect(bodies, [
+      {
+        'target': 'u3',
+        'message': '你好',
+        'source': 'card',
+        'card_message_id': 9001,
+      },
+      {'target': 'u3'},
+      {'add_by_card': false},
+    ]);
+    expect((await api.features()).addByCard, isTrue); // 旧服务端没有
+    addByCard = {'add_by_card': false};
+    expect((await api.features()).addByCard, isFalse);
+
+    final req = ImFriendRequest.fromServer({
+      'request_id': 1,
+      'user_id': 'u3',
+      'message': '',
+      'status': 'pending',
+      'created_at': '2026-12-06 10:00:00',
+      'updated_at': '2026-12-06 10:00:00',
+      'source': 'card',
+      'referrer': {'user_id': 'u2', 'nickname': '李四'},
+    });
+    expect(
+      (req.source, req.referrer?.userId, req.referrer?.nickname),
+      ('card', 'u2', '李四'),
+    );
+    final old = ImFriendRequest.fromServer({
+      'request_id': 2,
+      'user_id': 'u4',
+      'status': 'pending',
+      'created_at': '2026-12-06 10:00:00',
+      'updated_at': '2026-12-06 10:00:00',
+    });
+    expect((old.source, old.referrer), ('', null));
+  });
+
   test('blocks：带昵称头像，旧服务端缺字段时为空串', () async {
     final tokens = TokenManager(() async => ImToken('t', _week));
     final api = ImApi(

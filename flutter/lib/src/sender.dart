@@ -122,6 +122,9 @@ class ImSender {
     'address': ?address,
   }, groupId: groupId);
 
+  /// 个人名片：只发 [userId]，昵称头像由服务端补快照。只能发自己或自己好友的名片。
+  Future<ImMessage> sendUserCard(String to, String userId, {String? groupId}) => _sendNew(to, 'user_card', {'user_id': userId}, groupId: groupId);
+
   /// [data] 必须是 JSON 对象（服务端要求），[desc] 用于会话预览与离线推送文字。
   Future<ImMessage> sendCustom(
     String to,

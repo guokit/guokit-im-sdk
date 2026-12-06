@@ -415,6 +415,18 @@ void main() {
     expect(previewOf(m), '林晓 邀请 周婷、u4 加入了群聊');
   });
 
+  test('个人名片预览「[个人名片] 昵称」，整串截到 50 字', () {
+    final m = _msg(id: 1, seq: 1).copyWith(
+      type: 'user_card',
+      content: {'user_id': 'u3', 'nickname': '李四', 'avatar_url': ''},
+    );
+    expect(previewOf(m), '[个人名片] 李四');
+    final long = m.copyWith(
+      content: {'user_id': 'u3', 'nickname': '长' * 60, 'avatar_url': ''},
+    );
+    expect(previewOf(long), '[个人名片] ${'长' * 43}');
+  });
+
   test('客服主体的第一条消息：会话类型是 service，取得到主体标识', () {
     final c = bumpConversation(
       null,

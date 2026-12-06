@@ -65,13 +65,14 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `conversationWith(peerId)` | 只查本地，见下方常见问题 |
 | `pendingTo(peerId)` | 发给对方的未确认消息（发送中 / 失败 / 被拒收），还没有会话时聊天页用它显示，失败的可重发 |
 | `sendText / sendImage(路径) / sendImageBytes(字节) / sendLocation / sendCustom` | 立即经 `onMessageUpdated` 发出「发送中」；Future 在终态完成，**不抛异常** |
+| `sendUserCard(to, userId, {groupId})` | 发个人名片：只传被分享人的 `userId`，昵称头像由服务端补快照；只能发自己或好友的名片（否则 rejected `VALIDATION`），客服会话不支持。收到的用 `msg.userCard`（`ImUserCard?`，含 `userId` / `nickname` / `avatarUrl`）解析，会话预览为「[个人名片] 昵称」（服务端 ≥ v1.32.0） |
 | `sendVoice(to, 路径, 时长) / sendVoiceBytes(to, 字节, 时长)` | 发语音，m4a（AAC）或 mp3，60 秒、2MB 以内，见下方常见问题 |
 | `sendFile(to, 路径, {name}) / sendFileBytes(to, 字节, {name})` | 发文件，按路径发时边读边传，见下方常见问题 |
 | `sendVideo(to, 路径, {duration, width, height, coverBytes}) / sendVideoBytes(…)` | 发视频，mp4 或 mov，1 小时以内，封面可选，见下方常见问题 |
 | `recall(msg)` | 撤回自己发的消息，失败会抛，见下方常见问题 |
-| `features()` | 站点开关：`recallMinutes` 撤回时限（0 = 没开启）、`readReceipt` 是否显示对方已读、`fileMaxMb` / `videoMaxMb` 能发多大的文件与视频（0 = 不能发）、`friendOnly` 是否只允许好友互发；另带本人的加好友方式 `addPolicy` |
+| `features()` | 站点开关：`recallMinutes` 撤回时限（0 = 没开启）、`readReceipt` 是否显示对方已读、`fileMaxMb` / `videoMaxMb` 能发多大的文件与视频（0 = 不能发）、`friendOnly` 是否只允许好友互发；另带本人的加好友方式 `addPolicy` 与「允许通过名片添加我」`addByCard`（旧服务端没有，按 true） |
 | `sendTyping(convId)` | 告诉对方自己正在输入，SDK 3 秒节流，失败静默 |
-| `searchMessages(keyword, {conversationId, cursor, limit})` | 搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前（服务端 ≥ v1.27.0）；返回 `ImSearchResult`（`items` 里是 `conversation`（本地没有时为 null）与 `message`，`nextCursor` 为 null 表示没有更多）。结果不写进本地库，点结果跳上下文用 `messages(convId, before: msg)` / `messages(convId, after: msg)` 以这条为界往前、往后各拉一页 |
+| `searchMessages(keyword, {conversationId, cursor, limit})` | 搜本人能看到的文字、文件名、位置、个人名片的昵称（服务端 ≥ v1.32.0）、custom 的 `desc`，新的在前（服务端 ≥ v1.27.0）；返回 `ImSearchResult`（`items` 里是 `conversation`（本地没有时为 null）与 `message`，`nextCursor` 为 null 表示没有更多）。结果不写进本地库，点结果跳上下文用 `messages(convId, before: msg)` / `messages(convId, after: msg)` 以这条为界往前、往后各拉一页 |
 | `resend(failed)` | 只能重发 `failed` 的消息，沿用原 `client_msg_id`，服务端幂等不会重复 |
 | `markRead(convId)` / `markAllRead()` | 标已读 / 一键清全部未读 |
 | `setPinned(convId, bool)` / `setMuted(convId, bool)` | 置顶（最多 50 个）/ 免打扰（不计入总未读），多端同步 |
@@ -79,10 +80,11 @@ await im.logout();                       // 退出账号时调用；clearCache: 
 | `block / unblock / blocks` | 黑名单；列表项带对方 IM 昵称头像（服务端 ≥ v1.30.0） |
 | `searchUser(q)` | 「添加朋友」查人：按完整账号或搜索号精确匹配，没找到返回 null；每人每分钟 20 次、每天 300 次（服务端 ≥ v1.30.0） |
 | `friends()` / `friend(userId)` | 好友：同步返回内存快照（冷启动为空）并在后台全量拉一遍，调过之后每次连上都重拉；好友**不进本地库**。每调一次就全量对账一次，别在 `build` 里调，进页面调一次、之后听 `onFriendsChanged`。需服务端 ≥ v1.24.0，见接入文档 §5.17 |
-| `addFriend(target, {message})` | 加好友，返回 `status`（`friend` 直接成为好友 / `pending` 已发申请）与 `requestId`；被拉黑 `IM_BLOCKED`、对方不允许 `IM_FRIEND_ADD_DENIED`、每天 50 条超出 `IM_RATE_LIMITED` 会抛 |
+| `addFriend(target, {message, cardMessageId})` | 加好友，返回 `status`（`friend` 直接成为好友 / `pending` 已发申请）与 `requestId`；被拉黑 `IM_BLOCKED`、对方不允许 `IM_FRIEND_ADD_DENIED`、每天 50 条超出 `IM_RATE_LIMITED` 会抛。从个人名片点开加好友时把名片消息的 id 传给 `cardMessageId`，申请里会记下推荐人（`ImFriendRequest.source` 为 `card`、`referrer` 为推荐人，可能为 null）；名片无效抛 `VALIDATION`（服务端 ≥ v1.32.0） |
 | `friendRequests({box})` / `acceptFriend(id)` / `rejectFriend(id)` | 收到（`in`）或发出（`out`）的申请 / 同意 / 拒绝（不通知对方） |
 | `deleteFriend(target)` / `setFriend(target, {remark, groupIds})` | 删除（单向，对方那边我还在）/ 改备注与分组；会话 `peer.remark` 跟着更新 |
 | `friendGroups()` / `createFriendGroup` / `updateFriendGroup` / `deleteFriendGroup` / `setFriendAddPolicy(0\|1\|2)` | 分组与加好友方式 |
+| `setFriendAddByCard(bool)` | 「允许通过名片添加我」，默认允许；关掉后别人凭名片加我抛 `IM_FRIEND_ADD_DENIED`，当前值见 `features().addByCard`（服务端 ≥ v1.32.0） |
 | `report(target, reason, {detail, messageIds, block})` | 举报用户：`reason` 取 `reportReasons` 之一，`messageIds` 是对方发的消息作证据（最多 10 条），`block: true` 同时拉黑；同一人有待处理的举报时返回原单（`duplicated` 为 true） |
 | `csState({serviceId})` / `handoffCs()` / `rateCs(sessionId, rating, {comment})` | 平台客服的接待状态（排队名次）/ 转人工 / 评价一次已结束的接待，见下方常见问题 |
 | `leaveCs({name, phone, email})` | 没有客服在线时留联系方式，返回留言单号，见下方常见问题 |

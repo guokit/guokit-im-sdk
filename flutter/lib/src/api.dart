@@ -345,10 +345,11 @@ class ImApi {
     );
   }
 
-  /// `POST /friends`：加好友。status 为 friend 或 pending。
+  /// `POST /friends`：加好友。status 为 friend 或 pending。带 [cardMessageId] 时按名片来源发。
   Future<({String status, int? requestId})> addFriend(
     String target, {
     String? message,
+    int? cardMessageId,
   }) async {
     final d = _asMap(
       await _json(
@@ -357,6 +358,10 @@ class ImApi {
         body: {
           'target': target,
           if (message != null && message.isNotEmpty) 'message': message,
+          if (cardMessageId != null) ...{
+            'source': 'card',
+            'card_message_id': cardMessageId,
+          },
         },
       ),
     );
@@ -450,6 +455,9 @@ class ImApi {
 
   Future<void> setFriendAddPolicy(int policy) =>
       _json('PUT', '/me/friend-settings', body: {'add_policy': policy});
+
+  Future<void> setFriendAddByCard(bool allow) =>
+      _json('PUT', '/me/friend-settings', body: {'add_by_card': allow});
 
   /// `POST /reports`：举报用户。不传的可选项不发。
   Future<({int reportId, bool duplicated})> report(

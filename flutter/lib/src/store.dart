@@ -263,7 +263,7 @@ ImConversation clearedConversation(
 }
 
 /// 会话预览文字，口径同服务端：text 前 50 字，image `[图片]`，voice `[语音]`，
-/// file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，custom 取 desc。
+/// file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，user_card `[个人名片] 昵称`（共 50 字以内），custom 取 desc。
 String previewOf(ImMessage m) {
   switch (m.type) {
     case 'text':
@@ -280,6 +280,8 @@ String previewOf(ImMessage m) {
       return '[消息已撤回]';
     case 'location':
       return '[位置]';
+    case 'user_card':
+      return _first50('[个人名片] ${(m.content['nickname'] as String?) ?? ''}');
     case 'custom':
       return (m.content['desc'] as String?) ?? '';
     case 'group_tip':

@@ -161,7 +161,7 @@ class ImMessage {
   /// 是否当前用户发出（含本人在其他设备发出的）。
   final bool isSelf;
 
-  /// `text` / `image` / `voice` / `file` / `video` / `location` / `custom`，已撤回的为 `recalled`（见 [isRecalled]），群变动为 `group_tip`。保留字符串，服务端将来加类型时不至于解析失败，
+  /// `text` / `image` / `voice` / `file` / `video` / `location` / `user_card` / `custom`，已撤回的为 `recalled`（见 [isRecalled]），群变动为 `group_tip`。保留字符串，服务端将来加类型时不至于解析失败，
   /// App 遇到不认识的类型请兜底显示。
   final String type;
 
@@ -221,6 +221,11 @@ class ImMessage {
   /// 不是 custom、没带卡片或卡片缺 `title` 时为 null，调用方退回显示 `desc`（格式由服务端发送时把关）。
   ImCard? get card =>
       type == 'custom' ? ImCard.tryParse(content['data']) : null;
+
+  /// 个人名片（接入文档 §5.1 `user_card`）；不是名片或缺 `user_id` 时为 null。
+  /// 昵称头像是发送那一刻的快照，要最新资料按 [ImUserCard.userId] 自己查。
+  ImUserCard? get userCard =>
+      type == 'user_card' ? ImUserCard.tryParse(content) : null;
 
   /// 复制并替换部分字段。可空字段显式传 `null` 即清空（如重发前清掉 `errorCode`）。
   ImMessage copyWith({
@@ -397,6 +402,34 @@ class ImCard {
   final String? mpAppid;
 }
 
+/// 个人名片消息的内容（`user_card`）：服务端补好的快照。
+/// 点开名片加好友时把这条消息的 id 作为 `GuokitIm.addFriend` 的 `cardMessageId` 带上，申请里就会显示推荐人。
+class ImUserCard {
+  const ImUserCard({
+    required this.userId,
+    this.nickname = '',
+    this.avatarUrl = '',
+  });
+
+  /// 解析 `user_card` 消息的 content；`user_id` 不是非空字符串时返回 null，不抛错。
+  static ImUserCard? tryParse(Object? content) {
+    if (content is! Map) return null;
+    final id = content['user_id'];
+    if (id is! String || id.isEmpty) return null;
+    final nickname = content['nickname'];
+    final avatar = content['avatar_url'];
+    return ImUserCard(
+      userId: id,
+      nickname: nickname is String ? nickname : '',
+      avatarUrl: avatar is String ? avatar : '',
+    );
+  }
+
+  final String userId;
+  final String nickname;
+  final String avatarUrl;
+}
+
 /// 会话列表里的最后一条消息摘要（不是完整消息，服务端只给这几个字段）。
 class ImMessagePreview {
   const ImMessagePreview({
@@ -428,7 +461,7 @@ class ImMessagePreview {
   final String type;
 
   /// 预览文字：text 前 50 字，image `[图片]`，voice `[语音]`，file `[文件] 名字`（共 50 字以内），video `[视频]`，
-  /// location `[位置]`，custom 取 `desc`，已撤回 `[消息已撤回]`。
+  /// location `[位置]`，user_card `[个人名片] 昵称`（共 50 字以内），custom 取 `desc`，已撤回 `[消息已撤回]`。
   final String preview;
   final DateTime createdAt;
 
@@ -919,6 +952,7 @@ class ImFeatures {
     this.videoMaxMb = 0,
     this.friendOnly = false,
     this.addPolicy = 0,
+    this.addByCard = true,
   });
 
   factory ImFeatures.fromServer(Map json) {
@@ -931,6 +965,7 @@ class ImFeatures {
       videoMaxMb: _intOrNull(f['video_max_mb']) ?? 0,
       friendOnly: (f['friend_only'] as bool?) ?? false,
       addPolicy: policy >= 0 && policy <= 2 ? policy : 0,
+      addByCard: (json['add_by_card'] as bool?) ?? true,
     );
   }
 
@@ -951,6 +986,9 @@ class ImFeatures {
 
   /// 本人的加好友方式（不是站点开关，同在 /me 里）：0 需要验证、1 任何人直接加、2 不允许任何人加。
   final int addPolicy;
+
+  /// 本人是否允许别人凭我的个人名片加我（同在 /me 里）；旧版服务端没有，按 true。
+  final bool addByCard;
 }
 
 /// 好友（接入文档 §5.17）。一行 = 我把他当好友；[mutual] 为 false 表示对方已单向删了我。
@@ -1005,6 +1043,8 @@ class ImFriendRequest {
     required this.status,
     required this.createdAt,
     required this.updatedAt,
+    this.source = '',
+    this.referrer,
   });
 
   factory ImFriendRequest.fromServer(Map json) => ImFriendRequest(
@@ -1016,6 +1056,8 @@ class ImFriendRequest {
     status: json['status'] as String,
     createdAt: parseCst(json['created_at'] as String),
     updatedAt: parseCst(json['updated_at'] as String),
+    source: (json['source'] as String?) ?? '',
+    referrer: ImReferrer.tryParse(json['referrer']),
   );
 
   final int requestId;
@@ -1028,6 +1070,28 @@ class ImFriendRequest {
   final String status;
   final DateTime createdAt;
   final DateTime updatedAt;
+
+  /// 申请来源：空串未标注、`card` 通过名片。保留字符串，服务端将来加取值时不至于解析失败。
+  final String source;
+
+  /// 推荐人（名片发送者）；没有推荐人或推荐人已注销时为 null。可显示成「通过 某某 的名片」。
+  final ImReferrer? referrer;
+}
+
+/// 好友申请的推荐人，昵称为当前昵称。
+class ImReferrer {
+  const ImReferrer({required this.userId, this.nickname = ''});
+
+  static ImReferrer? tryParse(Object? json) {
+    if (json is! Map) return null;
+    final id = json['user_id'];
+    if (id is! String || id.isEmpty) return null;
+    final nickname = json['nickname'];
+    return ImReferrer(userId: id, nickname: nickname is String ? nickname : '');
+  }
+
+  final String userId;
+  final String nickname;
 }
 
 /// 好友分组。
