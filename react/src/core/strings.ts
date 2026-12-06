@@ -326,6 +326,25 @@ export interface ImUiStrings {
   fileNotAllowed: string
   /** 图片预览的张数，`{n}` 当前第几张、`{total}` 共几张。 */
   imageIndex: string
+  // 个人名片
+  /** 搜索摘要等处的类型前缀。 */
+  userCard: string
+  /** 名片气泡左下角的小字、「+」里的入口。 */
+  userCardLabel: string
+  recommendToFriend: string
+  /** 推荐名片时选会话的页面标题（不同于 `selectConversation` 空态占位）。 */
+  pickConversation: string
+  /** 发名片时选好友（单选）的标题。 */
+  pickFriend: string
+  /** 选好友列表顶部的「自己」那一行。 */
+  myself: string
+  /** `{name}` 名片主人、`{to}` 发给谁。 */
+  confirmSendCard: string
+  sent: string
+  /** 隐私页开关。 */
+  addByCard: string
+  /** 好友申请的推荐人，`{name}` 换成推荐人昵称。 */
+  viaCard: string
 }
 
 export const defaultStrings: ImUiStrings = {
@@ -606,6 +625,16 @@ export const defaultStrings: ImUiStrings = {
   selectConversation: "选择一个会话开始聊天",
   fileNotAllowed: "站点未开放发送这类文件",
   imageIndex: "{n} / {total}",
+  userCard: "[个人名片]",
+  userCardLabel: "个人名片",
+  recommendToFriend: "推荐给朋友",
+  pickConversation: "选择会话",
+  pickFriend: "选择好友",
+  myself: "我自己",
+  confirmSendCard: "把 {name} 的名片发给 {to}？",
+  sent: "已发送",
+  addByCard: "允许通过名片添加我",
+  viaCard: "通过 {name} 的名片",
 }
 
 /** 浅合并：传了的键整体覆盖（数组、对象也是整个替换）。 */

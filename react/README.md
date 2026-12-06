@@ -71,13 +71,15 @@ export function MessagesPage() {
 | `ImChat` | 聊天页。目标五选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）、`service`（客服主体，空串是平台客服，0.29.0 起）、`anchor`（定位到这条消息，可同时带 `conversation`，0.29.0 起）；传空或多传同步抛 `TypeError` |
 | `ImSearch` | 全局搜索（0.29.0 起）。props：`onCancel()`，单独放时必须传（`ImWorkspace` 里不传则回会话列表） |
 | `ImContacts` | 通讯录。props：`onSelect(userId)`，不传时打开内置资料卡 |
-| `ImUserCard` | 资料卡。props：`userId`；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
+| `ImUserCard` | 资料卡。props：`userId`、`cardMessageId`（可选，0.30.0 起：从聊天里的个人名片点开时传那条名片消息的 id，陌生人形态加好友时随申请带上，对方能看到推荐人）；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
 | `ImGroupInfo` | 群资料。props：`groupId` |
-| `ImPrivacy` | 隐私：加好友方式与黑名单 |
+| `ImPrivacy` | 隐私：加好友方式、「允许通过名片添加我」（0.30.0 起）与黑名单 |
 | `ImUnreadBadge` | 总未读角标，放宿主自己的导航上 |
 | `ImAvatar` / `ImGroupAvatar` | 头像，配色与 Flutter 版一致；群头像用群头像图，没有时拼前 9 个成员的九宫格（进入视口才拉成员，同一实例共用缓存） |
 
 单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target, opened)`，由宿主决定去哪。`opened` 是原始打开目标（0.29.0 起）：从搜索结果来的带 `anchor`，宿主照原样传给 `<ImChat anchor={opened.anchor} />` 就能定位；客服会话带 `service`。单页组件里打开的资料卡、群资料、新的朋友、群成员等页面以右侧抽屉或对话框浮在 `GuokitImUi` 里，不用宿主接路由；要开聊天时回调 `onOpenConversation`。会话内搜索的抽屉不盖遮罩（宽 360px，贴 `GuokitImUi` 右边），方便同时看宿主打开的聊天；它打开期间 `.gkim-root` 带 `gkim-root--side` 类、默认 `padding-right: 360px` 让出宽度（0.29.2 起），宿主自己排版时可以覆盖成 0 并按这个类名处理。`GuokitImUi` 很窄（如手机宽）或里面同时放了 `ImWorkspace` 时，建议覆盖成 0，免得宿主内容被挤窄、`ImWorkspace` 跨过 768px 断点。
+
+路由（`ImRoute`，0.30.0 起）：`userCard` 多一个可选 `cardMessageId`；`selectFriends` 多一个 `onPick`，**只供组件内部用**（发个人名片时单选好友），宿主别传。
 
 Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()`、`useFriends()`（好友快照，`friendsChanged` 时刷新）、`useImNavigator()`（`open(route)` / `back()` / `close()`，`ImWorkspace` 内用）。
 
@@ -128,7 +130,7 @@ Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()
 ```
 
 - `messageRenderers`：按消息 type 覆盖气泡内容，返回 `null` 走默认
-- `moreItems`：「+」追加项，宽屏在「+」菜单里，聊天页窄于 768px 时排在「+」面板的相册、拍摄、文件后面。`target.to` 单聊是对方 userId、群聊为空串，群聊用 `{ groupId: target.groupId }` 发
+- `moreItems`：「+」追加项，宽屏在「+」菜单里排在内置的「个人名片」后面，聊天页窄于 768px 时排在「+」面板的相册、拍摄、文件、个人名片后面（客服会话没有「个人名片」，0.30.0 起）。`target.to` 单聊是对方 userId、群聊为空串，群聊用 `{ groupId: target.groupId }` 发
 - `menuItems`：追加到消息悬停「更多」与右键菜单末尾
 - `strings`：键名同 Flutter `ImUiStrings`，浅合并；默认值导出为 `defaultStrings`
 - `callbacks`：传了走宿主，没传用内置行为（`onAvatarTap`、`onGroupInfoTap` 见上文「默认路由」）。`onCardTap` 没传时新标签页打开卡片的 `web_link`（其次 `app_link`）；`onLocationTap` 没传时位置气泡不可点；`onNavigate(route)` 在内置视图栈变化时回调，宿主要接浏览器后退键时用

@@ -13,9 +13,10 @@ export function renderContactsRoute(route: ImRoute): ReactNode | undefined {
     case 'contacts':
       return <ImContacts />
     case 'contactProfile':
-    case 'userCard':
       // 按 userId 换 key：主区切到另一个好友时附言、结果等状态不串。
       return <ImUserCard key={route.userId} userId={route.userId} />
+    case 'userCard':
+      return <ImUserCard key={route.userId} userId={route.userId} cardMessageId={route.cardMessageId} />
     case 'newFriends':
       return <ImNewFriends />
     case 'friendSettings':

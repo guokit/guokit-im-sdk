@@ -18,13 +18,15 @@ const MESSAGE_MAX = 50
 
 export interface ImUserCardProps {
   userId: string
+  /** 从聊天里的个人名片点开时传那条名片消息的 id：陌生人形态加好友时随申请带上，对方的申请里会显示推荐人。 */
+  cardMessageId?: number
 }
 
 /**
  * 资料卡：好友与陌生人两种形态（设计稿 07 主区、09 抽屉，口径同 FB §4.3）。好友看内存好友表，推送来了就地切换。
  * 陌生人的资料 SDK 拿不到：用 `rememberUser` 记下的昵称头像，或单聊会话里的对方资料；都没有只显示 userId。
  */
-export function ImUserCard({ userId }: ImUserCardProps) {
+export function ImUserCard({ userId, cardMessageId }: ImUserCardProps) {
   const { im, me, strings: s } = useImUi()
   const nav = useNavContext()
   const frame = useFrame()
@@ -80,7 +82,7 @@ export function ImUserCard({ userId }: ImUserCardProps) {
     setBusy(true)
     setResult(null)
     try {
-      const r = await im.addFriend(userId, message.trim())
+      const r = await im.addFriend(userId, message.trim(), cardMessageId !== undefined ? { cardMessageId } : {})
       setResult({ text: r.status === 'friend' ? s.becameFriends : s.requestSent, error: false })
     } catch (e) {
       const code = e instanceof ImApiError ? e.code : ''

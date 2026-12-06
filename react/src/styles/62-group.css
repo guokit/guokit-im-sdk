@@ -63,6 +63,7 @@
 
 /* 选择好友（对话框，宽屏左右两栏；窄屏已选收成上方一条） */
 .gkim-dialog:has(> .gkim-selfriends), .gkim-dialog:has(> .gkim-pagehost > .gkim-selfriends) { width: 720px; }
+.gkim-dialog:has(> .gkim-selfriends--single), .gkim-dialog:has(> .gkim-pagehost > .gkim-selfriends--single) { width: 420px; }
 .gkim-page--dialog.gkim-selfriends { height: min(640px, 100%); }
 .gkim-page--dialog.gkim-selfriends .gkim-page__head { border-bottom: 1px solid var(--gkim-divider); }
 .gkim-page--dialog.gkim-selfriends .gkim-page__foot { border-top: 1px solid var(--gkim-divider); padding-top: 12px; }
@@ -73,6 +74,8 @@
 .gkim-selfriends__row { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 0 16px; cursor: pointer; }
 .gkim-selfriends__row:hover { background: var(--gkim-surface-2); }
 .gkim-selfriends__row input { accent-color: var(--gkim-accent); width: 16px; height: 16px; margin: 0; flex-shrink: 0; }
+.gkim-selfriends--single .gkim-selfriends__left { border-right: 0; }
+button.gkim-selfriends__row { width: 100%; border: 0; background: none; color: inherit; font: inherit; text-align: left; }
 .gkim-selfriends__row--off { opacity: .45; cursor: default; }
 .gkim-selfriends__row--off:hover { background: transparent; }
 .gkim-selfriends__name { flex: 1; min-width: 0; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

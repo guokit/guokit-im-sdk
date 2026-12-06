@@ -29,15 +29,19 @@ export type ImRoute =
   | { name: 'groupChats' }
   | { name: 'privacy' }
   | { name: 'blocklist' }
-  | { name: 'userCard'; userId: string }
+  /** `cardMessageId`：从聊天里的个人名片点开时那条名片消息的 id，陌生人加好友时带上（记推荐人）。 */
+  | { name: 'userCard'; userId: string; cardMessageId?: number }
   | { name: 'friendSettings'; userId: string }
   | { name: 'friendGroups' }
   | { name: 'groupInfo'; groupId: string }
   | { name: 'groupMembers'; groupId: string }
   | { name: 'groupNotice'; groupId: string }
   | { name: 'addFriend' }
-  /** 不传 groupId 是发起群聊，传了是邀请进群。 */
-  | { name: 'selectFriends'; groupId?: string }
+  /**
+   * 不传 groupId 是发起群聊，传了是邀请进群。
+   * `onPick` 只供组件内部用（发个人名片时单选好友，列表顶部带「我自己」，点一行即回调并关闭）。
+   */
+  | { name: 'selectFriends'; groupId?: string; onPick?: (userId: string) => void }
   // C 期
   /** 全局搜索：替换列表栏（宽屏）/ 整页（窄屏）。 */
   | { name: 'search' }

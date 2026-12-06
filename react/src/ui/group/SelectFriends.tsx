@@ -22,8 +22,9 @@ const friendName = (f: ImFriend) => f.remark || f.nickname || f.userId
  * 选择好友（设计稿 11，口径同 Flutter `ImSelectFriendsPage`）：左边首字母分节勾选、右边已选。
  * 不传 groupId 是发起群聊（选 1–50 人，建好打开群聊）；传了是邀请进群（已在群里的置灰）。
  * 有人没能加入时提示「N 人未能加入」。
+ * 传了 `onPick` 是单选（发个人名片）：标题「选择好友」，顶部多一行「我自己」，点一行即关闭并回调，没有已选栏与上限。
  */
-export function SelectFriendsDialog({ groupId }: { groupId?: string }) {
+export function SelectFriendsDialog({ groupId, onPick }: { groupId?: string; onPick?: (userId: string) => void }) {
   const { im, me, strings: s } = useImUi()
   const { toast } = useFeedback()
   const nav = useNavContext()
@@ -75,6 +76,40 @@ export function SelectFriendsDialog({ groupId }: { groupId?: string }) {
       setBusy(false)
       toast(errorText(e, s))
     }
+  }
+
+  if (onPick) {
+    const choose = (userId: string) => { frame.close(); onPick(userId) }
+    const myId = im.currentUserId ?? ''
+    const myName = me.nickname || myId
+    return (
+      <Page title={s.pickFriend} className="gkim-selfriends gkim-selfriends--single" scroll={false}>
+        <div className="gkim-selfriends__panes">
+          <div className="gkim-selfriends__left">
+            <div className="gkim-gsearch">
+              <Icon name="search" size={16} />
+              <input type="search" placeholder={s.searchFriends} aria-label={s.searchFriends} value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+            <IndexedList sections={sections} keyOf={(f) => f.userId}
+              header={!q && myId && (
+                <button type="button" className="gkim-selfriends__row" onClick={() => choose(myId)}>
+                  <Avatar id={myId} name={myName} url={me.avatarUrl || undefined} size={36} />
+                  <span className="gkim-selfriends__name">{s.myself}</span>
+                </button>
+              )}
+              renderItem={(f) => {
+                const name = friendName(f)
+                return (
+                  <button type="button" className="gkim-selfriends__row" onClick={() => choose(f.userId)}>
+                    <Avatar id={f.userId} name={name} url={f.avatarUrl || undefined} size={36} />
+                    <span className="gkim-selfriends__name">{name}</span>
+                  </button>
+                )
+              }} />
+          </div>
+        </div>
+      </Page>
+    )
   }
 
   return (

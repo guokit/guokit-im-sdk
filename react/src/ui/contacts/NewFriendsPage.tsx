@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { ImFriendRequest } from '@guokit-dev/im'
+import { fill } from '../../core/strings'
 import { useImUi } from '../context'
 import { useNavContext } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
@@ -82,6 +83,9 @@ function RequestList({ box, hidden }: { box: Box; hidden: boolean }) {
                       <Avatar id={r.userId} name={name} url={r.avatarUrl} size={44} />
                       <span className="gkim-request__body">
                         <span className="gkim-request__name">{name}</span>
+                        {box === 'in' && r.referrer && (
+                          <span className="gkim-request__via">{fill(s.viaCard, { name: r.referrer.nickname || r.referrer.userId })}</span>
+                        )}
                         {r.message !== '' && <span className="gkim-request__msg">{r.message}</span>}
                       </span>
                     </button>

@@ -563,6 +563,11 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
     return this.track(await this.im.sendFile(this.sendTarget, file, name ? { name } : {}))
   }
 
+  /** 发个人名片：自己或自己好友的 userId；客服会话不支持（SDK / 服务端拒）。 */
+  async sendUserCard(userId: string): Promise<ImMessage> {
+    return this.track(await this.im.sendUserCard(this.sendTarget, userId))
+  }
+
   /** 重发 failed 的消息；rejected 等其他状态不调 SDK，直接 reject。 */
   async resend(m: ImMessage): Promise<ImMessage> {
     if (m.status !== 'failed') throw new TypeError('只能重发 failed 的消息')

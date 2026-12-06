@@ -4,6 +4,7 @@ import { fill } from '../../core/strings'
 import { useImUi } from '../context'
 import { useFrame } from '../layout/frame'
 import { useNavContext } from '../navigator'
+import { Switch } from '../group/shared'
 import { Avatar } from '../widgets/Avatar'
 import { useFeedback } from '../widgets/feedback'
 import { Icon } from '../widgets/Icon'
@@ -86,7 +87,8 @@ function Blocklist({ onCount }: { onCount?: (text: string) => void }) {
 }
 
 /**
- * 隐私：加好友方式三选一（进来读 `features().addPolicy`，点了即 `setFriendAddPolicy`，失败回滚）。
+ * 隐私：加好友方式三选一（进来读 `features().addPolicy`，点了即 `setFriendAddPolicy`，失败回滚）；
+ * 下面「允许通过名片添加我」开关（`features().addByCard` / `setFriendAddByCard`，同样失败回滚）。
  * 宽屏主区里黑名单作为第二段直接列出（设计稿 12）；窄屏、抽屉里是一行入口，点进黑名单页。同 Flutter `ImPrivacyPage`。
  */
 export function ImPrivacy() {
@@ -95,11 +97,12 @@ export function ImPrivacy() {
   const frame = useFrame()
   const nav = useNavContext()
   const [policy, setPolicy] = useState<number | null>(null)
+  const [byCard, setByCard] = useState(true)
   const [count, setCount] = useState<string | null>(null)
   const inline = frame.kind === 'main'
   useEffect(() => {
     let live = true
-    im.features().then((f) => { if (live) setPolicy(f.addPolicy) }, () => { if (live) setPolicy((p) => p ?? 0) })
+    im.features().then((f) => { if (live) { setPolicy(f.addPolicy); setByCard(f.addByCard) } }, () => { if (live) setPolicy((p) => p ?? 0) })
     if (!inline) im.blocks({ limit: 100 }).then((r) => { if (live) setCount(r.hasMore ? `${r.items.length}+` : String(r.items.length)) }, () => {})
     return () => { live = false }
   }, [im, inline])
@@ -111,6 +114,15 @@ export function ImPrivacy() {
       await im.setFriendAddPolicy(p as ImFriendAddPolicy)
     } catch (e) {
       setPolicy(old)
+      toast(errorText(e, s.operationFailed))
+    }
+  }
+  const toggleByCard = async (v: boolean) => {
+    setByCard(v)
+    try {
+      await im.setFriendAddByCard(v)
+    } catch (e) {
+      setByCard(!v)
       toast(errorText(e, s.operationFailed))
     }
   }
@@ -134,6 +146,12 @@ export function ImPrivacy() {
               ))}
             </div>
           )}
+        {policy !== null && (
+          <div className="gkim-privacy__switch">
+            <span className="gkim-grow">{s.addByCard}</span>
+            <Switch label={s.addByCard} checked={byCard} onChange={(v) => void toggleByCard(v)} />
+          </div>
+        )}
       </section>
       {inline
         ? (

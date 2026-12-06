@@ -5,8 +5,8 @@ import type { ImUiStrings } from './strings'
 
 const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 
-/** 服务端搜的那几处文字（接入文档 §5.19）拼成一行：文字、文件名、位置的地点名与地址、custom 的 desc。 */
-export function searchSource(m: ImMessage, s: Pick<ImUiStrings, 'file' | 'location'>): string {
+/** 服务端搜的那几处文字（接入文档 §5.19）拼成一行：文字、文件名、位置的地点名与地址、custom 的 desc、名片昵称。 */
+export function searchSource(m: ImMessage, s: Pick<ImUiStrings, 'file' | 'location' | 'userCard'>): string {
   const c = (m.content ?? {}) as Record<string, unknown>
   switch (m.type) {
     case 'file':
@@ -17,6 +17,8 @@ export function searchSource(m: ImMessage, s: Pick<ImUiStrings, 'file' | 'locati
     }
     case 'custom':
       return str(c.desc)
+    case 'user_card':
+      return `${s.userCard} ${str(c.nickname)}`
     default:
       return str(c.text)
   }

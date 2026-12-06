@@ -23,3 +23,7 @@ test('搜索来源：文件名、位置名称与地址、custom 的 desc', () =>
   expect(searchSource(msg({ type: 'location', content: { name: '公司', address: ' 南山区 ' } }), s)).toBe('[位置] 公司 · 南山区')
   expect(searchSource(msg({ type: 'custom', content: { desc: '商品卡片' } }), s)).toBe('商品卡片')
 })
+
+test('搜索来源：个人名片是「[个人名片] 昵称」', () => {
+  expect(searchSource(msg({ type: 'user_card', content: { user_id: 'u9', nickname: '冯雪' } }), s)).toBe('[个人名片] 冯雪')
+})

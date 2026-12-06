@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { messageCard, type ImCard, type ImMessage } from '@guokit-dev/im'
+import { messageCard, userCardOf, type ImCard, type ImMessage, type ImUserCard } from '@guokit-dev/im'
 import { useImUi } from '../context'
+import { openUserCard } from '../contacts/shared'
+import { useNavContext } from '../navigator'
+import { Avatar } from '../widgets/Avatar'
 import { Icon } from '../widgets/Icon'
 import { RatingCard, ratingSessionId } from './cs/RatingCard'
 
@@ -203,6 +206,24 @@ function CardBubble({ message: m, card }: { message: ImMessage; card: ImCard }) 
   return <button type="button" className="gkim-framed gkim-card" onClick={onClick}>{inner}</button>
 }
 
+/** 个人名片：头像 + 昵称，分隔线下小字「个人名片」。点开资料卡并带上这条消息的 id（陌生人加好友时记推荐人）；点自己的不响应。 */
+function UserCardBubble({ message: m, card }: { message: ImMessage; card: ImUserCard }) {
+  const { im, strings: s, callbacks } = useImUi()
+  const nav = useNavContext()
+  const name = card.nickname || card.userId
+  const open = () => openUserCard({ im, callbacks, nav }, card.userId, { nickname: card.nickname, avatarUrl: card.avatarUrl },
+    'userCard', m.id ?? undefined)
+  return (
+    <button type="button" className="gkim-framed gkim-ucard" aria-label={`${s.userCardLabel} ${name}`} onClick={open}>
+      <span className="gkim-ucard__main">
+        <Avatar id={card.userId} name={name} url={card.avatarUrl || undefined} size={40} />
+        <span className="gkim-ucard__name">{name}</span>
+      </span>
+      <span className="gkim-ucard__label">{s.userCardLabel}</span>
+    </button>
+  )
+}
+
 /** 气泡内容：宿主 messageRenderers 优先，返回 null 走默认。 */
 export function MessageContent(props: BubbleProps) {
   const { messageRenderers, strings: s } = useImUi()
@@ -224,6 +245,10 @@ export function MessageContent(props: BubbleProps) {
       if (card) return <CardBubble message={m} card={card} />
       const desc = m.content.desc
       return <TextBubble message={m} text={typeof desc === 'string' && desc ? desc : s.unsupported} />
+    }
+    case 'user_card': {
+      const card = userCardOf(m)
+      return card ? <UserCardBubble message={m} card={card} /> : <TextBubble message={m} text={s.unsupported} />
     }
     default: return <TextBubble message={m} text={s.unsupported} />
   }

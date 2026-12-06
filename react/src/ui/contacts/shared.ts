@@ -47,17 +47,21 @@ export function userHint(im: GuokitIm, userId: string): UserHint {
   return { nickname: p?.nickname ?? '', avatarUrl: p?.avatarUrl ?? '' }
 }
 
-/** 打开某人的资料卡：自己不响应；宿主传了 `onAvatarTap` 走宿主，否则打开内置资料卡（同 Flutter `openUserCard`）。 */
+/**
+ * 打开某人的资料卡：自己不响应；宿主传了 `onAvatarTap` 走宿主（只给 userId），否则打开内置资料卡（同 Flutter `openUserCard`）。
+ * 从聊天里的个人名片点开时带 `cardMessageId`（那条名片消息的 id），陌生人形态加好友时随申请带上。
+ */
 export function openUserCard(
   ctx: { im: GuokitIm; callbacks: ImUiCallbacks; nav: ImNavigator },
   userId: string,
   hint?: Partial<UserHint>,
   route: 'userCard' | 'contactProfile' = 'userCard',
+  cardMessageId?: number,
 ) {
   if (userId === ctx.im.currentUserId) return
   if (hint) rememberUser(ctx.im, userId, hint)
   if (ctx.callbacks.onAvatarTap) { ctx.callbacks.onAvatarTap(userId); return }
-  ctx.nav.open({ name: route, userId })
+  ctx.nav.open(route === 'userCard' && cardMessageId !== undefined ? { name: route, userId, cardMessageId } : { name: route, userId })
 }
 
 // ---------------- 页面间的刷新信号 ----------------

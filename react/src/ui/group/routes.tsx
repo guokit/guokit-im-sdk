@@ -18,7 +18,7 @@ export function renderGroupRoute(route: ImRoute): ReactNode | undefined {
     case 'groupNotice':
       return <GroupNoticePage key={route.groupId} groupId={route.groupId} />
     case 'selectFriends':
-      return <SelectFriendsDialog groupId={route.groupId} />
+      return <SelectFriendsDialog groupId={route.groupId} onPick={route.onPick} />
     default:
       return undefined
   }

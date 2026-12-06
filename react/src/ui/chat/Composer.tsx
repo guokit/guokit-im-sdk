@@ -39,6 +39,10 @@ export interface ComposerProps {
   /** 群主、管理员可以 @所有人。 */
   canAtAll: boolean
   target: ImChatTarget | null
+  /** 客服会话：「+」里不出「个人名片」。 */
+  service?: boolean
+  /** 点「个人名片」（已过 beforeSend）：打开选好友。不传不出这个入口。 */
+  onUserCard?: () => void
 }
 
 const MAX_ROWS_PX = 6 * 21 + 8
@@ -181,6 +185,9 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     if (!target || (p.beforeSend && !(await p.beforeSend().catch(() => false)))) return
     onClick(target)
   }
+  /** 「个人名片」入口：有聊天对象、不是客服会话。 */
+  const onCard = p.target && !p.service ? p.onUserCard : undefined
+  const runCard = () => { if (onCard) void runMore(() => onCard()) }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     if (mention && candidates.length) {
@@ -272,7 +279,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           onClick={() => setPanel(emoji ? null : 'emoji')}><Icon name="emoji" /></button>
         {canImage && <button type="button" className="gkim-iconbtn" aria-label={s.sendImageOrVideo} onClick={() => media.current?.click()}><Icon name="image" /></button>}
         {canFile && <button type="button" className="gkim-iconbtn" aria-label={s.sendFile} onClick={() => anyFile.current?.click()}><Icon name="file" /></button>}
-        {moreItems.length > 0 && p.target && (
+        {p.target && (onCard || moreItems.length > 0) && (
           <button type="button" className="gkim-iconbtn" aria-label={s.more} aria-haspopup="menu"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.top - 8 }) }}><Icon name="plus" /></button>
         )}
@@ -319,6 +326,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           <PanelItem icon={<Icon name="image" size={26} />} label={s.album} onClick={() => pick(media.current)} />
           <PanelItem icon={<Icon name="camera" size={26} />} label={s.camera} onClick={() => pick(camera.current)} />
           {canFile && <PanelItem icon={<Icon name="folder" size={26} />} label={s.fileItem} onClick={() => pick(anyFile.current)} />}
+          {onCard && <PanelItem icon={<Icon name="idCard" size={26} />} label={s.userCardLabel} onClick={() => { setPanel(null); runCard() }} />}
           {p.target && moreItems.map((it, i) => (
             <PanelItem key={i} icon={it.icon ?? <Icon name="more" size={26} />} label={it.label}
               onClick={() => { setPanel(null); void runMore(it.onClick) }} />
@@ -327,7 +335,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       )}
       {more && p.target && (
         <Menu x={more.x} y={more.y} onClose={closeMore} label={s.more}
-          entries={moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => void runMore(it.onClick) }))} />
+          entries={[
+            ...(onCard ? [{ label: s.userCardLabel, icon: <Icon name="idCard" size={16} />, onSelect: runCard }] : []),
+            ...moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => void runMore(it.onClick) })),
+          ]} />
       )}
     </div>
   )

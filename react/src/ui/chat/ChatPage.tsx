@@ -208,6 +208,20 @@ export function ImChat(props: ImChatProps) {
     }
   }, [ctl, toast, s])
 
+  // 「+」→「个人名片」：单选好友（含自己），选中由控制器发出。
+  const pickUserCard = useCallback(() => {
+    nav.open({ name: 'selectFriends', onPick: async (userId) => {
+      if (!ctl) return
+      try {
+        const m = await ctl.sendUserCard(userId)
+        scrollToLatest.current?.()
+        if (m.status === 'rejected') toast(m.errorMessage || s.sendRejected)
+      } catch {
+        toast(s.operationFailed)
+      }
+    } })
+  }, [nav, ctl, toast, s])
+
   // 拖文件进聊天区：整块遮罩，松手进附件条。
   const composer = useRef<ComposerHandle>(null)
   const [dragging, setDragging] = useState(false)
@@ -308,7 +322,8 @@ export function ImChat(props: ImChatProps) {
         {!isGroup && snap.peerTyping && <span className="gkim-chat__sub">{s.typing}</span>}</>}
       footer={<Composer ref={composer} onSend={send} onSendFile={sendFile} onTyping={() => ctl?.typing()} beforeSend={ensureLatest}
         disabledHint={snap.quit ? s.notInGroup : null} features={snap.features}
-        members={isGroup ? memberList : null} canAtAll={(conv?.group?.role ?? 0) >= 1} target={ctl?.target ?? null} />}>
+        members={isGroup ? memberList : null} canAtAll={(conv?.group?.role ?? 0) >= 1} target={ctl?.target ?? null}
+        service={serviceId !== null} onUserCard={pickUserCard} />}>
       <div className="gkim-chat__area" {...dropProps}>
         {snap.loading || !ctl
           ? <div className="gkim-loading"><span className="gkim-msglist__spinner" role="img" aria-label="…" /></div>
