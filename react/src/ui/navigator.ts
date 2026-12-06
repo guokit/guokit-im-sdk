@@ -86,7 +86,7 @@ export interface NavState {
 
 export const initialNav: NavState = { list: { name: 'conversations' }, main: null, drawer: [], dialog: [], overlay: [] }
 
-type Action = { type: 'open'; route: ImRoute; as?: ImPlacement } | { type: 'back' } | { type: 'close' }
+type Action = { type: 'open'; route: ImRoute; as?: ImPlacement } | { type: 'back' } | { type: 'close' } | { type: 'promoteChat' }
 
 export function navReducer(s: NavState, a: Action): NavState {
   switch (a.type) {
@@ -114,6 +114,12 @@ export function navReducer(s: NavState, a: Action): NavState {
       return s
     case 'close':
       return { ...s, drawer: [], dialog: [], overlay: [] }
+    case 'promoteChat': {
+      // 窄屏压进抽屉栈的聊天（会话内搜索点结果）在变宽后提到主区，抽屉里其余的（会话内搜索等）留着。
+      const i = s.drawer.map((r) => r.name).lastIndexOf('chat')
+      if (i < 0) return s
+      return { ...s, main: s.drawer[i], drawer: [...s.drawer.slice(0, i), ...s.drawer.slice(i + 1)] }
+    }
   }
 }
 
@@ -137,6 +143,8 @@ export interface NavContextValue extends ImNavigator {
   workspace: boolean
   /** 内部用：把路由压到抽屉栈顶，不按放置规则（窄屏会话内搜索点结果，聊天压在搜索页上，返回回到结果）。 */
   push(route: ImRoute): void
+  /** 内部用：把抽屉栈里的聊天提到主区（窄屏变宽屏时）。 */
+  promoteChat(): void
 }
 
 export const NavContext = createContext<NavContextValue | null>(null)
@@ -158,7 +166,8 @@ export function useNavState(workspace: boolean, onMainOrList?: (r: ImRoute) => v
   const back = useCallback(() => dispatch({ type: 'back' }), [])
   const close = useCallback(() => dispatch({ type: 'close' }), [])
   const push = useCallback((route: ImRoute) => dispatch({ type: 'open', route, as: 'drawer' }), [])
-  return useMemo(() => ({ state, open, back, close, workspace, push }), [state, open, back, close, workspace, push])
+  const promoteChat = useCallback(() => dispatch({ type: 'promoteChat' }), [])
+  return useMemo(() => ({ state, open, back, close, workspace, push, promoteChat }), [state, open, back, close, workspace, push, promoteChat])
 }
 
 /** 组件内部用：带状态的视图栈。 */

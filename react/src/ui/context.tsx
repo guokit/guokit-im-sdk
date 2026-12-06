@@ -5,7 +5,7 @@ import { mergeStrings, type ImUiStrings } from '../core/strings'
 import { NavContext, useNavState, type ChatRouteTarget, type ImRoute } from './navigator'
 import { themeVars, type ImUiTheme } from './theme'
 import type { ImChatTarget, ImMe, ImMenuItem, ImMessageRenderer, ImMoreItem, ImUiCallbacks } from './types'
-import { LayerHost } from './layout/Layers'
+import { LayerHost, isSideDrawer } from './layout/Layers'
 import { FeedbackProvider } from './widgets/feedback'
 
 export interface GuokitImUiProps {
@@ -83,7 +83,8 @@ export function GuokitImUi(props: GuokitImUiProps) {
   return (
     <UiContext.Provider value={value}>
       <NavContext.Provider value={nav}>
-        <div className={className ? `gkim-root ${className}` : 'gkim-root'} style={{ ...themeVars(theme), ...style }}>
+        {/* 会话内搜索侧栏打开时根节点加 gkim-root--side，默认右侧让出侧栏宽度，宿主的聊天不被挡（宿主可用 CSS 覆盖）。 */}
+        <div className={`gkim-root${isSideDrawer(nav.state.drawer) ? ' gkim-root--side' : ''}${className ? ' ' + className : ''}`} style={{ ...themeVars(theme), ...style }}>
           <FeedbackProvider labels={{ ok: merged.confirm, cancel: merged.cancel }}>
             {children}
             <LayerHost />

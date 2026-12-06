@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef } from 'react'
 import { useImUi } from '../context'
 import { useTotalUnread } from '../hooks'
 import { NavContext, topRoute, useNavState, type NavContextValue, type NavState } from '../navigator'
@@ -134,6 +134,11 @@ export function ImWorkspace({ className }: ImWorkspaceProps) {
   // 只在视图栈变化时回调：回调走 ref 取最新，宿主内联传函数、重渲染都不会重复触发；挂载时不回调。
   const onNavigate = useRef(callbacks.onNavigate)
   onNavigate.current = callbacks.onNavigate
+  // 窄屏把锚点聊天压进了抽屉栈，变宽后提到主区（否则宽屏会把它画成 360px 的模态抽屉）。绘制前做，不闪。
+  const hasDrawerChat = nav.state.drawer.some((r) => r.name === 'chat')
+  useLayoutEffect(() => {
+    if (wide && hasDrawerChat) nav.promoteChat()
+  }, [wide, hasDrawerChat, nav])
   const last = useRef(nav.state)
   useEffect(() => {
     if (last.current === nav.state) return

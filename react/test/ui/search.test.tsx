@@ -16,7 +16,7 @@ async function setup(search: () => ReturnType<typeof ok>) {
   r.p.routes['GET /friends'] = () => ok({ items: [{ user_id: 'u2', nickname: '林晓', avatar_url: '', remark: '老周报价', group_ids: [], mutual: true, created_at: at }], next_cursor: '' })
   r.p.routes['GET /messages/search'] = search
   const open = vi.fn()
-  const nav: NavContextValue = { state: initialNav, open, back: () => {}, close: () => {}, workspace: true, push: () => {} }
+  const nav: NavContextValue = { state: initialNav, open, back: () => {}, close: () => {}, workspace: true, push: () => {}, promoteChat: () => {} }
   render(<GuokitImUi im={r.im}><NavContext.Provider value={nav}><ImSearch /></NavContext.Provider></GuokitImUi>)
   await act(flush)
   fireEvent.change(screen.getByRole('searchbox', { name: '搜索' }), { target: { value: ' 报价 ' } })
@@ -74,7 +74,7 @@ test('会话内搜索点结果：窄屏把聊天压到栈顶（返回回到结�
   for (const kind of ['page', 'drawer'] as const) {
     const open = vi.fn()
     const push = vi.fn()
-    const nav: NavContextValue = { state: { ...initialNav, drawer }, open, back: () => {}, close: () => {}, workspace: true, push }
+    const nav: NavContextValue = { state: { ...initialNav, drawer }, open, back: () => {}, close: () => {}, workspace: true, push, promoteChat: () => {} }
     render(
       <GuokitImUi im={r.im}><NavContext.Provider value={nav}>
         <FrameContext.Provider value={{ kind, canBack: true, back: () => {}, close: () => {} }}>
@@ -94,5 +94,34 @@ test('会话内搜索点结果：窄屏把聊天压到栈顶（返回回到结�
     }
     cleanup()
   }
+  r.im.dispose()
+})
+
+test('窄屏压进抽屉的锚点聊天，变宽时提到主区；单页模式会话内搜索打开时根节点加 gkim-root--side', async () => {
+  const { navReducer } = await import('../../src/ui/navigator')
+  const conv = { name: 'convSearch' as const, conversationId: 9, title: '报价群' }
+  const anchorChat = { name: 'chat' as const, target: { peer: 'u2' } }
+  const st = { ...initialNav, main: { name: 'chat' as const, target: { group: 'g1' } }, drawer: [{ name: 'userCard' as const, userId: 'u2' }, conv, anchorChat] }
+  const up = navReducer(st, { type: 'promoteChat' })
+  expect(up.main).toBe(anchorChat)
+  expect(up.drawer).toEqual([{ name: 'userCard', userId: 'u2' }, conv])
+  expect(navReducer(up, { type: 'promoteChat' })).toBe(up)
+
+  const { useImNavigator } = await import('../../src')
+  const r = await loggedInIm([convRaw({ max_seq: 9 }), groupConv])
+  r.p.routes['GET /messages/search'] = () => ok({ items: [], next_cursor: '' })
+  let nav: ReturnType<typeof useImNavigator> | null = null
+  const Grab = () => { nav = useImNavigator(); return null }
+  const { container } = render(<GuokitImUi im={r.im}><Grab /></GuokitImUi>)
+  const root = container.querySelector('.gkim-root')!
+  expect(root.classList.contains('gkim-root--side')).toBe(false)
+  act(() => nav!.open({ name: 'userCard', userId: 'u2' }))
+  expect(root.classList.contains('gkim-root--side')).toBe(false)
+  act(() => nav!.open(conv))
+  expect(root.classList.contains('gkim-root--side')).toBe(true)
+  expect(container.querySelector('.gkim-scrim')).toBeNull()
+  act(() => nav!.back())
+  expect(root.classList.contains('gkim-root--side')).toBe(false)
+  await act(flush)
   r.im.dispose()
 })
