@@ -66,11 +66,10 @@ jobs:
         run: |
           bash ../.github/scripts/pub-check.sh guokit_im_ui
 
-      # 仓内联调用的 path override 去掉，按用户的装法从 pub.dev 解析 guokit_im
+      # pub.dev 收包时要查得到依赖的版本。测试仍按 pubspec_overrides.yaml 用同一 tag 的 flutter/（pub 不把它打进包）
       - if: steps.check.outputs.mode != 'skip'
         name: 等依赖的 guokit_im 版本在 pub.dev 上查得到
         run: |
-          rm -f pubspec_overrides.yaml
           need=$(sed -n 's/^version: *//p' ../flutter/pubspec.yaml)
           for i in $(seq 1 20); do
             if curl -fsS -H 'Accept: application/vnd.pub.v2+json' https://pub.dev/api/packages/guokit_im \
