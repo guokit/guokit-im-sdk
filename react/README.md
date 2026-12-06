@@ -2,16 +2,19 @@
 
 guokit IM 的 React UI 组件：开箱即用的整页会话与聊天，可换皮。建在 JS SDK [`@guokit-dev/im`](../js/README.md) 之上，页面行为与文案同 Flutter 版 [`guokit_im_ui`](../flutter_ui/README.md)。
 
-- **整页 `ImWorkspace`**：撑满父容器，容器宽 ≥ 768px 时是「导航条 + 会话列表 + 聊天主区 + 右侧抽屉」，窄了自动变成单栏页面栈。断点看的是容器，不是窗口，嵌在页面局部也能切对
-- **会话列表**：置顶、免打扰、删除、全部已读、@我提示、未读角标、断线横条
+- **整页 `ImWorkspace`**：撑满父容器，容器宽 ≥ 768px 时是「导航条 + 会话列表 + 聊天主区 + 右侧抽屉」，窄了自动变成单栏页面栈（底部消息 / 通讯录 / 隐私三个标签）。断点看的是容器，不是窗口，嵌在页面局部也能切对
+- **会话列表**：置顶、免打扰、删除、全部已读、@我提示、未读角标、断线横条；右上角「+」菜单（发起群聊、添加朋友），群聊用九宫格头像
 - **聊天页**：文字、图片、视频、语音（只收听，Web 不录）、文件、位置、业务卡片；撤回、举报、失败重发、对方已读、正在输入、群 @ 与 @所有人
 - **输入框**：Enter 发送、Shift+Enter 换行，输入法组字时的 Enter 不发；表情；粘贴截图、拖文件进聊天区、工具栏选图片视频与文件，发送前在附件条里预览；「+」菜单放宿主扩展项，超过服务端上限的直接拦下
+- **通讯录与资料卡**（0.28.0 起）：首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友（角标）、群聊列表；添加朋友（按完整账号或搜索号）；资料卡分好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除
+- **群资料**（0.28.0 起）：成员格、全部成员与操作菜单（设管理员、禁言时长、移出、转让群主）、邀请与发起群聊、群名与群公告、免打扰与置顶、全员禁言、仅管理员可邀请、清空记录、退群与解散
+- **隐私**（0.28.0 起）：加好友方式、黑名单
 - **换皮**：一组 CSS 变量，`theme` 属性或宿主 CSS 都能改；文案可整体或部分替换
 - **零运行时依赖**，样式是纯 CSS，不要求宿主用 Tailwind 或任何 CSS-in-JS
 
-通讯录、资料卡、群资料、隐私（B 期）与消息搜索、客服会话（C 期）随后续版本加入。
+消息搜索、客服会话（C 期）随后续版本加入。
 
-需要 IM 服务端 ≥ v1.19.0（文件与视频），JS SDK ≥ 0.25.2。
+需要 IM 服务端 ≥ v1.30.0（按搜索号查人、黑名单带昵称；只用会话与聊天时 ≥ v1.19.0 即可），JS SDK ≥ 0.28.0。
 
 ## 安装
 
@@ -19,7 +22,7 @@ guokit IM 的 React UI 组件：开箱即用的整页会话与聊天，可换皮
 npm i @guokit-dev/im @guokit-dev/im-react
 ```
 
-peer 依赖：`react` / `react-dom` ≥ 18.2，`@guokit-dev/im` ≥ 0.25.2 且 < 1。
+peer 依赖：`react` / `react-dom` ≥ 18.2，`@guokit-dev/im` ≥ 0.28.0 且 < 1。
 
 ## 最小接入
 
@@ -64,14 +67,22 @@ export function MessagesPage() {
 
 | 组件 | 说明 |
 |---|---|
-| `ImConversationList` | 会话列表。props：`onOpen(conversation)`、`selectedId`；`showAddMenu`、`showSearch` 随 B、C 期生效 |
+| `ImConversationList` | 会话列表。props：`onOpen(conversation)`、`selectedId`、`showAddMenu`（默认 true，右上角「+」菜单）；`showSearch` 随 C 期生效 |
 | `ImChat` | 聊天页。目标三选一：`conversation`（会话对象）、`peer`（对方 userId）、`group`（群号）；传空或多传同步抛 `TypeError` |
+| `ImContacts` | 通讯录。props：`onSelect(userId)`，不传时打开内置资料卡 |
+| `ImUserCard` | 资料卡。props：`userId`；陌生人的昵称头像 SDK 拿不到，取单聊会话里的对方资料，都没有只显示 userId |
+| `ImGroupInfo` | 群资料。props：`groupId` |
+| `ImPrivacy` | 隐私：加好友方式与黑名单 |
 | `ImUnreadBadge` | 总未读角标，放宿主自己的导航上 |
-| `ImAvatar` | 头像，配色与 Flutter 版一致 |
+| `ImAvatar` / `ImGroupAvatar` | 头像，配色与 Flutter 版一致；群头像用群头像图，没有时拼前 9 个成员的九宫格（进入视口才拉成员，同一实例共用缓存） |
 
-单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target)`，由宿主决定去哪。
+单页模式下点会话：传了 `onOpen` 走它，否则回调 `callbacks.onOpenConversation(target)`，由宿主决定去哪。单页组件里打开的资料卡、群资料、新的朋友、群成员等页面以右侧抽屉或对话框浮在 `GuokitImUi` 里，不用宿主接路由；要开聊天时回调 `onOpenConversation`。
 
-Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()`、`useImNavigator()`（`open(route)` / `back()` / `close()`，`ImWorkspace` 内用）。
+Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()`、`useFriends()`（好友快照，`friendsChanged` 时刷新）、`useImNavigator()`（`open(route)` / `back()` / `close()`，`ImWorkspace` 内用）。
+
+### 默认路由（0.28.0 行为变化）
+
+点头像、群聊右上角按钮，**没传回调时**由「不响应」改为打开内置资料卡与群资料；群聊右上角按钮改为始终显示。点自己的头像、客服与系统发送者（`@cs`、`@cs:<id>`、`@system`）的头像不响应也不回调。传了 `callbacks.onAvatarTap` / `onGroupInfoTap` 的宿主不受影响，口径同 Flutter `guokit_im_ui` 0.25.0。
 
 ## 换皮
 
@@ -119,7 +130,7 @@ Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()
 - `moreItems`：「+」菜单追加项。`target.to` 单聊是对方 userId、群聊为空串，群聊用 `{ groupId: target.groupId }` 发
 - `menuItems`：追加到消息悬停「更多」与右键菜单末尾
 - `strings`：键名同 Flutter `ImUiStrings`，浅合并；默认值导出为 `defaultStrings`
-- `callbacks`：传了走宿主，没传用内置行为。`onCardTap` 没传时新标签页打开卡片的 `web_link`（其次 `app_link`）；`onLocationTap` 没传时位置气泡不可点；`onNavigate(route)` 在内置视图栈变化时回调，宿主要接浏览器后退键时用
+- `callbacks`：传了走宿主，没传用内置行为（`onAvatarTap`、`onGroupInfoTap` 见上文「默认路由」）。`onCardTap` 没传时新标签页打开卡片的 `web_link`（其次 `app_link`）；`onLocationTap` 没传时位置气泡不可点；`onNavigate(route)` 在内置视图栈变化时回调，宿主要接浏览器后退键时用
 
 ## 与宿主全局样式共存
 

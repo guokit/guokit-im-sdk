@@ -12,7 +12,6 @@ import { Menu, useContextMenu, type MenuEntry } from '../widgets/Menu'
 import { Page } from '../widgets/Page'
 import { errorText, friendDisplayName, safe, useFriendGroups, userHint, ymd } from './shared'
 
-// TODO(strings)：设计稿 09 陌生人形态的标签；strings.ts 还没有这个键，先放这里（见交付报告）。
 /** 申请附言上限，与服务端一致。 */
 const MESSAGE_MAX = 50
 

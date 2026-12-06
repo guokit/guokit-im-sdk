@@ -21,7 +21,7 @@ npm 装：`npm i @guokit-dev/im`。HBuilderX 与不用 npm 的工程从 [Release
 
 | 工程 | 用哪个 |
 |---|---|
-| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.25.2.tgz` |
+| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.28.0.tgz` |
 | HBuilderX、不用 npm 的 uni-app Vue3 | 把 `guokit-im.esm.js` 放进工程，`import { GuokitIm, uniPlatform } from '@/libs/guokit-im.esm.js'` |
 | 微信原生小程序、webpack 工程 | 把 `guokit-im.min.js` 放进工程，`const { GuokitIm, uniPlatform } = require('./guokit-im.min.js')` |
 | 浏览器 `<script>` | `guokit-im.min.js`，得到全局 `GuokitIm`（`new GuokitIm.GuokitIm({…})`） |
@@ -134,6 +134,17 @@ const more = nextCursor ? await im.searchMessages('周五', { conversationId: co
 ```
 
 点结果跳到上下文用 `messages(id, { before: message })`。
+
+### 查人（添加朋友）
+
+需要服务端 ≥ v1.30.0（接入文档 §5.21）。只认**完整**的 user_id 或搜索号（接入方导入用户时带 `search_key`），不做昵称模糊搜；每人每分钟 20、每天 300 次。
+
+```ts
+const u = await im.searchUser('fengxue')   // 没找到为 null
+if (u && !u.isFriend && !u.isSelf) await im.addFriend(u.userId, '我是林晓')
+```
+
+`matchedBy` 是 `'user_id'` 或 `'search_key'`。0.28.0 起黑名单 `blocks()` 的每项也带 `nickname`、`avatarUrl`（旧服务端为空串）。
 
 ### 其他方法
 

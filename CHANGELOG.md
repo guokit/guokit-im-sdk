@@ -2,6 +2,22 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.28.0 — 2026-12-06
+
+React UI 组件 B 期：通讯录、资料卡、群资料与隐私。服务端无改动；**通讯录相关页面需要服务端 ≥ v1.30.0**（按搜索号查人、黑名单带昵称），只用会话与聊天仍是 ≥ v1.19.0。JS SDK 与 React UI 组件有改动；Flutter、iOS、Android、PHP、uni-app x 本版代码无改动、不重发（SPM 随 tag 出现 0.28.0，与 0.25.2 相同）。
+
+- **JS** `@guokit-dev/im` 0.28.0：新增 `searchUser(q)`，按完整账号或搜索号精确查人，返回 `ImUserSearchResult`（`matchedBy`、`isFriend`、`isSelf`），没找到为 null（口径同 Flutter 0.25.0）；`ImBlockItem` 加 `nickname`、`avatarUrl`（旧服务端为空串）；导出实时连接类型 `Realtime`、`RealtimeFactory`、`RealtimeHooks`
+- **React UI** `@guokit-dev/im-react` 0.28.0（peer 改为 `@guokit-dev/im` ≥ 0.28.0 且 < 1）：
+  - 新页面（设计稿同 Flutter B 期，另补宽屏五张）：通讯录 `ImContacts`（首字母分节与索引条、好友分组筛选、搜索备注或昵称、新的朋友角标、群聊列表、黑名单入口）、新的朋友、添加朋友对话框、资料卡 `ImUserCard`（好友 / 陌生人两态，备注与分组、分组管理、拉黑、举报、删除）、群资料 `ImGroupInfo`（成员格、全部成员与操作菜单——设管理员、禁言时长、移出、转让——、邀请、群名与群公告、免打扰与置顶、全员禁言、仅管理员可邀请、清空记录、退出与解散）、选择好友对话框（发起群聊与邀请共用）、隐私 `ImPrivacy`（加好友方式与黑名单）
+  - `ImWorkspace` 导航条加通讯录、隐私两个标签，窄屏底部消息 / 通讯录 / 隐私；宽屏资料卡在主区，备注分组、群资料、群成员、群公告走右侧抽屉，单页组件模式下主区类页面也改为抽屉
+  - 九宫格群头像 `ImGroupAvatar`：没有群头像时拼前 9 个成员，进入视口才拉成员、同一实例共用缓存、最多 3 个并发；会话列表的群聊改用它
+  - 会话列表右上角「+」菜单：发起群聊、添加朋友，`ImConversationList` 的 `showAddMenu={false}` 可关
+  - hooks 新增 `useFriends()`（好友快照，`friendsChanged` 时刷新）
+  - **行为变化**：点头像、群聊右上角没传回调时由「不响应」改为打开内置资料卡与群资料；群聊右上角按钮改为始终显示；点自己的头像、客服与系统发送者的头像不响应也不回调。传了 `onAvatarTap` / `onGroupInfoTap` 的宿主不受影响
+  - 修复：菜单贴着右边缘时二级菜单（如禁言时长）翻到左边，不再溢出视口
+- **演示**：`demo/web` 依赖跟到 0.28.0；Chrome 宽屏与 390 窄屏端到端实测通讯录、备注与分组、发起群聊、群成员禁言、群公告、按账号加好友与通过、黑名单、加好友方式
+- 文档：`react/README.md`（功能清单、单页组件表、默认路由）、`js/README.md`（查人）、根 README、接入文档 §11、`llms.txt`、`llms-full.txt`、Skill 同步
+
 ## v0.27.0 — 2026-12-06
 
 React UI 组件 A 期：新包 `@guokit-dev/im-react`。服务端无改动，需要 ≥ v1.19.0（文件与视频）。其余包本版代码无改动、不重发（SPM 随 tag 出现 0.27.0，与 0.25.2 相同）。

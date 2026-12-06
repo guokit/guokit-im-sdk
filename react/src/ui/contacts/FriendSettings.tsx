@@ -10,7 +10,6 @@ import { Icon } from '../widgets/Icon'
 import { Page } from '../widgets/Page'
 import { errorText, notifyContacts, safe, useFriendGroups } from './shared'
 
-// TODO(strings)：设计稿 14「新建分组」原地输入后的确认按钮；strings.ts 还没有这个键（见交付报告）。
 const REMARK_MAX = 32
 const GROUP_NAME_MAX = 20
 

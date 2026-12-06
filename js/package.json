@@ -1,6 +1,6 @@
 {
   "name": "@guokit-dev/im",
-  "version": "0.25.2",
+  "version": "0.28.0",
   "description": "guokit IM 客户端 SDK：浏览器、uni-app、微信小程序",
   "license": "MIT",
   "publishConfig": {
