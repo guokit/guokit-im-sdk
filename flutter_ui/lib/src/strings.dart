@@ -282,6 +282,17 @@ class ImUiStrings {
     this.ratingCommentHint = '200 字以内',
     this.ratingSubmit = '提交评价',
     this.ratingDone = '已评价，感谢您的反馈',
+    // 个人名片
+    this.userCard = '[个人名片]',
+    this.userCardLabel = '个人名片',
+    this.recommendToFriend = '推荐给朋友',
+    this.pickConversation = '选择会话',
+    this.pickFriend = '选择好友',
+    this.myself = '我自己',
+    this.confirmSendCard = '把 {name} 的名片发给 {to}？',
+    this.sent = '已发送',
+    this.addByCard = '允许通过名片添加我',
+    this.viaCard = '通过 {name} 的名片',
   });
 
   final String conversationsTitle;
@@ -631,4 +642,27 @@ class ImUiStrings {
   final String ratingCommentHint;
   final String ratingSubmit;
   final String ratingDone;
+
+  // 个人名片
+  /// 搜索摘要等处的前缀，后接昵称。
+  final String userCard;
+
+  /// 名片气泡左下角、「+」面板里的字样。
+  final String userCardLabel;
+  final String recommendToFriend;
+  final String pickConversation;
+
+  /// 发名片时选好友（单选）的标题。
+  final String pickFriend;
+
+  /// 选好友单选列表顶部那一行：发自己的名片。
+  final String myself;
+
+  /// `{name}` 名片主人，`{to}` 发给谁。
+  final String confirmSendCard;
+  final String sent;
+  final String addByCard;
+
+  /// 好友申请里的推荐人，`{name}` 换成推荐人昵称。
+  final String viaCard;
 }

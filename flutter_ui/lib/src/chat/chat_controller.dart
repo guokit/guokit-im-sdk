@@ -427,6 +427,9 @@ class ImChatController extends ChangeNotifier {
   Future<ImMessage> sendVoice(String path, Duration duration) =>
       _track(im.sendVoice(_to, path, duration, groupId: groupId));
 
+  /// 发 [userId] 的个人名片（自己或好友）。失败不抛，看返回消息的 `status`。
+  Future<ImMessage> sendUserCard(String userId) => _track(im.sendUserCard(_to, userId, groupId: groupId));
+
   ImChatTarget get target => ImChatTarget(peerId: peerId, groupId: groupId, conversationId: conversationId);
 
   /// 重发 failed 的消息；rejected 的调用方不要传进来（SDK 会抛 ArgumentError）。

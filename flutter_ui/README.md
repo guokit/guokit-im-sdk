@@ -116,9 +116,9 @@ ListTile(
 | `ImSearchPage` | 全局搜索；会话列表的搜索框默认 push 它，宿主也可以自己放入口 |
 | `ImContactsPage({showAppBar})` | 通讯录，宿主放进自己的 Tab |
 | `ImNewFriendsPage` / `ImAddFriendPage` | 新的朋友 / 添加朋友 |
-| `ImUserCardPage(userId: …, nickname:, avatarUrl:)` | 资料卡；好友显示备注、分组与发消息，陌生人显示发申请。SDK 没有查陌生人资料的接口，`nickname`、`avatarUrl` 是宿主手里有的话传进来的占位 |
+| `ImUserCardPage(userId: …, nickname:, avatarUrl:, cardMessageId:)` | 资料卡；好友显示备注、分组与发消息，陌生人显示发申请。SDK 没有查陌生人资料的接口，`nickname`、`avatarUrl` 是宿主手里有的话传进来的占位；`cardMessageId` 是从个人名片点进来时那条名片消息的 id，加好友时带上，对方申请里显示推荐人 |
 | `ImGroupInfoPage(groupId: …)` | 群资料；按我的角色显示管理项 |
-| `ImPrivacyPage` | 隐私：加好友方式与黑名单 |
+| `ImPrivacyPage` | 隐私：加好友方式、「允许通过名片添加我」与黑名单 |
 | `ImUnreadBadge` | 总未读角标，给宿主底部 Tab 用；免打扰会话不计入 |
 | `ImConversationTile` / `ImAvatar` / `ImGroupAvatar` | 列表项、头像与九宫格群头像，宿主自己拼页面时可复用 |
 

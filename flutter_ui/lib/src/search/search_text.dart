@@ -10,7 +10,7 @@ import '../scope.dart';
 import '../strings.dart';
 import '../widgets/page_kit.dart';
 
-/// 服务端搜的那几处文字（接入文档 §5.19）拼成一行：文字、文件名、位置的地点名与地址、custom 的 desc。
+/// 服务端搜的那几处文字（接入文档 §5.19）拼成一行：文字、文件名、位置的地点名与地址、名片昵称、custom 的 desc。
 String searchSource(ImMessage m, ImUiStrings s) {
   final c = m.content;
   switch (m.type) {
@@ -22,6 +22,8 @@ String searchSource(ImMessage m, ImUiStrings s) {
           if ((c[k] as String?)?.trim().isNotEmpty ?? false) (c[k] as String).trim(),
       ];
       return '${s.location} ${parts.join(' · ')}';
+    case 'user_card':
+      return '${s.userCard} ${m.userCard?.nickname ?? ''}';
     case 'custom':
       return (c['desc'] as String?) ?? '';
     default:

@@ -140,6 +140,8 @@ class _RequestListState extends State<_RequestList> with AutomaticKeepAliveClien
                     status: accept ? 'accepted' : 'rejected',
                     createdAt: x.createdAt,
                     updatedAt: DateTime.now().toUtc(),
+                    source: x.source,
+                    referrer: x.referrer,
                   )
                 : x,
         ];
@@ -185,6 +187,8 @@ class _RequestListState extends State<_RequestList> with AutomaticKeepAliveClien
     final theme = GuokitImUi.themeOf(context);
     final name = r.nickname.isNotEmpty ? r.nickname : r.userId;
     final busy = _busy.contains(r.requestId);
+    final referrer = widget.box == 'in' ? r.referrer : null;
+    final small = TextStyle(fontSize: 13, color: theme.secondaryText);
     Widget trailing;
     if (r.status == 'pending' && widget.box == 'in') {
       trailing = Row(mainAxisSize: MainAxisSize.min, children: [
@@ -214,8 +218,8 @@ class _RequestListState extends State<_RequestList> with AutomaticKeepAliveClien
     return InkWell(
       onTap: () => openUserCard(context, r.userId, nickname: r.nickname, avatarUrl: r.avatarUrl),
       child: Container(
-        height: 72,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        constraints: const BoxConstraints(minHeight: 72),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(border: Border(bottom: BorderSide(color: theme.divider, width: 0.5))),
         child: Row(children: [
           ImAvatar(id: r.userId, name: name, url: r.avatarUrl, size: 44, shape: theme.avatarShape),
@@ -223,10 +227,19 @@ class _RequestListState extends State<_RequestList> with AutomaticKeepAliveClien
           Expanded(
             child: Column(mainAxisAlignment: MainAxisAlignment.center, crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16)),
+              if (referrer != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  s.viaCard.replaceAll('{name}', referrer.nickname.isNotEmpty ? referrer.nickname : referrer.userId),
+                  key: Key('im-request-via-${r.requestId}'),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: small,
+                ),
+              ],
               if (r.message.isNotEmpty) ...[
                 const SizedBox(height: 4),
-                Text(r.message,
-                    maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: 13, color: theme.secondaryText)),
+                Text(r.message, maxLines: 1, overflow: TextOverflow.ellipsis, style: small),
               ],
             ]),
           ),

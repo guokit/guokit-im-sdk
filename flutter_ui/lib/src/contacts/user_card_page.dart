@@ -16,11 +16,20 @@ import 'friend_settings_page.dart';
 /// 陌生人的资料 SDK 拿不到，从哪进来的就把昵称、头像带进来（群成员、搜索结果、好友申请）；
 /// 不带时只显示 userId。
 class ImUserCardPage extends StatefulWidget {
-  const ImUserCardPage({super.key, required this.userId, this.nickname = '', this.avatarUrl = ''});
+  const ImUserCardPage({
+    super.key,
+    required this.userId,
+    this.nickname = '',
+    this.avatarUrl = '',
+    this.cardMessageId,
+  });
 
   final String userId;
   final String nickname;
   final String avatarUrl;
+
+  /// 从聊天里的个人名片点进来时那条名片消息的 id；陌生人形态加好友时带上，对方的申请里会显示推荐人。
+  final int? cardMessageId;
 
   @override
   State<ImUserCardPage> createState() => _ImUserCardPageState();
@@ -102,7 +111,11 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
     });
     try {
       final text = _message.text.trim();
-      final r = await _im!.addFriend(widget.userId, message: text.isEmpty ? null : text);
+      final r = await _im!.addFriend(
+        widget.userId,
+        message: text.isEmpty ? null : text,
+        cardMessageId: widget.cardMessageId,
+      );
       _result = r.status == 'friend' ? s.becameFriends : s.requestSent;
       _resultIsError = false;
     } on ImApiException catch (e) {
@@ -301,8 +314,15 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
   }
 }
 
-/// 打开某人的资料：宿主传了 `onAvatarTap` 走宿主的，否则 push 内置资料卡。自己不响应。
-void openUserCard(BuildContext context, String userId, {String nickname = '', String avatarUrl = ''}) {
+/// 打开某人的资料：宿主传了 `onAvatarTap` 走宿主的（只给 userId），否则 push 内置资料卡。自己不响应。
+/// 从个人名片点开时传 [cardMessageId]，资料卡加好友会带上名片来源。
+void openUserCard(
+  BuildContext context,
+  String userId, {
+  String nickname = '',
+  String avatarUrl = '',
+  int? cardMessageId,
+}) {
   final scope = GuokitImUi.of(context);
   if (userId == scope.im.currentUserId) return;
   final cb = scope.callbacks.onAvatarTap;
@@ -310,5 +330,8 @@ void openUserCard(BuildContext context, String userId, {String nickname = '', St
     cb(context, userId);
     return;
   }
-  imPush(context, ImUserCardPage(userId: userId, nickname: nickname, avatarUrl: avatarUrl));
+  imPush(
+    context,
+    ImUserCardPage(userId: userId, nickname: nickname, avatarUrl: avatarUrl, cardMessageId: cardMessageId),
+  );
 }

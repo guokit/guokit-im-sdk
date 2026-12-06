@@ -10,6 +10,7 @@ import '../bubbles/message_row.dart';
 import '../bubbles/tip_text.dart';
 import '../conversation_list/conversation_tile.dart';
 import '../group/group_info_page.dart';
+import '../group/select_friends_page.dart';
 import '../scope.dart';
 import '../strings.dart';
 import '../theme.dart';
@@ -375,6 +376,7 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
         ImPanelEntry(Icons.photo_outlined, s.album, () => _media((a) => a.album())),
         ImPanelEntry(Icons.photo_camera_outlined, s.camera, () => _media((a) => a.camera())),
         if (a.canSendFile) ImPanelEntry(Icons.folder_outlined, s.fileItem, () => _media((a) => a.file())),
+        if (_serviceId == null) ImPanelEntry(Icons.contact_page_outlined, s.userCardLabel, _sendUserCard),
         for (final item in scope.morePanelItems)
           ImPanelEntry(item.icon, item.label, () async {
             // 宿主可能直接调 im.sendX，不经过控制器：锚点模式下先回到最新，否则发出的消息看不见。
@@ -383,6 +385,21 @@ class _ImChatPageState extends State<ImChatPage> with WidgetsBindingObserver {
           }),
       ],
     );
+  }
+
+  /// 「+」→「个人名片」：先回到最新，再单选好友（含自己），选中即发。
+  Future<void> _sendUserCard() async {
+    final failed = GuokitImUi.of(context).strings.operationFailed;
+    if (!await _ensureLatest() || !mounted) return;
+    final userId = await imPush<String>(context, const ImSelectFriendsPage.pick());
+    if (userId == null || !mounted) return;
+    try {
+      final m = await _c!.sendUserCard(userId);
+      if (_scroll.hasClients) _scroll.jumpTo(0);
+      if (m.status == ImMessageStatus.rejected) _tip(m.errorMessage);
+    } catch (_) {
+      _tip(failed);
+    }
   }
 
   void _tip(String? msg) {

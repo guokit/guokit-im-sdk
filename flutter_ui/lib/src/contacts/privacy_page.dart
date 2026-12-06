@@ -5,7 +5,8 @@ import '../scope.dart';
 import '../widgets/avatar.dart';
 import '../widgets/page_kit.dart';
 
-/// 隐私：加好友方式三选一（进来读 `features().addPolicy`，点了即 `setFriendAddPolicy`），黑名单入口带人数。
+/// 隐私：加好友方式三选一（进来读 `features().addPolicy`，点了即 `setFriendAddPolicy`）、
+/// 「允许通过名片添加我」开关（`addByCard` / `setFriendAddByCard`），黑名单入口带人数。
 class ImPrivacyPage extends StatefulWidget {
   const ImPrivacyPage({super.key});
 
@@ -15,6 +16,7 @@ class ImPrivacyPage extends StatefulWidget {
 
 class _ImPrivacyPageState extends State<ImPrivacyPage> {
   int? _policy;
+  bool _byCard = true;
   String? _blocked;
   bool _started = false;
 
@@ -30,7 +32,12 @@ class _ImPrivacyPageState extends State<ImPrivacyPage> {
     final im = GuokitImUi.of(context).im;
     try {
       final f = await im.features();
-      if (mounted) setState(() => _policy = f.addPolicy);
+      if (mounted) {
+        setState(() {
+          _policy = f.addPolicy;
+          _byCard = f.addByCard;
+        });
+      }
     } catch (_) {
       if (mounted) setState(() => _policy ??= 0);
     }
@@ -53,6 +60,17 @@ class _ImPrivacyPageState extends State<ImPrivacyPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _policy = old);
+      imTip(context, imErrorText(e, GuokitImUi.of(context).strings));
+    }
+  }
+
+  Future<void> _setByCard(bool v) async {
+    setState(() => _byCard = v);
+    try {
+      await GuokitImUi.of(context).im.setFriendAddByCard(v);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _byCard = !v);
       imTip(context, imErrorText(e, GuokitImUi.of(context).strings));
     }
   }
@@ -98,6 +116,18 @@ class _ImPrivacyPageState extends State<ImPrivacyPage> {
               ]),
             ),
           ),
+        if (policy != null) ...[
+          const SizedBox(height: 8),
+          Material(
+            color: cs.surface,
+            child: SwitchListTile(
+              key: const Key('im-privacy-by-card'),
+              title: Text(s.addByCard),
+              value: _byCard,
+              onChanged: _setByCard,
+            ),
+          ),
+        ],
         const SizedBox(height: 16),
         ImSection(children: [
           ImSettingTile(

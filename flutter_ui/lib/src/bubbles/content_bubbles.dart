@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'package:guokit_im/guokit_im.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../contacts/user_card_page.dart';
 import '../scope.dart';
 import '../theme.dart';
 import '../util/platform.dart';
+import '../widgets/avatar.dart';
 import 'rating_card.dart';
 
 /// 气泡内容。文字类走带底色的气泡，图片、文件、位置、卡片、视频自带外框。
@@ -51,6 +53,10 @@ class ImMessageContent extends StatelessWidget {
         return _FileBubble(message: m, progress: progress);
       case 'location':
         return _LocationBubble(message: m);
+      case 'user_card':
+        final uc = m.userCard;
+        if (uc == null) return ImTextBubble(message: m, text: s.unsupported);
+        return _UserCardBubble(message: m, card: uc);
       case 'video':
         return _VideoBubble(message: m, onTap: onVideoTap, progress: progress);
       case 'voice':
@@ -307,7 +313,7 @@ class _FileBubble extends StatelessWidget {
   }
 }
 
-/// 白底细边框的外框，文件、位置、卡片共用。
+/// 白底细边框的外框，文件、位置、卡片、个人名片共用。
 class _Framed extends StatelessWidget {
   const _Framed({required this.child, this.onTap, this.padding = const EdgeInsets.all(12)});
 
@@ -381,6 +387,60 @@ class _LocationBubble extends StatelessWidget {
               color: theme.divider,
               alignment: Alignment.center,
               child: Icon(Icons.location_on, color: theme.danger, size: 32),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 个人名片：头像 + 昵称，分隔线，左下角「个人名片」。点开资料卡并带上名片来源；自己的名片不响应。
+class _UserCardBubble extends StatelessWidget {
+  const _UserCardBubble({required this.message, required this.card});
+
+  final ImMessage message;
+  final ImUserCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = GuokitImUi.of(context);
+    final theme = GuokitImUi.themeOf(context);
+    final tt = Theme.of(context).textTheme;
+    final name = card.nickname.isNotEmpty ? card.nickname : card.userId;
+    final id = message.id;
+    return _Framed(
+      padding: EdgeInsets.zero,
+      onTap: id == null
+          ? null
+          : () => openUserCard(
+              context,
+              card.userId,
+              nickname: card.nickname,
+              avatarUrl: card.avatarUrl,
+              cardMessageId: id,
+            ),
+      child: SizedBox(
+        width: 230,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(12),
+              child: Row(
+                children: [
+                  ImAvatar(id: card.userId, name: name, url: card.avatarUrl, size: 44, shape: theme.avatarShape),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: tt.bodyLarge),
+                  ),
+                ],
+              ),
+            ),
+            Divider(height: 0.5, thickness: 0.5, indent: 12, endIndent: 12, color: theme.divider),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+              child: Text(scope.strings.userCardLabel, style: tt.labelSmall?.copyWith(color: theme.secondaryText)),
             ),
           ],
         ),
