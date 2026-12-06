@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { GuokitIm } from '@guokit-dev/im'
-import { GuokitImUi, ImWorkspace, type ImUiTheme } from '@guokit-dev/im-react'
+import { GuokitImUi, ImChat, ImWorkspace, type ImUiTheme } from '@guokit-dev/im-react'
 import { DEMO_SERVER, fetchAccounts, tokenProvider, type DemoAccount } from './demoApi'
 import { useProductItem } from './product'
 
@@ -95,6 +95,7 @@ function Main({ session, accounts, onSwitch, onLogout }: {
   const { im, account } = session
   const [accent, setAccent] = useState(ACCENTS[0].value)
   const [narrow, setNarrow] = useState(false)
+  const [cs, setCs] = useState(false)
   const [notice, setNotice] = useState<string | null>(null)
   const notify = (text: string) => { setNotice(text); setTimeout(() => setNotice(null), 2500) }
   const product = useProductItem(im, notify)
@@ -130,6 +131,7 @@ function Main({ session, accounts, onSwitch, onLogout }: {
             />
           ))}
         </div>
+        <button className="rounded border border-gray-300 px-2 py-0.5" aria-pressed={cs} onClick={() => setCs((v) => !v)}>联系客服</button>
         <button className="rounded border border-gray-300 px-2 py-0.5" aria-pressed={narrow} onClick={() => setNarrow((v) => !v)}>
           {narrow ? '宽屏' : '窄屏 390'}
         </button>
@@ -139,6 +141,13 @@ function Main({ session, accounts, onSwitch, onLogout }: {
         <div className={narrow ? 'h-full w-[390px] border-x border-gray-200' : 'h-full w-full'}>
           <GuokitImUi im={im} me={me} theme={theme} callbacks={callbacks} moreItems={[product.item]} style={{ height: '100%' }}>
             <ImWorkspace />
+            {/* 宿主自己放客服入口：单页组件 ImChat service（空串是平台客服），同 Flutter demo「我」页的联系客服 */}
+            {cs && (
+              <aside className="fixed bottom-0 right-0 top-11 z-40 flex w-[420px] flex-col border-l border-gray-200 bg-white shadow-xl">
+                <button className="absolute right-3 top-3 z-10 rounded px-2 text-gray-500 hover:bg-gray-100" aria-label="关闭客服" onClick={() => setCs(false)}>✕</button>
+                <ImChat service="" />
+              </aside>
+            )}
           </GuokitImUi>
         </div>
       </div>
