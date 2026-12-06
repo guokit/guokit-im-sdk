@@ -9,6 +9,8 @@
 .gkim-main__empty { flex: 1; }
 .gkim-stack-item { display: flex; flex-direction: column; flex: 1; min-height: 0; }
 .gkim-narrow-page { position: absolute; inset: 0; background: var(--gkim-surface); }
+/* 整页模式每个页面外面包着一层，跨断点只搬它；不参与布局 */
+.gkim-pagehost { display: contents; }
 
 /* 页面骨架 */
 .gkim-page { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--gkim-surface); }

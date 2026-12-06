@@ -1,13 +1,12 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useImUi } from '../context'
 import { useTotalUnread } from '../hooks'
-import { NavContext, topRoute, useNavState, type NavContextValue, type NavState } from '../navigator'
-import { renderRoute } from '../routes'
+import { NavContext, topRoute, useNavState, type ImRoute, type NavContextValue, type NavState } from '../navigator'
 import { Avatar } from '../widgets/Avatar'
 import { Icon } from '../widgets/Icon'
 import { Badge } from '../widgets/UnreadBadge'
-import { FrameContext } from './frame'
 import { DialogLayer, DrawerLayer, OverlayLayer, isSideDrawer } from './Layers'
+import { PageHost, PagesContext, PageStore, Slot, useAttach, useDistinctRoutes, type Placed } from './pages'
 import { useWide } from './useWide'
 
 type Tab = 'messages' | 'contacts' | 'privacy'
@@ -71,23 +70,20 @@ function TabBar({ nav }: { nav: NavContextValue }) {
   )
 }
 
-function Wide({ nav }: { nav: NavContextValue }) {
-  const { state: st, back, close } = nav
+function Wide({ nav, st }: { nav: NavContextValue; st: NavState }) {
+  const { back, close } = nav
   const { strings: s } = useImUi()
-  const noop = () => {}
+  const mainRef = useRef<HTMLDivElement>(null)
+  useAttach(st.main, mainRef)
   // 会话内搜索与聊天并排（设计稿 19）：点命中进锚点后还要能操作主区
   const side = isSideDrawer(st.drawer)
   return (
     <>
       <Rail nav={nav} />
       {/* 隐私页独占主区（设计稿 12），列表栏收起 */}
-      <div className={`gkim-listcol${st.main?.name === 'privacy' || st.main?.name === 'blocklist' ? ' gkim-listcol--hidden' : ''}`}>
-        <FrameContext.Provider value={{ kind: 'list', canBack: false, back: noop, close: noop }}>{renderRoute(st.list)}</FrameContext.Provider>
-      </div>
-      <div className={`gkim-main${side ? ' gkim-main--side' : ''}`}>
-        {st.main
-          ? <FrameContext.Provider value={{ kind: 'main', canBack: false, back, close }}>{renderRoute(st.main)}</FrameContext.Provider>
-          : <div className="gkim-empty gkim-main__empty">{s.selectConversation}</div>}
+      <Slot route={st.list} className={`gkim-listcol${st.main?.name === 'privacy' || st.main?.name === 'blocklist' ? ' gkim-listcol--hidden' : ''}`} />
+      <div ref={mainRef} className={`gkim-main${side ? ' gkim-main--side' : ''}`}>
+        {!st.main && <div className="gkim-empty gkim-main__empty">{s.selectConversation}</div>}
         <DrawerLayer stack={st.drawer} back={back} close={close} side={side} />
       </div>
       <DialogLayer stack={st.dialog} back={back} />
@@ -96,26 +92,38 @@ function Wide({ nav }: { nav: NavContextValue }) {
   )
 }
 
+/** 窄屏页面栈的顺序：列表、主区、抽屉、对话框。 */
+function narrowPages(st: NavState): ImRoute[] {
+  return [st.list, ...(st.main ? [st.main] : []), ...st.drawer, ...st.dialog]
+}
+
+function NarrowPage({ route, top, nav }: { route: ImRoute; top: boolean; nav?: NavContextValue }) {
+  const ref = useRef<HTMLDivElement>(null)
+  useAttach(route, ref)
+  return <div ref={ref} className="gkim-stack-item gkim-narrow-page" hidden={!top}>{nav && <TabBar nav={nav} />}</div>
+}
+
 /** 窄屏：列表、主区、抽屉、对话框连成一个页面栈，只显示栈顶，下面的保留挂载。 */
-function Narrow({ nav }: { nav: NavContextValue }) {
-  const { state: st, back } = nav
-  const pages = [
-    { key: 'list', route: st.list },
-    ...(st.main ? [{ key: 'main', route: st.main }] : []),
-    ...st.drawer.map((route, i) => ({ key: `d${i}`, route })),
-    ...st.dialog.map((route, i) => ({ key: `g${i}`, route })),
-  ]
+function Narrow({ nav, st }: { nav: NavContextValue; st: NavState }) {
+  const pages = narrowPages(st)
   return (
     <>
-      {pages.map((p, i) => (
-        <div key={p.key} className="gkim-stack-item gkim-narrow-page" hidden={i !== pages.length - 1}>
-          <FrameContext.Provider value={{ kind: 'page', canBack: i > 0, back, close: back }}>{renderRoute(p.route)}</FrameContext.Provider>
-          {i === 0 && <TabBar nav={nav} />}
-        </div>
-      ))}
-      <OverlayLayer stack={st.overlay} back={back} />
+      {pages.map((r, i) => <NarrowPage key={i} route={r} top={i === pages.length - 1} nav={i === 0 ? nav : undefined} />)}
+      <OverlayLayer stack={st.overlay} back={nav.back} />
     </>
   )
+}
+
+/** 每个页面在当前布局里的框（决定头部画返回还是关闭）。 */
+function placePages(st: NavState, wide: boolean, back: () => void, close: () => void): Placed[] {
+  if (!wide) return narrowPages(st).map((route, i) => ({ route, frame: { kind: 'page', canBack: i > 0, back, close: back } }))
+  const noop = () => {}
+  return [
+    { route: st.list, frame: { kind: 'list', canBack: false, back: noop, close: noop } },
+    ...(st.main ? [{ route: st.main, frame: { kind: 'main', canBack: false, back, close } } as Placed] : []),
+    ...st.drawer.map((route, i): Placed => ({ route, frame: { kind: 'drawer', canBack: i > 0, back, close }, esc: back })),
+    ...st.dialog.map((route): Placed => ({ route, frame: { kind: 'dialog', canBack: false, back, close: back }, esc: back })),
+  ]
 }
 
 export interface ImWorkspaceProps {
@@ -131,6 +139,8 @@ export function ImWorkspace({ className }: ImWorkspaceProps) {
   const wide = useWide(ref)
   const { callbacks } = useImUi()
   const nav = useNavState(true)
+  const [store] = useState(() => new PageStore())
+  const st = useDistinctRoutes(nav.state)
   // 只在视图栈变化时回调：回调走 ref 取最新，宿主内联传函数、重渲染都不会重复触发；挂载时不回调。
   const onNavigate = useRef(callbacks.onNavigate)
   onNavigate.current = callbacks.onNavigate
@@ -147,9 +157,12 @@ export function ImWorkspace({ className }: ImWorkspaceProps) {
   }, [nav.state])
   return (
     <NavContext.Provider value={nav}>
-      <div ref={ref} className={`gkim-workspace gkim-workspace--${wide ? 'wide' : 'narrow'}${className ? ' ' + className : ''}`}>
-        {wide ? <Wide nav={nav} /> : <Narrow nav={nav} />}
-      </div>
+      <PagesContext.Provider value={store}>
+        <div ref={ref} className={`gkim-workspace gkim-workspace--${wide ? 'wide' : 'narrow'}${className ? ' ' + className : ''}`}>
+          {wide ? <Wide nav={nav} st={st} /> : <Narrow nav={nav} st={st} />}
+          <PageHost store={store} placed={placePages(st, wide, nav.back, nav.close)} />
+        </div>
+      </PagesContext.Provider>
     </NavContext.Provider>
   )
 }

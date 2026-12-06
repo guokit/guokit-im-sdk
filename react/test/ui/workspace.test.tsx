@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, expect, test, vi } from 'vitest'
 import { GuokitImUi, ImWorkspace, useImNavigator } from '../../src'
-import { convRaw, flush, loggedInIm, mockResizeObserver, ok } from '../helpers/fakeIm'
+import { at, convRaw, flush, loggedInIm, mockResizeObserver, ok } from '../helpers/fakeIm'
 
 const KICKED = 3503 // js/src/realtime.ts CODE_KICKED
 
@@ -61,5 +61,75 @@ test('onNavigate 只在视图栈变化时回调，宿主内联传函数、重渲
   rerender(ui())
   rerender(ui())
   expect(calls).toHaveLength(1)
+  im.dispose()
+})
+
+test('跨 768px 断点只搬页面不重挂：聊天草稿还在、不重新拉消息', async () => {
+  const setWidth = mockResizeObserver()
+  const { im, p } = await loggedInIm([convRaw({ conversation_id: 1, max_seq: 0, peer: { user_id: 'u2', nickname: '林晓' } })])
+  let loads = 0
+  p.routes['GET /conversations/1/messages'] = () => { loads++; return ok({ items: [], has_more: false }) }
+  const { container } = render(<GuokitImUi im={im}><ImWorkspace /></GuokitImUi>)
+  act(() => setWidth(1280))
+  fireEvent.click(await screen.findByText('林晓'))
+  await flush()
+  const box = screen.getByPlaceholderText<HTMLTextAreaElement>('发消息…')
+  fireEvent.change(box, { target: { value: '没发完的话' } })
+  expect(loads).toBe(1)
+  act(() => setWidth(390))
+  expect(container.querySelector('.gkim-workspace--narrow .gkim-narrow-page:not([hidden]) textarea')).toBe(box)
+  act(() => setWidth(1280))
+  expect(container.querySelector('.gkim-main textarea')).toBe(box)
+  expect(box.value).toBe('没发完的话')
+  await flush()
+  expect(loads).toBe(1)
+  im.dispose()
+})
+
+test('窄屏会话内搜索点结果压进来的锚点聊天，变宽提到主区时不重挂、不再请求', async () => {
+  const setWidth = mockResizeObserver()
+  const group = convRaw({ conversation_id: 9, type: 'group', max_seq: 9, peer: null, group: { group_id: 'g1', name: '报价群', member_count: 3, role: 0 } })
+  const { im, p } = await loggedInIm([group])
+  const hit = (seq: number, text: string) => ({ conversation_id: 9, message: { id: 900 + seq, client_msg_id: `c9-${seq}`, conversation_id: 9, seq, from: 'u2', type: 'text', content: { text }, group_id: 'g1', created_at: at } })
+  p.routes['GET /friends'] = () => ok({ items: [], next_cursor: '' })
+  p.routes['GET /messages/search'] = () => ok({ items: [hit(8, '下周把报价汇总'), hit(3, '报价我都问了')], next_cursor: '' })
+  let loads = 0
+  p.routes['GET /conversations/9/messages'] = () => { loads++; return ok({ items: [], has_more: false }) }
+  const { container } = render(<GuokitImUi im={im}><ImWorkspace /></GuokitImUi>)
+  act(() => setWidth(390))
+  fireEvent.click(await screen.findByRole('button', { name: /搜索/ }))
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索' }), { target: { value: '报价' } })
+  await act(() => new Promise((res) => setTimeout(res, 350)))
+  await act(flush)
+  fireEvent.click(screen.getByText('2 条相关聊天记录').closest('button')!)
+  await act(flush)
+  const top = () => container.querySelector('.gkim-narrow-page:not([hidden])')!
+  fireEvent.click(within(top() as HTMLElement).getAllByRole('button').find((b) => b.textContent!.includes('下周把报价汇总'))!)
+  await act(flush)
+  const box = within(top() as HTMLElement).getByPlaceholderText<HTMLTextAreaElement>('发消息…')
+  const before = loads
+  act(() => setWidth(1280))
+  await act(flush)
+  expect(container.querySelector('.gkim-main textarea')).toBe(box)
+  expect(container.querySelector('.gkim-drawer-layer--side')).not.toBeNull()
+  expect(loads).toBe(before)
+  im.dispose()
+})
+
+test('宽屏抽屉里的页面按 Esc 返回（页面渲染在宿主层，Esc 挂在那里）', async () => {
+  const setWidth = mockResizeObserver()
+  const group = convRaw({ conversation_id: 9, type: 'group', max_seq: 0, peer: null, group: { group_id: 'g1', name: '报价群', member_count: 3, role: 0 } })
+  const { im, p } = await loggedInIm([group])
+  p.routes['GET /conversations/9/messages'] = () => ok({ items: [], has_more: false })
+  const { container } = render(<GuokitImUi im={im}><ImWorkspace /></GuokitImUi>)
+  act(() => setWidth(1280))
+  fireEvent.click(await screen.findByText('报价群'))
+  await flush()
+  fireEvent.click(screen.getByRole('button', { name: '群聊信息' }))
+  await act(flush)
+  const inDrawer = container.querySelector<HTMLElement>('.gkim-drawer .gkim-pagehost button')!
+  expect(inDrawer).not.toBeNull()
+  fireEvent.keyDown(inDrawer, { key: 'Escape' })
+  expect(container.querySelector('.gkim-drawer')).toBeNull()
   im.dispose()
 })

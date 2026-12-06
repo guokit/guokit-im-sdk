@@ -36,4 +36,4 @@
 @keyframes gkim-search-spin { to { transform: rotate(360deg); } }
 .gkim-convsearch__bar { flex-shrink: 0; padding: 12px 16px; }
 /* 窄屏全局搜索是整页（同 Flutter push），底部标签条收起 */
-.gkim-narrow-page:has(> .gkim-search) > .gkim-tabbar { display: none; }
+.gkim-narrow-page:has(> .gkim-pagehost > .gkim-search) > .gkim-tabbar { display: none; }
