@@ -25,6 +25,7 @@ export function Menu({ entries, x, y, onClose, label }: MenuProps) {
   const ref = useRef<HTMLDivElement>(null)
   const [pos, setPos] = useState({ left: x, top: y })
   const [sub, setSub] = useState<number | null>(null)
+  const [subLeft, setSubLeft] = useState(false)
   useLayoutEffect(() => {
     const el = ref.current
     if (!el) return
@@ -32,6 +33,13 @@ export function Menu({ entries, x, y, onClose, label }: MenuProps) {
     const vw = window.innerWidth, vh = window.innerHeight
     setPos({ left: x + r.width > vw - 8 ? Math.max(8, x - r.width) : x, top: y + r.height > vh - 8 ? Math.max(8, y - r.height) : y })
   }, [x, y])
+  // 二级菜单默认往右弹；右侧放不下（菜单贴着右边缘，如抽屉里的群成员）就翻到左边。
+  useLayoutEffect(() => {
+    const el = ref.current?.querySelector<HTMLElement>('.gkim-menu--sub')
+    if (!el || !ref.current) return setSubLeft(false)
+    const r = ref.current.getBoundingClientRect()
+    setSubLeft(r.right + el.offsetWidth + 12 > window.innerWidth)
+  }, [sub, pos])
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null
     ref.current?.querySelector<HTMLElement>('[role="menuitem"]:not([disabled])')?.focus()
@@ -68,7 +76,7 @@ export function Menu({ entries, x, y, onClose, label }: MenuProps) {
           }}>
           {it.icon}<span>{it.label}</span>{it.children && <span className="gkim-menu__arrow">›</span>}
           {it.children && sub === i && (
-            <div className="gkim-menu gkim-menu--sub" role="menu">
+            <div className={`gkim-menu gkim-menu--sub${subLeft ? ' gkim-menu--sub-left' : ''}`} role="menu">
               {it.children.map((c, j) => (
                 <span key={j} role="menuitem" tabIndex={0} className="gkim-menu__item"
                   onClick={(e) => { e.stopPropagation(); onClose(); c.onSelect() }}

@@ -15,7 +15,9 @@
 .gkim-groupgrid .gkim-groupgrid__tile > img { position: absolute; inset: 0; z-index: 1; }
 
 .gkim-indexed { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.gkim-indexed__scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
+.gkim-indexed__scroll { position: relative; flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+/* 右侧字母索引就是导航，常显滚动条（系统设置为始终显示时）会压住它，所以隐藏。 */
+.gkim-indexed__scroll::-webkit-scrollbar { display: none; }
 .gkim-indexed__head { margin: 0; height: 26px; padding: 0 16px; display: flex; align-items: center; font-size: 12px; font-weight: 600; color: var(--gkim-text-2); background: var(--gkim-chat-bg); }
 .gkim-indexed__list { list-style: none; margin: 0; padding: 0 22px 0 0; }
 .gkim-indexbar { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 20px; display: flex; flex-direction: column; align-items: center; touch-action: none; user-select: none; }
