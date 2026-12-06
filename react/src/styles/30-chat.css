@@ -6,6 +6,16 @@
 /* 倒着的滚动容器：贴底、往前插入保持位置都由浏览器处理。 */
 .gkim-msglist { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column-reverse; padding: 8px 0; overscroll-behavior: contain; }
 .gkim-msglist__inner { display: flex; flex-direction: column; }
+/* 锚点模式（定位到消息）：正向容器，定位与往前插入的补偿由 MessageList 手工做，关掉浏览器的滚动锚定与行占位免得互相打架。 */
+.gkim-msglist--anchored { flex-direction: column; position: relative; overflow-anchor: none; }
+.gkim-msglist--anchored .gkim-row, .gkim-msglist--anchored .gkim-tip { content-visibility: visible; }
+.gkim-msglist__anchor { transition: background-color .6s ease-out; }
+.gkim-msglist__anchor--hl { background: color-mix(in srgb, var(--gkim-accent) 12%, transparent); }
+/* 「回到最新消息」：锚点模式常驻右下角，有被压下的新消息时带小红点。 */
+.gkim-latest { position: absolute; right: 20px; bottom: 16px; z-index: 4; height: 36px; padding: 0 14px; display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--gkim-divider); border-radius: 18px; background: var(--gkim-surface); color: var(--gkim-text); font-size: 13px; box-shadow: 0 4px 12px rgba(15, 23, 42, .1); cursor: pointer; }
+.gkim-latest:hover { border-color: var(--gkim-border); }
+.gkim-latest__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gkim-danger); }
 .gkim-msglist__spinner { align-self: center; margin: 12px; width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--gkim-border); border-top-color: var(--gkim-text-2); animation: gkim-spin .9s linear infinite; }
 @keyframes gkim-spin { to { transform: rotate(360deg); } }
 .gkim-loading { flex: 1; display: flex; align-items: center; justify-content: center; }

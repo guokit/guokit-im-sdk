@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import type { ImMessage } from '@guokit-dev/im'
 import { ChatController } from '../../src/core/chatController'
 import { FakeIm, conv, flush, msg } from './fakeIm'
 
@@ -104,5 +105,119 @@ describe('ChatController', () => {
   it('目标为空串时同步抛 TypeError', () => {
     const im = new FakeIm()
     expect(() => new ChatController(im.asIm(), { peer: '' })).toThrow(TypeError)
+  })
+})
+
+describe('ChatController 锚点模式', () => {
+  type Opts = { before?: ImMessage | null; after?: ImMessage | null; limit?: number }
+  const page = (from: number, n: number) => Array.from({ length: n }, (_, i) => msg({ clientMsgId: `m${from + i}`, seq: from + i }))
+  const anchor = msg({ clientMsgId: 'm100', seq: 100 })
+  /** messages() 按「before / after / latest」分别排队应答；每次调用先记下参数，应答可以是挂起的 Promise。 */
+  function setup(replies: Record<'before' | 'after' | 'latest', (() => Promise<ImMessage[]>)[]>) {
+    const im = new FakeIm()
+    im.convs = [conv({ id: 1 })]
+    const calls: string[] = []
+    im.messages = (_id: number, o: Opts = {}) => {
+      const kind = o.before ? 'before' : o.after ? 'after' : 'latest'
+      calls.push(`${kind}:${(o.before ?? o.after)?.seq ?? ''}`)
+      const r = replies[kind].shift()
+      return r ? r() : Promise.resolve([])
+    }
+    const c = new ChatController(im.asIm(), { anchor })
+    return { im, c, calls }
+  }
+  const later = <T,>() => {
+    let resolve!: (v: T) => void
+    let reject!: (e: unknown) => void
+    const p = new Promise<T>((a, b) => { resolve = a; reject = b })
+    return { p, resolve, reject }
+  }
+
+  it('进场并发取前后各一页并合并；守卫：新消息不进列表只记红点、不标已读，更新只认已有的', async () => {
+    const before = later<ImMessage[]>()
+    const { im, c, calls } = setup({ before: [() => before.p], after: [async () => page(101, 5)], latest: [] })
+    const started = c.start()
+    await flush()
+    expect(calls).toEqual(['before:100', 'after:100']) // 两路同时发出
+    before.resolve(page(70, 30))
+    await started
+
+    const s = c.getSnapshot()
+    expect(s.anchor).toBe(anchor)
+    expect(s.messages.length).toBe(36)
+    expect(s.hasMore).toBe(true)
+    expect(s.hasNewer).toBe(false)
+    expect(im.calls.filter((x) => x.startsWith('markRead'))).toEqual([])
+
+    const got: string[] = []
+    c.onNewMessage((m) => got.push(m.clientMsgId))
+    im.fire('newMessage', msg({ clientMsgId: 'n', seq: 200 }))
+    im.fire('messageUpdated', msg({ clientMsgId: 'x', seq: 201 }))
+    im.fire('messageUpdated', { ...anchor, isRecalled: true })
+    expect(c.getSnapshot().messages.length).toBe(36)
+    expect(c.getSnapshot().messages.find((m) => m.seq === 100)?.isRecalled).toBe(true)
+    expect(c.getSnapshot().newerSuppressed).toBe(true)
+    expect(got).toEqual([])
+    expect(im.calls.filter((x) => x.startsWith('markRead'))).toEqual([])
+  })
+
+  it('回到最新：在途的 loadMore 结果按轮次丢弃，退出锚点模式并标已读；失败留在锚点模式', async () => {
+    const more = later<ImMessage[]>()
+    const { im, c, calls } = setup({
+      before: [async () => page(70, 30), () => more.p],
+      after: [async () => page(101, 30)],
+      latest: [() => Promise.reject(new Error('离线')), async () => page(300, 30)],
+    })
+    await c.start()
+    expect(c.getSnapshot().hasNewer).toBe(true)
+    void c.loadMore()
+    expect(c.getSnapshot().loadingMore).toBe(true)
+
+    // 第一次失败：列表复原
+    expect(await c.backToLatest()).toBe(false)
+    expect(c.getSnapshot().anchor).toBe(anchor)
+    expect(c.getSnapshot().messages.length).toBe(61)
+
+    // 第二次成功，之后旧的 loadMore 才回来
+    expect(await c.backToLatest()).toBe(true)
+    more.resolve(page(40, 30))
+    await flush()
+    const s = c.getSnapshot()
+    expect(s.anchor).toBeNull()
+    expect(s.messages.map((m) => m.seq)).toEqual(page(300, 30).map((m) => m.seq))
+    expect(s.loading || s.loadingMore || s.hasNewer || s.newerSuppressed).toBe(false)
+    expect(im.calls).toContain('markRead:1')
+    expect(calls.at(-1)).toBe('latest:')
+  })
+
+  it('loadNewer 用最后一条已确认消息作 after，拉到不满一页后自然退出：并入未确认消息、标已读', async () => {
+    const { im, c, calls } = setup({
+      before: [async () => []],
+      after: [async () => page(101, 30), async () => page(131, 3)],
+      latest: [],
+    })
+    await c.start()
+    expect(c.getSnapshot().hasMore).toBe(false) // before 页为空
+    await c.loadNewer()
+    expect(calls.at(-1)).toBe('after:130')
+    expect(c.getSnapshot().hasNewer).toBe(false)
+
+    im.pending = [msg({ clientMsgId: 'p', isSelf: true, from: 'me', status: 'failed', createdAt: 1 })]
+    await c.settleAtLatest()
+    expect(c.getSnapshot().anchor).toBeNull()
+    expect(c.getSnapshot().messages.at(-1)?.clientMsgId).toBe('p')
+    expect(im.calls).toContain('markRead:1')
+  })
+
+  it('任一路失败退回最新一页；推不出对方的锚点同步抛 TypeError', async () => {
+    const { c } = setup({ before: [async () => []], after: [() => Promise.reject(new Error('x'))], latest: [async () => page(1, 3)] })
+    await c.start()
+    expect(c.getSnapshot().anchor).toBeNull()
+    expect(c.getSnapshot().messages.length).toBe(3)
+
+    const im = new FakeIm()
+    const mine = msg({ clientMsgId: 's', seq: 5, isSelf: true, from: 'me' })
+    expect(() => new ChatController(im.asIm(), { anchor: mine })).toThrow(TypeError)
+    expect(new ChatController(im.asIm(), { anchor: mine, conversation: conv({ id: 1 }) }).peerId).toBe('bob')
   })
 })

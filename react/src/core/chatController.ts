@@ -2,8 +2,25 @@ import type { GuokitIm, ImConversation, ImFeatures, ImMessage, ImTarget } from '
 import { ListenerSet, type ExternalStore } from './externalStore'
 import { cachedFeatures } from './features'
 
-/** 聊天对象三选一：对方 userId、群号、已知会话（从会话列表进来）。 */
-export type ChatTarget = { peer: string } | { group: string } | { conversation: ImConversation }
+/**
+ * 聊天对象：对方 userId、群号、已知会话（从会话列表进来），或定位到某条消息（锚点模式，可带会话省一次查找）。
+ */
+export type ChatTarget =
+  | { peer: string }
+  | { group: string }
+  | { conversation: ImConversation }
+  | { anchor: ImMessage; conversation?: ImConversation | null }
+
+/**
+ * 锚点消息的聊天对象（FC §3.5「入口」）：`groupId` 非空是群；否则取会话的对方，再否则对方发来的取 `from`。
+ * 推不出（单聊、本机没有该会话、命中的是自己发的）或消息没有会话 id 时返回 null——搜索页据此 toast「会话已不存在」。
+ */
+export function anchorTarget(anchor: ImMessage, conversation?: ImConversation | null): { peerId: string | null; groupId: string | null } | null {
+  if (anchor.conversationId === null) return null
+  if (anchor.groupId) return { peerId: null, groupId: anchor.groupId }
+  const peer = conversation?.peer?.userId || (anchor.isSelf ? null : anchor.from || null)
+  return peer ? { peerId: peer, groupId: null } : null
+}
 
 /** 聊天页的不可变快照；任何字段变化都换一个新对象，没变化时 getSnapshot 返回同一引用。 */
 export interface ChatSnapshot {
@@ -29,6 +46,13 @@ export interface ChatSnapshot {
   readonly progress: Readonly<Record<string, number | null>>
   /** 本设备发出的图片原文件，按 clientMsgId；SDK 发 Blob 时不留本地路径，UI 用它生成 objectURL 做预览。 */
   readonly localFiles: Readonly<Record<string, Blob>>
+  /** 锚点模式中定位的那条；null = 普通模式（退出锚点模式后也是 null）。 */
+  readonly anchor: ImMessage | null
+  /** 锚点模式：锚点之后还有没拉的消息。 */
+  readonly hasNewer: boolean
+  readonly loadingNewer: boolean
+  /** 锚点模式期间来过新消息（没进列表）：「回到最新消息」按钮带小红点。 */
+  readonly newerSuppressed: boolean
 }
 
 /** 「+」菜单宿主扩展项要的目标信息（结构同 UI 层的 `ImChatTarget`）。 */
@@ -42,7 +66,7 @@ export interface ChatTargetInfo {
 
 /**
  * 一个聊天窗口的状态：消息、翻页、对方正在输入、会话（已读位置、群资料）、上传进度。
- * 对应 Flutter `ImChatController`（不含锚点模式）。
+ * 对应 Flutter `ImChatController`，含锚点模式（FC §3.5）。
  *
  * 生命周期：`new` → `start()` → … → `dispose()`。构造不碰 SDK；参数不对同步抛 TypeError。
  */
@@ -74,6 +98,16 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
   /** 发出去、还没从 messageUpdated 认领到 clientMsgId 的图片，按调用顺序。 */
   private awaiting: Blob[] = []
 
+  /** 锚点模式：非 null 时列表以它为界，新消息不进列表、不标已读。 */
+  private anchor: ImMessage | null = null
+  private readonly anchorConvId: number | null = null
+  private hasNewer = false
+  private loadingNewer = false
+  private newerSuppressed = false
+  /** 每次「回到最新」加一；在途的翻页结果回来时轮次变了就丢掉，免得并进最新一页造成断档。 */
+  private round = 0
+  private backing: Promise<boolean> | null = null
+
   constructor(
     readonly im: GuokitIm,
     target: ChatTarget,
@@ -81,7 +115,16 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
     let peerId: string | null = null
     let groupId: string | null = null
     let conv: ImConversation | null = null
-    if ('conversation' in target) {
+    if ('anchor' in target) {
+      const t = target.anchor ? anchorTarget(target.anchor, target.conversation) : null
+      if (!t) throw new TypeError('定位的消息须有会话 id，且能推出对方或群（单聊里自己发的要同时传会话）')
+      peerId = t.peerId
+      groupId = t.groupId
+      const c = target.conversation ?? null
+      conv = c && c.id === target.anchor.conversationId ? c : null
+      this.anchor = target.anchor
+      this.anchorConvId = target.anchor.conversationId
+    } else if ('conversation' in target) {
       conv = target.conversation
       groupId = conv?.group?.groupId ?? null
       peerId = groupId === null ? (conv?.peer?.userId ?? null) : null
@@ -101,7 +144,7 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
   }
 
   get conversationId(): number | null {
-    return this.conv?.id ?? null
+    return this.conv?.id ?? this.anchorConvId
   }
 
   /** `send*` 的目标参数。 */
@@ -140,6 +183,10 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
       features: this.features,
       progress: this.progress,
       localFiles: this.localFiles,
+      anchor: this.anchor,
+      hasNewer: this.hasNewer,
+      loadingNewer: this.loadingNewer,
+      newerSuppressed: this.newerSuppressed,
     }
   }
 
@@ -182,7 +229,9 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
 
     try {
       this.conv ??= this.isGroup ? im.conversationWithGroup(this.groupId!) : im.conversationWith(this.peerId!)
-      if (this.conv === null) {
+      if (this.anchor !== null) {
+        await this.loadAround()
+      } else if (this.conv === null) {
         // 还没有会话：显示本地未确认消息，首条发送成功后再拉历史
         this.merge(this.isGroup ? im.pendingToGroup(this.groupId!) : im.pendingTo(this.peerId!))
         this.hasMore = false
@@ -195,6 +244,30 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
     if (this.disposed) return
     this.loading = false
     this.notify()
+  }
+
+  /** 锚点模式进场：以锚点为界往前、往后各取一页。任一路失败退回最新一页。 */
+  private async loadAround(): Promise<void> {
+    const a = this.anchor!
+    const id = this.conversationId!
+    // 防 onConversations / adopt 在锚点模式中途拉最新一页，造成列表中间断档。
+    this.historyLoaded = true
+    try {
+      const [before, after] = await Promise.all([
+        this.im.messages(id, { before: a, limit: ChatController.pageSize }),
+        this.im.messages(id, { after: a, limit: ChatController.pageSize }),
+      ])
+      if (this.disposed) return
+      this.merge([...before, a, ...after])
+      this.hasMore = before.length >= ChatController.pageSize
+      this.hasNewer = after.length >= ChatController.pageSize
+    } catch {
+      if (this.disposed) return
+      this.anchor = null
+      this.byClient.clear()
+      this.sorted = null
+      await this.loadLatest()
+    }
   }
 
   private async loadLatest(): Promise<void> {
@@ -218,17 +291,106 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
       this.notify()
       return
     }
+    const round = this.round
     this.loadingMore = true
     this.notify()
     try {
       const list = await this.im.messages(id, { before: first, limit: ChatController.pageSize })
-      if (this.disposed) return
+      if (this.disposed || round !== this.round) return
       this.merge(list)
       this.hasMore = list.length >= ChatController.pageSize
     } catch {
       // 留着 hasMore
     }
+    if (round !== this.round) return
     this.loadingMore = false
+    this.notify()
+  }
+
+  /** 锚点模式滚到底时调：用最后一条已确认的消息作 after 再取一页。失败留着 hasNewer，下次再试。 */
+  async loadNewer(): Promise<void> {
+    const id = this.conversationId
+    if (this.anchor === null || this.loadingNewer || !this.hasNewer || id === null || this.disposed) return
+    const all = this.getSnapshot().messages
+    let last: ImMessage | undefined
+    for (let i = all.length - 1; i >= 0 && !last; i--) if (all[i].seq !== null) last = all[i]
+    if (!last) {
+      this.hasNewer = false
+      this.notify()
+      return
+    }
+    const round = this.round
+    this.loadingNewer = true
+    this.notify()
+    try {
+      const list = await this.im.messages(id, { after: last, limit: ChatController.pageSize })
+      if (this.disposed || round !== this.round) return
+      this.merge(list)
+      this.hasNewer = list.length >= ChatController.pageSize
+    } catch {
+      // 留着 hasNewer
+    }
+    if (round !== this.round) return
+    this.loadingNewer = false
+    this.notify()
+  }
+
+  /**
+   * 回到最新：清空列表、拉最新一页、退出锚点模式，之后与普通聊天页一致。
+   * 失败（如离线）留在锚点模式、列表复原，返回 false。不在锚点模式直接返回 true；并发调用共用同一次。
+   */
+  backToLatest(): Promise<boolean> {
+    if (this.backing) return this.backing
+    if (this.anchor === null || this.disposed) return Promise.resolve(true)
+    return (this.backing = this.doBackToLatest().finally(() => { this.backing = null }))
+  }
+
+  private async doBackToLatest(): Promise<boolean> {
+    const prev = this.anchor!
+    const saved = new Map(this.byClient)
+    const savedMore = this.hasMore
+    this.round++
+    this.anchor = null
+    this.byClient.clear()
+    this.sorted = null
+    this.loading = true
+    this.loadingMore = false
+    this.loadingNewer = false
+    this.notify()
+    let ok = true
+    try {
+      await this.loadLatest()
+      this.hasNewer = false
+      this.newerSuppressed = false
+    } catch {
+      ok = false
+      this.anchor = prev
+      this.byClient = saved
+      this.sorted = null
+      this.hasMore = savedMore
+    }
+    this.loading = false
+    this.notify()
+    return ok
+  }
+
+  /**
+   * 锚点模式下已拉到最新、用户滚到底边时调：退出锚点模式。
+   * 期间来过新消息就走「回到最新」整页重拉；没有就并入未确认消息、标已读。
+   */
+  async settleAtLatest(): Promise<void> {
+    if (this.anchor === null || this.hasNewer || this.loadingNewer || this.disposed) return
+    if (this.newerSuppressed) {
+      await this.backToLatest()
+      return
+    }
+    this.anchor = null
+    try {
+      this.merge(this.isGroup ? this.im.pendingToGroup(this.groupId!) : this.im.pendingTo(this.peerId!))
+    } catch {
+      // 竞态下刚好登出
+    }
+    this.markRead()
     this.notify()
   }
 
@@ -243,6 +405,17 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
 
   private onMessage(m: ImMessage, fresh: boolean): void {
     if (this.disposed || !this.belongs(m)) return
+    if (this.anchor !== null) {
+      // 锚点模式：新消息与锚点那段之间可能有缺口，不进列表，只让页面给「回到最新消息」亮红点；更新只认列表里已有的。
+      if (fresh) {
+        if (!this.newerSuppressed) {
+          this.newerSuppressed = true
+          this.notify()
+        }
+        return
+      }
+      if (!this.byClient.has(m.clientMsgId)) return
+    }
     const cid = m.clientMsgId
     if (m.status !== 'sending' && cid in this.progress) {
       const rest = { ...this.progress }
@@ -305,7 +478,7 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
 
   private markRead(): void {
     const id = this.conversationId
-    if (id === null || !this.active || this.disposed) return
+    if (id === null || !this.active || this.disposed || this.anchor !== null) return
     try {
       this.im.markRead(id).catch(() => {})
     } catch {

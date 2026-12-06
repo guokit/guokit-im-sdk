@@ -28,6 +28,8 @@ export interface ComposerProps {
   /** 逐个发附件，按附件条顺序。 */
   onSendFile: (a: Attachment) => Promise<void>
   onTyping?: () => void
+  /** 发送（含宿主「+」菜单项）之前调；返回 false 时不发、输入框与附件条保留（锚点模式先回到最新失败）。 */
+  beforeSend?: () => Promise<boolean>
   /** 非 null 时禁用输入区并显示提示（已退群）。 */
   disabledHint?: string | null
   features: ImFeatures | null
@@ -141,6 +143,10 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     const t = text.trim()
     if (!t && !tray.length) return
     setBusy(true)
+    if (p.beforeSend && !(await p.beforeSend().catch(() => false))) {
+      setBusy(false)
+      return
+    }
     const files = tray
     const at = mentions.atIds(text)
     setTray([])
@@ -153,6 +159,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       setBusy(false)
       ta.current?.focus()
     }
+  }
+
+  const runMore = async (onClick: (t: ImChatTarget) => void) => {
+    const target = p.target
+    if (!target || (p.beforeSend && !(await p.beforeSend().catch(() => false)))) return
+    onClick(target)
   }
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -257,7 +269,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       </div>
       {more && p.target && (
         <Menu x={more.x} y={more.y} onClose={closeMore} label={s.more}
-          entries={moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => it.onClick(p.target!) }))} />
+          entries={moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => void runMore(it.onClick) }))} />
       )}
     </div>
   )

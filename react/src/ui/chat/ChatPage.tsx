@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { ImApiError, type ImConversation, type ImGroupMember, type ImMessage } from '@guokit-dev/im'
-import { ChatController, type ChatSnapshot, type ChatTarget } from '../../core/chatController'
+import { ChatController, anchorTarget, type ChatSnapshot, type ChatTarget } from '../../core/chatController'
 import { conversationTitle } from '../../core/format'
 import { ObjectUrlRegistry, readVideoMeta } from '../../core/media'
 import { MemberCache } from '../../core/memberCache'
@@ -23,18 +23,30 @@ export interface ImChatProps {
   peer?: string
   /** 按群号打开。 */
   group?: string
+  /** 定位到这条消息（锚点模式，FC §3.5）；可同时传 `conversation` 省一次查找。会话 id 取 `anchor.conversationId`。 */
+  anchor?: ImMessage
 }
 
 const noSub = () => () => {}
 const EMPTY_SNAP: ChatSnapshot = {
   messages: [], loading: true, loadingMore: false, hasMore: false, peerTyping: false, conversation: null,
   conversationId: null, quit: false, peerReadSeq: null, features: null, progress: {}, localFiles: {},
+  anchor: null, hasNewer: false, loadingNewer: false, newerSuppressed: false,
 }
 const EMPTY_MEMBERS: ReadonlyMap<string, ImGroupMember> = new Map()
 
+/** 目标 props 只能传一个；表里的组合例外（anchor 可带 conversation 省一次查找）。C 期客服再往两张表里加 service。 */
+const TARGET_KEYS = ['conversation', 'peer', 'group', 'anchor'] as const
+const TARGET_PAIRS = [['anchor', 'conversation']]
+
 function targetOf(p: ImChatProps): ChatTarget {
-  const n = Number(p.conversation != null) + Number(p.peer != null) + Number(p.group != null)
-  if (n !== 1) throw new TypeError('ImChat：conversation、peer、group 须且只能传一个')
+  const given = TARGET_KEYS.filter((k) => p[k] != null)
+  const ok = given.length === 1 || (given.length === 2 && TARGET_PAIRS.some((pair) => pair.every((k) => (given as string[]).includes(k))))
+  if (!ok) throw new TypeError('ImChat：conversation、peer、group、anchor 须且只能传一个（anchor 可与 conversation 同传）')
+  if (p.anchor) {
+    if (!anchorTarget(p.anchor, p.conversation)) throw new TypeError('ImChat：anchor 须有会话 id，且能推出对方或群（单聊里自己发的要同时传 conversation）')
+    return { anchor: p.anchor, conversation: p.conversation ?? null }
+  }
   if (p.conversation) return { conversation: p.conversation }
   if (p.peer != null) {
     if (!p.peer) throw new TypeError('ImChat：peer 不能为空')
@@ -44,16 +56,29 @@ function targetOf(p: ImChatProps): ChatTarget {
   return { group: p.group }
 }
 
-/** 聊天页：单聊、群聊共用（C 期再加客服与定位到消息）。同 Flutter `ImChatPage`。 */
+/** 聊天页：单聊、群聊共用，可定位到某条消息（锚点模式）；C 期再加客服。同 Flutter `ImChatPage`。 */
 export function ImChat(props: ImChatProps) {
   const target = targetOf(props)
   const { im, me, strings: s, callbacks } = useImUi()
   const nav = useNavContext()
   const { toast } = useFeedback()
-  // 同一个对象换了会话对象引用（列表刷新）不重建控制器。
-  const key = 'conversation' in target ? `c${target.conversation.id}` : 'group' in target ? `g${target.group}` : `p${target.peer}`
-  const isGroup = 'group' in target || ('conversation' in target && target.conversation.group !== null)
-  const groupId = 'group' in target ? target.group : 'conversation' in target ? target.conversation.group?.groupId ?? null : null
+  // 同一个对象换了会话对象引用（列表刷新）不重建控制器；换了锚点（搜索里点了另一条）重建并重新定位。
+  let key: string
+  let groupId: string | null
+  if ('anchor' in target) {
+    key = `a${target.anchor.conversationId}:${target.anchor.clientMsgId}`
+    groupId = target.anchor.groupId || null
+  } else if ('conversation' in target) {
+    key = `c${target.conversation.id}`
+    groupId = target.conversation.group?.groupId ?? null
+  } else if ('group' in target) {
+    key = `g${target.group}`
+    groupId = target.group
+  } else {
+    key = `p${target.peer}`
+    groupId = null
+  }
+  const isGroup = groupId !== null
 
   const [ctl, setCtl] = useState<ChatController | null>(null)
   useEffect(() => {
@@ -138,6 +163,13 @@ export function ImChat(props: ImChatProps) {
   }, [hostAvatar, nav, im, nameOf, avatarOf])
 
   const scrollToLatest = useRef<(() => void) | null>(null)
+  // 锚点模式下发送（文字、附件、宿主「+」菜单项）之前先回到最新；失败不发、输入保留。
+  const ensureLatest = useCallback(async (): Promise<boolean> => {
+    if (!ctl || ctl.getSnapshot().anchor === null) return true
+    const ok = await ctl.backToLatest()
+    if (!ok) toast(s.operationFailed)
+    return ok
+  }, [ctl, toast, s])
   const send = useCallback(async (text: string, at: string[]) => {
     if (!ctl) return
     try {
@@ -242,7 +274,7 @@ export function ImChat(props: ImChatProps) {
   )
 
   // 标题：会话快照里的人数要等下次列表同步才变，有成员缓存（没到上限）时用实数；已退群不显示人数。
-  let title = conv ? conversationTitle(conv, s) : groupId ?? props.peer ?? ''
+  let title = conv ? conversationTitle(conv, s) : groupId ?? props.peer ?? ctl?.peerId ?? ''
   let count: number | null = null
   if (conv?.group && !conv.group.quit) {
     const cached = memberMap.size
@@ -261,13 +293,19 @@ export function ImChat(props: ImChatProps) {
     <Page className="gkim-chat" scroll={false} actions={actions}
       title={<>{title}{count !== null && <span className="gkim-chat__count">（{count}）</span>}
         {!isGroup && snap.peerTyping && <span className="gkim-chat__sub">{s.typing}</span>}</>}
-      footer={<Composer ref={composer} onSend={send} onSendFile={sendFile} onTyping={() => ctl?.typing()}
+      footer={<Composer ref={composer} onSend={send} onSendFile={sendFile} onTyping={() => ctl?.typing()} beforeSend={ensureLatest}
         disabledHint={snap.quit ? s.notInGroup : null} features={snap.features}
         members={isGroup ? memberList : null} canAtAll={(conv?.group?.role ?? 0) >= 1} target={ctl?.target ?? null} />}>
       <div className="gkim-chat__area" {...dropProps}>
         {snap.loading || !ctl
           ? <div className="gkim-loading"><span className="gkim-msglist__spinner" role="img" aria-label="…" /></div>
-          : <MessageList ctl={ctl} snap={snap} isGroup={isGroup} nameOf={nameOf} renderRow={renderRow} scrollRef={scrollToLatest} />}
+          : <MessageList key={key} ctl={ctl} snap={snap} isGroup={isGroup} nameOf={nameOf} renderRow={renderRow} scrollRef={scrollToLatest} />}
+        {snap.anchor && !snap.loading && (
+          <button type="button" className="gkim-latest" onClick={() => void ensureLatest()}>
+            <Icon name="down" size={14} />{s.backToLatest}
+            {snap.newerSuppressed && <span className="gkim-latest__dot" aria-hidden="true" />}
+          </button>
+        )}
         {dragging && <div className="gkim-dropmask">{fill(s.dropToSend, { name: title })}</div>}
       </div>
       {menu && <Menu entries={entriesFor(menu.m)} x={menu.x} y={menu.y} onClose={closeMenu} />}
