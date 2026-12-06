@@ -24,7 +24,8 @@ textarea.gkim-input { height: auto; padding: 10px 12px; resize: none; line-heigh
 /* 通讯录 */
 .gkim-listpane__head .gkim-contacts__search { flex: 1; }
 .gkim-contacts__searchbar { padding: 8px 16px; }
-.gkim-contacts__search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border-radius: 8px; background: var(--gkim-surface-2); color: var(--gkim-text-3); }
+.gkim-contacts__search { display: flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--gkim-surface-2); color: var(--gkim-text-3); }
+.gkim-contacts__search:focus-within { border-color: var(--gkim-accent); background: var(--gkim-surface); }
 .gkim-contacts__search input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--gkim-text); }
 .gkim-contacts__entries { padding: 4px 0; }
 .gkim-contacts__entry { width: 100%; height: 56px; padding: 0 16px; border: 0; background: transparent; display: flex; align-items: center; gap: 12px; text-align: left; font-size: 15px; }

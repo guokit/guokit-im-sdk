@@ -36,6 +36,8 @@
 .gkim-root button { font: inherit; color: inherit; cursor: pointer; }
 .gkim-root button:disabled { cursor: default; opacity: .5; }
 .gkim-root :focus-visible { outline: 2px solid var(--gkim-accent); outline-offset: 2px; }
+/* 输入框自己用边框 / 底色表示聚焦（同 Flutter），不再叠一圈外框 */
+.gkim-root :is(input:not([type=checkbox], [type=radio]), textarea):focus-visible { outline: none; }
 .gkim-root [hidden] { display: none !important; }
 .gkim-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .gkim-icon { display: block; flex-shrink: 0; }
