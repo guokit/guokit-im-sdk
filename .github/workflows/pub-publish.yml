@@ -38,7 +38,8 @@ jobs:
         run: flutter pub get
 
       - if: steps.check.outputs.mode != 'skip'
-        run: flutter analyze && flutter test
+        # 只拦 warning / error：新版 Flutter 的弃用提示（info）不挡发布
+        run: flutter analyze --no-fatal-infos && flutter test
 
       - if: steps.check.outputs.mode == 'dry-run'
         run: flutter pub publish --dry-run
@@ -87,7 +88,8 @@ jobs:
         run: flutter pub get
 
       - if: steps.check.outputs.mode != 'skip'
-        run: flutter analyze && flutter test
+        # 只拦 warning / error：新版 Flutter 的弃用提示（info）不挡发布
+        run: flutter analyze --no-fatal-infos && flutter test
 
       - if: steps.check.outputs.mode == 'dry-run'
         run: flutter pub publish --dry-run
