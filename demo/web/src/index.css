@@ -1,0 +1,6 @@
+/* 演示站自己用 Tailwind：同时验证宿主有 Tailwind（preflight）时组件样式不串。
+   组件样式在 main.tsx 里于本文件之后引入，@layer gkim 排在 Tailwind 的层之后。 */
+@import "tailwindcss";
+
+html, body, #root { height: 100%; }
+body { margin: 0; background: #f3f4f6; }

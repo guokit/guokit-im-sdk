@@ -1,8 +1,9 @@
 # guokit IM UI 演示
 
-[`guokit_im_ui`](../flutter_ui/README.md) 的体验套件，对标「组件库 + 体验 App」：
+[`guokit_im_ui`](../flutter_ui/README.md) 与 [`@guokit-dev/im-react`](../react/README.md) 的体验套件，对标「组件库 + 体验 App」：
 
 - `server/`：Go 演示后端（独立 module，只用标准库），替客户端向 IM 签令牌，也是「接入方后端」的最小样板；预置 7 个演示账号，`seed` 子命令一键设搜索号、建好友、建群、发开场消息。
+- `web/`：React 演示客户端，整页 `ImWorkspace`，宽屏分栏、窄屏单栏。
 - `app/`：Flutter 演示客户端，选一个账号登录即可体验会话列表、聊天页与输入框，通讯录（好友、分组、新的朋友、群聊、添加好友）与群资料，「我 → 隐私」的加好友方式与黑名单；「+」面板的「发商品」和「我」页的换主色演示了宿主扩展与换皮。
 
 > 演示账号谁都能登录，这是演示站的设计，不要照搬到生产：真实接入里令牌由你的后端按自家登录态签发，客户端绝不持有 API Key。
@@ -41,6 +42,19 @@ flutter run -d chrome --dart-define=DEMO_SERVER=http://127.0.0.1:8090
 
 开两个端各登一个账号互发，能看到实时刷新、已读、撤回等效果。
 
+**4. React 演示客户端（可选）**
+
+```bash
+cd js && npm ci && npm run build         # 先构建 JS SDK 与组件包
+cd ../react && npm ci && npm run build
+cd ../demo/web && npm install
+npx vite                                 # 默认 http://127.0.0.1:5174，连本机 :8090 的演示后端
+```
+
+- IM 后台「允许的 Origin」加上 `http://127.0.0.1:5174`。
+- 演示后端不在本机时用 `VITE_DEMO_SERVER=https://… npx vite` 指过去。
+- 右上角演示条：切换账号、换主色、「窄屏 390」把容器限宽看窄屏布局；「+」菜单里的「发商品」演示宿主扩展。演示站自己用 Tailwind，顺带验证宿主有 Tailwind 时组件样式不串。
+
 ## 环境变量
 
 | 变量 | 说明 |
@@ -62,6 +76,7 @@ flutter run -d chrome --dart-define=DEMO_SERVER=http://127.0.0.1:8090
    IM_BASE_URL=... IM_API_KEY=... DEMO_STATIC=../app/build/web ./server
    ```
    Web 版不传 `DEMO_SERVER` 时用页面自己的 origin 当演示后端地址。
+   React 版二选一：`cd demo/web && npm run build`，`DEMO_STATIC=../web/dist`，同样与演示后端同源。
 4. 跑一次 `./server seed`。
 5. 安卓包：`flutter build apk --dart-define=DEMO_SERVER=https://<演示站域名>`；iOS 走 TestFlight。
 
