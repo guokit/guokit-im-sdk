@@ -23,7 +23,7 @@ export function isSideDrawer(stack: NavState['drawer']): boolean {
 /** 右侧抽屉：只显示栈顶，下面的保留挂载（返回时状态还在）。 */
 export function DrawerLayer({ stack, back, close, side = false }: { stack: NavState['drawer']; back(): void; close(): void; side?: boolean }) {
   const ref = useFocusTrap<HTMLDivElement>(stack.length > 0 && !side)
-  // 整页模式页面由 PageHost 渲染，这里只放槽位
+  // 整页模式页面由 PageHost 渲染，这里只放槽位；槽位按路由做 key，中间有页出栈时其余页不换槽位
   const pages = useContext(PagesContext)
   if (!stack.length) return null
   // side：非模态侧栏（宽屏会话内搜索，设计稿 19），不盖遮罩、主区让出宽度仍可操作
@@ -32,7 +32,7 @@ export function DrawerLayer({ stack, back, close, side = false }: { stack: NavSt
       {!side && <div className="gkim-scrim" onClick={close} />}
       <aside className="gkim-drawer" ref={ref} tabIndex={-1} onKeyDown={escToBack(back)}>
         {stack.map((r, i) => pages
-          ? <Slot key={i} route={r} className="gkim-stack-item" hidden={i !== stack.length - 1} />
+          ? <Slot key={pages.key(r)} route={r} className="gkim-stack-item" hidden={i !== stack.length - 1} />
           : (
             <div key={i} className="gkim-stack-item" hidden={i !== stack.length - 1}>
               <FrameBox frame={{ kind: 'drawer', canBack: i > 0, back, close }}>{renderRoute(r)}</FrameBox>
@@ -59,7 +59,7 @@ export function DialogLayer({ stack, back }: { stack: NavState['dialog']; back()
   const pages = useContext(PagesContext)
   return (
     <>
-      {stack.map((r, i) => pages ? <DialogBox key={i} back={back} route={r} /> : (
+      {stack.map((r, i) => pages ? <DialogBox key={pages.key(r)} back={back} route={r} /> : (
         <DialogBox key={i} back={back}>
           <FrameBox frame={{ kind: 'dialog', canBack: false, back, close: back }}>{renderRoute(r)}</FrameBox>
         </DialogBox>
@@ -79,7 +79,7 @@ export function OverlayLayer({ stack, back }: { stack: NavState['overlay']; back
   const pages = useContext(PagesContext)
   return (
     <>
-      {stack.map((r, i) => pages ? <OverlayBox key={i} back={back} route={r} /> : (
+      {stack.map((r, i) => pages ? <OverlayBox key={pages.key(r)} back={back} route={r} /> : (
         <OverlayBox key={i} back={back}>
           <FrameBox frame={{ kind: 'dialog', canBack: false, back, close: back }}>{renderRoute(r)}</FrameBox>
         </OverlayBox>

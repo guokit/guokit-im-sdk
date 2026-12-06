@@ -199,3 +199,20 @@ test('搬进隐藏槽位的页面，槽位显示出来时补回滚动位置', as
   expect(top).toBe(10) // 补过一次就不再管
   a.remove(); b.remove()
 })
+
+test('抽屉中间有页出栈时，其余页不换槽位（槽位按路由做 key）', async () => {
+  const { PageStore, PagesContext } = await import('../../src/ui/layout/pages')
+  const { DrawerLayer } = await import('../../src/ui/layout/Layers')
+  const store = new PageStore()
+  const a = { name: 'userCard' as const, userId: 'u2' }
+  const b = { name: 'chat' as const, target: { peer: 'u2' } }
+  const c = { name: 'convSearch' as const, conversationId: 1, title: '林晓' }
+  const ui = (stack: (typeof a | typeof b | typeof c)[]) => (
+    <PagesContext.Provider value={store}><DrawerLayer stack={stack} back={() => {}} close={() => {}} /></PagesContext.Provider>
+  )
+  const { rerender } = render(ui([a, b, c]))
+  const slot = store.div(c).parentElement
+  expect(slot).not.toBeNull()
+  rerender(ui([a, c]))
+  expect(store.div(c).parentElement).toBe(slot)
+})

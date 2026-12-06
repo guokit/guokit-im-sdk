@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useImUi } from '../context'
 import { useTotalUnread } from '../hooks'
 import { NavContext, topRoute, useNavState, type ImRoute, type NavContextValue, type NavState } from '../navigator'
@@ -105,10 +105,12 @@ function NarrowPage({ route, top, nav }: { route: ImRoute; top: boolean; nav?: N
 
 /** 窄屏：列表、主区、抽屉、对话框连成一个页面栈，只显示栈顶，下面的保留挂载。 */
 function Narrow({ nav, st }: { nav: NavContextValue; st: NavState }) {
+  const store = useContext(PagesContext)!
   const pages = narrowPages(st)
+  // 按路由做 key：开着对话框再压抽屉（对话框仍在最上，同宽屏与 back 的顺序）时，对话框不换槽位
   return (
     <>
-      {pages.map((r, i) => <NarrowPage key={i} route={r} top={i === pages.length - 1} nav={i === 0 ? nav : undefined} />)}
+      {pages.map((r, i) => <NarrowPage key={store.key(r)} route={r} top={i === pages.length - 1} nav={i === 0 ? nav : undefined} />)}
       <OverlayLayer stack={st.overlay} back={nav.back} />
     </>
   )
