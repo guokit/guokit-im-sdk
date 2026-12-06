@@ -1,7 +1,7 @@
 export { GuokitImUi, useIm, type GuokitImUiProps } from './ui/context'
 export { ImWorkspace, type ImWorkspaceProps } from './ui/layout/ImWorkspace'
 export { useImNavigator, type ImNavigator, type ImRoute, type ChatRouteTarget } from './ui/navigator'
-export { useConversations, useTotalUnread, useConnection } from './ui/hooks'
+export { useConversations, useTotalUnread, useConnection, useFriends } from './ui/hooks'
 export { ImUnreadBadge } from './ui/widgets/UnreadBadge'
 export { ImConversationList, type ImConversationListProps } from './ui/conversation/ConversationList'
 export { ImChat, type ImChatProps } from './ui/chat/ChatPage'

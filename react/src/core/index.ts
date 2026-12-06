@@ -1,6 +1,6 @@
 // core 层公开 API：不依赖 React，除 media 的 readVideoMeta / ObjectUrlRegistry 外不碰 DOM。
 export { ListenerSet, type ExternalStore } from './externalStore'
-export { conversationsStore, totalUnreadStore, connectionStore } from './imStore'
+export { conversationsStore, totalUnreadStore, connectionStore, friendsStore } from './imStore'
 export { cachedFeatures } from './features'
 export { ChatController, type ChatTarget, type ChatSnapshot, type ChatTargetInfo } from './chatController'
 export { MemberCache } from './memberCache'

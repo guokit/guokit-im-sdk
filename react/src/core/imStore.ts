@@ -1,4 +1,4 @@
-import type { GuokitIm, ImConnectionState, ImConversation, ImEvents } from '@guokit-dev/im'
+import type { GuokitIm, ImConnectionState, ImConversation, ImEvents, ImFriend } from '@guokit-dev/im'
 import { ListenerSet, type ExternalStore } from './externalStore'
 
 /**
@@ -14,6 +14,7 @@ interface Stores {
   conversations?: ExternalStore<readonly ImConversation[]>
   totalUnread?: ExternalStore<number>
   connection?: ExternalStore<ImConnectionState>
+  friends?: ExternalStore<readonly ImFriend[]>
 }
 
 const cache = new WeakMap<GuokitIm, Stores>()
@@ -130,4 +131,46 @@ function valueStore<K extends 'totalUnread' | 'connection'>(
     },
   )
   return { subscribe: (fn) => listeners.add(fn), getSnapshot: read }
+}
+
+const NO_FRIENDS: readonly ImFriend[] = Object.freeze([])
+
+/**
+ * 好友快照（按 userId 升序）；未登录时是空数组。`friends()` 每次返回新数组、还会触发全量对账（最多 6 个请求），
+ * 所以只在「从无到有订阅者」时调一次取初值并触发对账，之后靠 `friendsChanged` 事件更新。冷启动先是空的。
+ */
+export function friendsStore(im: GuokitIm): ExternalStore<readonly ImFriend[]> {
+  const s = storesOf(im)
+  return (s.friends ??= createFriendsStore(im))
+}
+
+function createFriendsStore(im: GuokitIm): ExternalStore<readonly ImFriend[]> {
+  let snap: readonly ImFriend[] = NO_FRIENDS
+  let owner: string | null = null
+  let offs: (() => void)[] = []
+  const getSnapshot = (): readonly ImFriend[] => {
+    const me = im.currentUserId
+    if (me === null) { snap = NO_FRIENDS; owner = null; return NO_FRIENDS }
+    return me === owner ? snap : NO_FRIENDS
+  }
+  const listeners = new ListenerSet(
+    () => {
+      offs = [
+        im.on('friendsChanged', (list) => {
+          const me = im.currentUserId
+          if (me === null) return
+          snap = list
+          owner = me
+          listeners.notify()
+        }),
+        im.on('connection', () => listeners.notify()),
+      ]
+      const me = im.currentUserId
+      if (me !== null) {
+        try { snap = im.friends(); owner = me } catch { /* 刚好登出：等事件 */ }
+      }
+    },
+    () => { offs.forEach((f) => f()); offs = [] },
+  )
+  return { subscribe: (fn) => listeners.add(fn), getSnapshot }
 }

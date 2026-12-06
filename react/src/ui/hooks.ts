@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import type { ImConnectionState, ImConversation } from '@guokit-dev/im'
-import { connectionStore, conversationsStore, totalUnreadStore } from '../core/imStore'
+import type { ImConnectionState, ImConversation, ImFriend } from '@guokit-dev/im'
+import { connectionStore, conversationsStore, friendsStore, totalUnreadStore } from '../core/imStore'
 import type { ExternalStore } from '../core/externalStore'
 import { useIm } from './context'
 
@@ -21,4 +21,9 @@ export function useTotalUnread(): number {
 /** 实时连接状态。 */
 export function useConnection(): ImConnectionState {
   return useStore(connectionStore(useIm()))
+}
+
+/** 好友快照（按 userId 升序）；第一次订阅时触发对账，冷启动先是空的。 */
+export function useFriends(): readonly ImFriend[] {
+  return useStore(friendsStore(useIm()))
 }
