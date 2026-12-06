@@ -128,7 +128,7 @@ Hooks：`useIm()`、`useConversations()`、`useTotalUnread()`、`useConnection()
 ```
 
 - `messageRenderers`：按消息 type 覆盖气泡内容，返回 `null` 走默认
-- `moreItems`：「+」菜单追加项。`target.to` 单聊是对方 userId、群聊为空串，群聊用 `{ groupId: target.groupId }` 发
+- `moreItems`：「+」追加项，宽屏在「+」菜单里，聊天页窄于 768px 时排在「+」面板的相册、拍摄、文件后面。`target.to` 单聊是对方 userId、群聊为空串，群聊用 `{ groupId: target.groupId }` 发
 - `menuItems`：追加到消息悬停「更多」与右键菜单末尾
 - `strings`：键名同 Flutter `ImUiStrings`，浅合并；默认值导出为 `defaultStrings`
 - `callbacks`：传了走宿主，没传用内置行为（`onAvatarTap`、`onGroupInfoTap` 见上文「默认路由」）。`onCardTap` 没传时新标签页打开卡片的 `web_link`（其次 `app_link`）；`onLocationTap` 没传时位置气泡不可点；`onNavigate(route)` 在内置视图栈变化时回调，宿主要接浏览器后退键时用

@@ -5,15 +5,23 @@ export const WIDE_MIN = 768
 
 export function useWide(ref: RefObject<HTMLElement | null>): boolean {
   const [wide, setWide] = useState(true)
-  useLayoutEffect(() => {
-    const el = ref.current
-    if (!el || typeof ResizeObserver === 'undefined') return
-    const ro = new ResizeObserver((entries) => {
-      const w = entries[0]?.contentRect.width ?? el.clientWidth
-      setWide(w >= WIDE_MIN)
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [ref])
+  useLayoutEffect(() => observeWide(ref.current, setWide), [ref])
   return wide
+}
+
+/** 同 useWide，元素经 state 传入（元素会换时用，如输入区禁用与否是两个元素）。 */
+export function useWideEl(el: HTMLElement | null): boolean {
+  const [wide, setWide] = useState(true)
+  useLayoutEffect(() => observeWide(el, setWide), [el])
+  return wide
+}
+
+function observeWide(el: HTMLElement | null, set: (wide: boolean) => void) {
+  if (!el || typeof ResizeObserver === 'undefined') return
+  const ro = new ResizeObserver((entries) => {
+    const w = entries[0]?.contentRect.width ?? el.clientWidth
+    set(w >= WIDE_MIN)
+  })
+  ro.observe(el)
+  return () => ro.disconnect()
 }

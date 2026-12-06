@@ -35,6 +35,9 @@ const PATHS = {
   minus: <><circle cx="12" cy="12" r="9.5" /><path d="M8 12h8" /></>,
   chevron: <path d="M9 5l7 7-7 7" />,
   minusLine: <path d="M5 12h14" />,
+  camera: <><path d="M4 8h3l2-3h6l2 3h3v11H4z" /><circle cx="12" cy="13" r="3.5" /></>,
+  keyboard: <><rect x="2.5" y="6" width="19" height="12" rx="2" /><path d="M6.5 10h.01M10 10h.01M14 10h.01M17.5 10h.01M7.5 14h9" /></>,
+  closeCircle: <><circle cx="12" cy="12" r="9.5" /><path d="M9 9l6 6M15 9l-6 6" /></>,
 } as const
 
 export type IconName = keyof typeof PATHS

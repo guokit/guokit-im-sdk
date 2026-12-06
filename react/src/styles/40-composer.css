@@ -36,3 +36,20 @@
 .gkim-hoverbar__btn:hover { background: var(--gkim-surface-2); color: var(--gkim-text) !important; }
 .gkim-row__bubble { -webkit-touch-callout: none; }
 .gkim-dropmask { position: absolute; inset: 8px; z-index: 5; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--gkim-accent); border-radius: 12px; background: color-mix(in srgb, var(--gkim-accent-soft) 85%, transparent); color: var(--gkim-accent); font-size: 15px; font-weight: 500; pointer-events: none; }
+
+/* 窄屏（聊天页 < 768px）：手机布局，对照 Flutter 设计稿 02 / 05 */
+.gkim-composer--mobile { gap: 0; padding: 0 0 env(safe-area-inset-bottom, 0px); background: var(--gkim-surface-2); }
+.gkim-composer--mobile .gkim-composer__row { display: flex; align-items: flex-end; gap: 4px; padding: 8px 8px 8px 12px; background: var(--gkim-surface); }
+.gkim-composer--mobile .gkim-tray { padding: 8px 12px 0; background: var(--gkim-surface); }
+.gkim-composer--mobile .gkim-composer__field { flex: 1; min-width: 0; }
+.gkim-composer--mobile .gkim-composer__field textarea { min-height: 40px; max-height: calc(22px * 5 + 18px); padding: 9px 12px; border-radius: 8px; background: var(--gkim-surface-2); font-size: 16px; line-height: 22px; }
+.gkim-composer--mobile .gkim-composer__row .gkim-iconbtn { flex: none; width: 40px; height: 40px; color: var(--gkim-text); }
+.gkim-composer__row .gkim-composer__more--open { color: var(--gkim-accent); }
+.gkim-composer__row .gkim-composer__send { flex: none; height: 40px; padding: 0 14px; }
+.gkim-composer--mobile .gkim-emoji { position: static; width: auto; max-width: none; margin: 0; height: 220px; overflow-y: auto; grid-template-columns: repeat(auto-fill, minmax(40px, 1fr)); align-content: start; padding: 12px; border: 0; border-top: 1px solid var(--gkim-divider); border-radius: 0; box-shadow: none; background: var(--gkim-surface-2); }
+.gkim-composer--mobile .gkim-emoji button { height: 40px; font-size: 26px; }
+.gkim-morepanel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px 8px; align-content: start; min-height: 220px; padding: 16px 16px 8px; border-top: 1px solid var(--gkim-divider); }
+.gkim-morepanel__item { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 0; border: 0; border-radius: 12px; background: transparent; color: var(--gkim-text-2); min-width: 0; }
+.gkim-morepanel__icon { width: 56px; height: 56px; border-radius: 14px; background: var(--gkim-surface); display: flex; align-items: center; justify-content: center; color: var(--gkim-text); }
+.gkim-morepanel__item:active .gkim-morepanel__icon { background: var(--gkim-divider); }
+.gkim-morepanel__label { max-width: 100%; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

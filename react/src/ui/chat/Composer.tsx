@@ -1,4 +1,4 @@
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ClipboardEvent, type KeyboardEvent } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react'
 import type { ImFeatures, ImGroupMember } from '@guokit-dev/im'
 import { checkSize, classifyFile, type MediaKind } from '../../core/media'
 import { MentionEditing, type ImMention } from '../../core/mention'
@@ -6,6 +6,7 @@ import { fill } from '../../core/strings'
 import { useImUi } from '../context'
 import type { ImChatTarget } from '../types'
 import { Avatar } from '../widgets/Avatar'
+import { useWideEl } from '../layout/useWide'
 import { useFeedback } from '../widgets/feedback'
 import { Icon } from '../widgets/Icon'
 import { Menu } from '../widgets/Menu'
@@ -41,15 +42,25 @@ export interface ComposerProps {
 }
 
 const MAX_ROWS_PX = 6 * 21 + 8
+/** 窄屏输入框：5 行（同 Flutter），16px 字免得 iOS 聚焦时放大页面。 */
+const MOBILE_MAX_PX = 5 * 22 + 18
 let seq = 0
 
-/** 输入区：工具栏（表情、图片 / 视频、文件、「+」）、待发送附件条、@ 选成员、Enter 发送。设计稿 04。 */
+/**
+ * 输入区：工具栏（表情、图片 / 视频、文件、「+」）、待发送附件条、@ 选成员、Enter 发送。设计稿 04。
+ * 聊天页窄于 768px 时换成手机布局（同 Flutter 设计稿 02 / 05）：一行灰底输入框、表情、「+」（有内容时换成发送），
+ * 表情与「+」面板展开在输入栏下面。
+ */
 export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Composer(p, ref) {
   const { im, strings: s, moreItems } = useImUi()
   const { toast } = useFeedback()
   const [text, setText] = useState('')
   const [tray, setTray] = useState<Attachment[]>([])
-  const [emoji, setEmoji] = useState(false)
+  /** 展开的面板：宽屏只有表情（浮在上方），窄屏表情与「+」面板（在输入栏下面）。 */
+  const [panel, setPanel] = useState<'emoji' | 'more' | null>(null)
+  const emoji = panel === 'emoji'
+  const [root, setRoot] = useState<HTMLDivElement | null>(null)
+  const mobile = !useWideEl(root)
   const [more, setMore] = useState<{ x: number; y: number } | null>(null)
   const [mention, setMention] = useState<{ at: number; q: string; i: number } | null>(null)
   const [busy, setBusy] = useState(false)
@@ -57,19 +68,23 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
   const ta = useRef<HTMLTextAreaElement>(null)
   const media = useRef<HTMLInputElement>(null)
   const anyFile = useRef<HTMLInputElement>(null)
+  const camera = useRef<HTMLInputElement>(null)
   const mentions = useMemo(() => new MentionEditing(), [])
   const f = p.features
   const canImage = true
   const canVideo = (f?.videoMaxMb ?? 0) > 0
   const canFile = (f?.fileMaxMb ?? 0) > 0
 
-  // 文本框随内容增高，最多 6 行（有意不同：Flutter 是 5 行，宽屏多一行）。
+  // 文本框随内容增高，宽屏最多 6 行（有意不同：Flutter 是 5 行，宽屏多一行），窄屏 5 行。
   useLayoutEffect(() => {
     const el = ta.current
     if (!el) return
     el.style.height = 'auto'
-    el.style.height = `${Math.min(el.scrollHeight, MAX_ROWS_PX)}px`
-  }, [text])
+    el.style.height = `${Math.min(el.scrollHeight, mobile ? MOBILE_MAX_PX : MAX_ROWS_PX)}px`
+  }, [text, mobile])
+
+  // 窄屏面板开着时不把焦点还给输入框：聚焦会弹出软键盘把面板顶掉。
+  const refocus = () => !(mobile && panel) && ta.current?.focus()
 
   const addFiles = (files: File[]) => {
     if (!f) return
@@ -157,7 +172,7 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
       if (t) await p.onSend(t, at)
     } finally {
       setBusy(false)
-      ta.current?.focus()
+      refocus()
     }
   }
 
@@ -197,27 +212,48 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     const a = el?.selectionStart ?? text.length, b = el?.selectionEnd ?? text.length
     const next = text.slice(0, a) + x + text.slice(b)
     setText(next)
-    requestAnimationFrame(() => { el?.focus(); el?.setSelectionRange(a + x.length, a + x.length) })
+    requestAnimationFrame(() => { refocus(); el?.setSelectionRange(a + x.length, a + x.length) })
   }
+
+  /** 窄屏：点表情 /「+」开关面板；开面板时收起软键盘，关面板时回到打字。 */
+  const toggle = (which: 'emoji' | 'more') => {
+    if (panel === which) { setPanel(null); ta.current?.focus() }
+    else { ta.current?.blur(); setPanel(which) }
+  }
+
+  const pick = (input: HTMLInputElement | null) => { setPanel(null); input?.click() }
 
   const onEmojiKey = (e: KeyboardEvent<HTMLDivElement>) => {
     const btns = Array.from(e.currentTarget.querySelectorAll<HTMLButtonElement>('button'))
     const i = btns.indexOf(document.activeElement as HTMLButtonElement)
     const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: 10, ArrowUp: -10 }[e.key]
     if (step) { e.preventDefault(); btns[Math.min(btns.length - 1, Math.max(0, i + step))]?.focus() }
-    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setEmoji(false); ta.current?.focus() }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setPanel(null); ta.current?.focus() }
   }
 
-  if (p.disabledHint) return <div className="gkim-composer gkim-composer--disabled">{p.disabledHint}</div>
+  if (p.disabledHint) return <div ref={setRoot} className="gkim-composer gkim-composer--disabled">{p.disabledHint}</div>
 
   const accept = ['image/jpeg', 'image/png', 'image/gif', 'image/webp', ...(canVideo ? ['video/mp4', 'video/quicktime'] : [])].join(',')
+  const emojiPanel = emoji && (
+    <div className="gkim-emoji" role="dialog" aria-label={s.emoji} onKeyDown={onEmojiKey}>
+      {EMOJIS.map((x) => <button key={x} type="button" onClick={() => insertEmoji(x)}>{x}</button>)}
+    </div>
+  )
+  const canSend = !busy && (!!text.trim() || tray.length > 0)
+  const onPicked = (e: ChangeEvent<HTMLInputElement>) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }
+  const field = (
+    <label className="gkim-composer__field">
+      <span className="gkim-sr-only">{s.inputPlaceholder}</span>
+      <textarea ref={ta} rows={1} value={text} placeholder={s.inputPlaceholder}
+        aria-autocomplete={p.members ? 'list' : undefined} aria-expanded={p.members ? !!mention : undefined}
+        onChange={(e) => onChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
+        onClick={() => mobile && setPanel(null)}
+        onKeyDown={onKey} onBlur={() => setMention(null)} />
+    </label>
+  )
   return (
-    <div className="gkim-composer" onPaste={onPaste}>
-      {emoji && (
-        <div className="gkim-emoji" role="dialog" aria-label={s.emoji} onKeyDown={onEmojiKey}>
-          {EMOJIS.map((x) => <button key={x} type="button" onClick={() => insertEmoji(x)}>{x}</button>)}
-        </div>
-      )}
+    <div ref={setRoot} className={mobile ? 'gkim-composer gkim-composer--mobile' : 'gkim-composer'} onPaste={onPaste}>
+      {!mobile && emojiPanel}
       {mention && candidates.length > 0 && (
         <ul className="gkim-mention-pick" role="listbox" aria-label={s.mentionTitle}>
           {candidates.map((m, i) => (
@@ -230,20 +266,19 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ))}
         </ul>
       )}
-      <div className="gkim-composer__tools">
+      {!mobile && <div className="gkim-composer__tools">
         <button type="button" className="gkim-iconbtn" aria-label={s.emoji} aria-expanded={emoji}
-          onClick={() => setEmoji((v) => !v)}><Icon name="emoji" /></button>
+          onClick={() => setPanel(emoji ? null : 'emoji')}><Icon name="emoji" /></button>
         {canImage && <button type="button" className="gkim-iconbtn" aria-label={s.sendImageOrVideo} onClick={() => media.current?.click()}><Icon name="image" /></button>}
         {canFile && <button type="button" className="gkim-iconbtn" aria-label={s.sendFile} onClick={() => anyFile.current?.click()}><Icon name="file" /></button>}
         {moreItems.length > 0 && p.target && (
           <button type="button" className="gkim-iconbtn" aria-label={s.more} aria-haspopup="menu"
             onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setMore({ x: r.left, y: r.top - 8 }) }}><Icon name="plus" /></button>
         )}
-        <input ref={media} type="file" hidden multiple accept={accept}
-          onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
-        <input ref={anyFile} type="file" hidden multiple
-          onChange={(e) => { addFiles(Array.from(e.target.files ?? [])); e.target.value = '' }} />
-      </div>
+      </div>}
+      <input ref={media} type="file" hidden multiple accept={accept} onChange={onPicked} />
+      <input ref={anyFile} type="file" hidden multiple onChange={onPicked} />
+      {mobile && <input ref={camera} type="file" hidden accept={canVideo ? 'image/*,video/*' : 'image/*'} capture="environment" onChange={onPicked} />}
       {tray.length > 0 && (
         <ul className="gkim-tray" aria-label="附件">
           {tray.map((a) => (
@@ -255,18 +290,39 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
           ))}
         </ul>
       )}
-      <label className="gkim-composer__field">
-        <span className="gkim-sr-only">{s.inputPlaceholder}</span>
-        <textarea ref={ta} rows={1} value={text} placeholder={s.inputPlaceholder}
-          aria-autocomplete={p.members ? 'list' : undefined} aria-expanded={p.members ? !!mention : undefined}
-          onChange={(e) => onChange(e.target.value, e.target.selectionStart ?? e.target.value.length)}
-          onKeyDown={onKey} onBlur={() => setMention(null)} />
-      </label>
-      <div className="gkim-composer__foot">
-        <span className="gkim-composer__hint">{s.enterToSend}</span>
-        <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send"
-          disabled={busy || (!text.trim() && !tray.length)} onClick={send}>{s.send}</button>
+      {/* 两种布局输入框在树里同一个位置，跨断点不重挂（焦点、输入法组字都在） */}
+      <div className="gkim-composer__row">
+        {field}
+        {mobile && <>
+          <button type="button" className="gkim-iconbtn" aria-label={emoji ? s.keyboard : s.emoji} aria-expanded={emoji}
+            onClick={() => toggle('emoji')}><Icon name={emoji ? 'keyboard' : 'emoji'} size={24} /></button>
+          {canSend
+            ? <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send" onClick={send}>{s.send}</button>
+            : <button type="button" className={panel === 'more' ? 'gkim-iconbtn gkim-composer__more--open' : 'gkim-iconbtn'}
+                aria-label={s.more} aria-expanded={panel === 'more'} onClick={() => toggle('more')}>
+                <Icon name={panel === 'more' ? 'closeCircle' : 'plus'} size={24} /></button>}
+        </>}
       </div>
+      {!mobile && (
+        <div className="gkim-composer__foot">
+          <span className="gkim-composer__hint">{s.enterToSend}</span>
+          <button type="button" className="gkim-btn gkim-btn--primary gkim-composer__send"
+            disabled={!canSend} onClick={send}>{s.send}</button>
+        </div>
+      )}
+      {mobile && emojiPanel}
+      {mobile && panel === 'more' && (
+        <div className="gkim-morepanel" role="group" aria-label={s.more}
+          onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); setPanel(null); ta.current?.focus() } }}>
+          <PanelItem icon={<Icon name="image" size={26} />} label={s.album} onClick={() => pick(media.current)} />
+          <PanelItem icon={<Icon name="camera" size={26} />} label={s.camera} onClick={() => pick(camera.current)} />
+          {canFile && <PanelItem icon={<Icon name="file" size={26} />} label={s.fileItem} onClick={() => pick(anyFile.current)} />}
+          {p.target && moreItems.map((it, i) => (
+            <PanelItem key={i} icon={it.icon ?? <Icon name="more" size={26} />} label={it.label}
+              onClick={() => { setPanel(null); void runMore(it.onClick) }} />
+          ))}
+        </div>
+      )}
       {more && p.target && (
         <Menu x={more.x} y={more.y} onClose={closeMore} label={s.more}
           entries={moreItems.map((it) => ({ label: it.label, icon: it.icon, onSelect: () => void runMore(it.onClick) }))} />
@@ -274,3 +330,12 @@ export const Composer = forwardRef<ComposerHandle, ComposerProps>(function Compo
     </div>
   )
 })
+
+function PanelItem({ icon, label, onClick }: { icon: ReactNode; label: string; onClick: () => void }) {
+  return (
+    <button type="button" className="gkim-morepanel__item" onClick={onClick}>
+      <span className="gkim-morepanel__icon">{icon}</span>
+      <span className="gkim-morepanel__label">{label}</span>
+    </button>
+  )
+}
