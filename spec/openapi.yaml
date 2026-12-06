@@ -651,6 +651,7 @@ paths:
       description: |
         与客户端发消息走完全相同的流程（校验、幂等、黑名单、限速按 `from` 计、发送前回调、推送、发送后回调）。
         服务端拿不到用户的上传凭证，代发图片请用 `url` 形式，语音、文件、视频不能代发。`from` 或 `to` 为客服时一律回 `IM_USER_NOT_FOUND`。
+        代发个人名片（`user_card`）按 `from` 的好友关系校验：只能发 `from` 本人或 `from` 好友的名片，否则回 400 `VALIDATION`。
       security: [{ ApiKey: [] }]
       requestBody:
         required: true
@@ -934,7 +935,7 @@ paths:
       description: |
         按关键词搜本人能看到的消息（包含匹配，不分大小写、全角半角与重音），口径与拉消息一致：清空 / 删除会话前的、进群前与退群后的都搜不到，
         撤回的一律不出现。可搜内容：text 正文、文件名（file `name`）、地点名与地址（location `name` / `address`）、
-        custom 的 `desc`；图片、语音、视频、群变动消息不搜。
+        个人名片的昵称（user_card `nickname`，发送时的快照）、custom 的 `desc`；图片、语音、视频、群变动消息不搜。
         不传 `conversation_id` 搜全部会话、按消息新旧倒序；传了只搜这个会话、按 seq 倒序，不是成员回 403 `FORBIDDEN`。
         不返回总数。访客与渠道用户恒返回空列表。单独限速 10 秒 20 次，超了回 `IM_RATE_LIMITED`（HTTP 200）。
       security: [{ UserToken: [] }]
@@ -1521,6 +1522,11 @@ paths:
         返回 `status`：`friend` 表示已经是或直接成为好友（对方还留着我、对方设了「任何人可加」、对方也申请过我），`pending` 表示已发申请、等对方处理。
         对方拉黑了我回 `IM_BLOCKED`，对方设了「不允许加我」回 `IM_FRIEND_ADD_DENIED`，对方不存在、已注销或不是普通用户回 `IM_USER_NOT_FOUND`（都是 HTTP 200）。
         每人每天新发申请最多 50 条（只有写申请才计数），超出回 `IM_RATE_LIMITED`。申请自己、附言超过 50 字、好友已满 3000 回 400 `VALIDATION`。访客不能用。
+
+        **通过名片加好友**（v1.32.0 起）：带 `source: "card"` 与 `card_message_id`（名片消息的 id）。名片在参数与对方是否存在的检查之后、拉黑等其他判断之前核对，
+        消息不存在、不是 `user_card`、已撤回、名片上不是 `target`、本人不在该会话或看不到这条（清空 / 删除会话前、进群前、退群后）都回 400 `VALIDATION`「名片无效」，即使已经是好友也一样。
+        推荐人是名片发送者（就是本人时不记），写申请时记进申请的 `source` 与 `referrer`。对方关了「允许通过名片添加我」（`add_by_card`）回 `IM_FRIEND_ADD_DENIED`，
+        已经是好友、对方还留着我、对方也申请过我三种情况排在开关之前照旧成功。`source` 是其他值，或为 `card` 却不带 `card_message_id`，回 400 `VALIDATION`。
       security: [{ UserToken: [] }]
       requestBody:
         required: true
@@ -1780,8 +1786,11 @@ paths:
     put:
       tags: [客户端]
       operationId: setFriendSettings
-      summary: 设置加好友方式
-      description: '`add_policy`：0 需要验证（默认）、1 任何人直接加、2 不允许任何人加。服务端建立好友不受它限制。'
+      summary: 设置加好友方式与「允许通过名片添加我」
+      description: |
+        `add_policy`：0 需要验证（默认）、1 任何人直接加、2 不允许任何人加。服务端建立好友不受它限制。
+        `add_by_card`（v1.32.0 起）：是否允许别人凭我的个人名片加我，默认 true；关掉后凭名片加我回 `IM_FRIEND_ADD_DENIED`。
+        两项都可选、只改传了的，至少传一个，否则回 400 `VALIDATION`。返回两者的当前值。
       security: [{ UserToken: [] }]
       requestBody:
         required: true
@@ -1789,9 +1798,10 @@ paths:
           application/json:
             schema:
               type: object
-              required: [add_policy]
+              minProperties: 1
               properties:
                 add_policy: { type: integer, enum: [0, 1, 2] }
+                add_by_card: { type: boolean, description: 允许通过名片添加我（v1.32.0 起） }
       responses:
         '200':
           description: 成功返回设置后的值。
@@ -1804,8 +1814,10 @@ paths:
                     properties:
                       data:
                         type: object
+                        required: [add_policy, add_by_card]
                         properties:
                           add_policy: { type: integer, enum: [0, 1, 2] }
+                          add_by_card: { type: boolean, description: v1.32.0 之前的服务端没有 }
         '400': { $ref: '#/components/responses/BadRequest' }
         '401': { $ref: '#/components/responses/TokenInvalid' }
         '403': { $ref: '#/components/responses/LicenseError' }
@@ -3294,6 +3306,7 @@ components:
           required: [features]
           properties:
             add_policy: { type: integer, enum: [0, 1, 2], description: 本人的加好友方式：0 需要验证、1 任何人直接加、2 不允许任何人加；v1.24.0 之前的服务端没有 }
+            add_by_card: { type: boolean, description: 本人是否允许通过名片添加；v1.32.0 之前的服务端没有 }
             features:
               type: object
               description: 站点在「IM 设置」里的开关；旧版服务端没有这个字段
@@ -3302,6 +3315,7 @@ components:
                 read_receipt: { type: boolean, description: 是否显示对方已读 }
                 file_max_mb: { type: integer, minimum: 0, maximum: 100, description: 当前用户能发的文件大小上限（MB），0 = 不能发；v1.19.0 之前的服务端没有 }
                 video_max_mb: { type: integer, minimum: 0, maximum: 100, description: 当前用户能发的视频大小上限（MB），0 = 不能发；v1.19.0 之前的服务端没有 }
+                friend_only: { type: boolean, description: 站点是否只允许好友互发 }
 
     UploadResult:
       type: object
@@ -3359,6 +3373,8 @@ components:
       properties:
         target: { type: string, description: 对方 user_id }
         message: { type: string, maxLength: 50, description: 附言，可空 }
+        source: { type: string, enum: [card], description: 申请来源，只能是 card（通过名片）或不传（v1.32.0 起） }
+        card_message_id: { type: integer, format: int64, description: source 为 card 时必填，名片消息的 id（v1.32.0 起） }
 
     AddFriendResult:
       type: object
@@ -3376,6 +3392,14 @@ components:
         nickname: { type: string }
         avatar_url: { type: string }
         message: { type: string, description: 附言 }
+        source: { type: string, enum: ['', card], description: 申请来源：空串 未标注 / card 通过名片；v1.32.0 之前的服务端没有 }
+        referrer:
+          type: object
+          description: 推荐人（名片发送者），nickname 为当前昵称；没有推荐人或推荐人已注销时没有这个键（v1.32.0 起）
+          required: [user_id, nickname]
+          properties:
+            user_id: { type: string }
+            nickname: { type: string }
         status: { type: string, enum: [pending, accepted, rejected, expired] }
         created_at: { $ref: '#/components/schemas/DateTime' }
         updated_at: { $ref: '#/components/schemas/DateTime' }
@@ -3541,6 +3565,8 @@ components:
             properties:
               user_id: { type: string, description: 被申请人 }
               message: { type: string }
+              source: { type: string, enum: ['', card], description: 申请来源：空串 未标注 / card 通过名片（v1.32.0 起） }
+              referrer_user_id: { type: string, description: 推荐人（名片发送者），没有为空串（v1.32.0 起） }
               status: { type: string, enum: [pending, accepted, rejected, expired] }
               created_at: { type: string }
               updated_at: { type: string }
@@ -3730,6 +3756,19 @@ components:
         name: { type: string, maxLength: 100, description: 地点名，≤100 字 }
         address: { type: string, maxLength: 200, description: 地址，≤200 字 }
 
+    UserCardContent:
+      type: object
+      title: user_card（个人名片）
+      description: |
+        个人名片（v1.32.0 起）。发送时只给 `user_id`，其余键丢弃；只能发自己或自己好友的名片（否则 400 `VALIDATION`），
+        名片上的人不存在、已注销或不是普通用户回 `IM_USER_NOT_FOUND`；客服会话不支持（400 `VALIDATION`）。
+        存库与下发固定 `user_id`（规范写法）、`nickname`、`avatar_url` 三个键，昵称与头像是发送时的快照，之后不回写。
+      required: [user_id]
+      properties:
+        user_id: { type: string, pattern: '^[A-Za-z0-9_-]{1,64}$', description: 名片上的人，大小写不敏感 }
+        nickname: { type: string, readOnly: true, description: 只在下发时有：发送时的昵称快照，可能为空串 }
+        avatar_url: { type: string, readOnly: true, description: 只在下发时有：发送时的头像快照，可能为空串 }
+
     CustomContent:
       type: object
       title: custom
@@ -3784,9 +3823,9 @@ components:
         group_id: { type: string, description: 发群消息时填群号 }
         type:
           type: string
-          enum: [text, image, voice, file, video, location, custom]
+          enum: [text, image, voice, file, video, location, user_card, custom]
         content:
-          description: text → TextContent；image → ImageUploadContent 或 ImageUrlContent（二选一）；voice → VoiceUploadContent；file → FileUploadContent；video → VideoUploadContent；location → LocationContent；custom → CustomContent
+          description: text → TextContent；image → ImageUploadContent 或 ImageUrlContent（二选一）；voice → VoiceUploadContent；file → FileUploadContent；video → VideoUploadContent；location → LocationContent；user_card → UserCardContent（只给 user_id）；custom → CustomContent
           anyOf:
             - $ref: '#/components/schemas/TextContent'
             - $ref: '#/components/schemas/ImageUploadContent'
@@ -3795,6 +3834,7 @@ components:
             - $ref: '#/components/schemas/FileUploadContent'
             - $ref: '#/components/schemas/VideoUploadContent'
             - $ref: '#/components/schemas/LocationContent'
+            - $ref: '#/components/schemas/UserCardContent'
             - $ref: '#/components/schemas/CustomContent'
         client_msg_id: { type: string, minLength: 1, maxLength: 64, description: 客户端生成的唯一 id（建议 UUID），重试时沿用同一个 }
 
@@ -3820,10 +3860,10 @@ components:
         group_id: { type: string, description: 只有群消息带 }
         type:
           type: string
-          enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
-          description: recalled 为已撤回；将来可能增加取值，不认识的兜底显示
+          enum: [text, image, voice, file, video, location, user_card, custom, recalled, group_tip]
+          description: recalled 为已撤回；将来可能增加取值，不认识的兜底显示（user_card 为 v1.32.0 新增）
         content:
-          description: text → TextContent；image → ImageAttachmentContent 或 ImageUrlContent；voice → VoiceContent；file → FileContent；video → VideoContent；recalled → RecalledContent；location → LocationContent；custom → CustomContent
+          description: text → TextContent；image → ImageAttachmentContent 或 ImageUrlContent；voice → VoiceContent；file → FileContent；video → VideoContent；recalled → RecalledContent；location → LocationContent；user_card → UserCardContent（user_id / nickname / avatar_url 三键快照）；custom → CustomContent
           anyOf:
             - $ref: '#/components/schemas/TextContent'
             - $ref: '#/components/schemas/ImageAttachmentContent'
@@ -3833,6 +3873,7 @@ components:
             - $ref: '#/components/schemas/VideoContent'
             - $ref: '#/components/schemas/RecalledContent'
             - $ref: '#/components/schemas/LocationContent'
+            - $ref: '#/components/schemas/UserCardContent'
             - $ref: '#/components/schemas/CustomContent'
             - $ref: '#/components/schemas/GroupTipContent'
         client_msg_id: { type: string }
@@ -3862,10 +3903,10 @@ components:
         from: { type: string }
         type:
           type: string
-          enum: [text, image, voice, file, video, location, custom, recalled, group_tip]
+          enum: [text, image, voice, file, video, location, user_card, custom, recalled, group_tip]
         preview:
           type: string
-          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，custom 取 desc，已撤回为「[消息已撤回]」，group_tip 为一句系统文案（人名取 content.names，没有时用 user_id）
+          description: 会话预览文字：text 取前 50 字，image 为「[图片]」，voice 为「[语音]」，file 为「[文件] 文件名」（合计截到 50 字），video 为「[视频]」，location 为「[位置]」，user_card 为「[个人名片] 昵称」（合计截到 50 字），custom 取 desc，已撤回为「[消息已撤回]」，group_tip 为一句系统文案（人名取 content.names，没有时用 user_id）
         created_at: { $ref: '#/components/schemas/DateTime' }
 
     Conversation:
@@ -3950,7 +3991,7 @@ components:
     # ---- 长连接推送事件 ----
     PushFriendRequest:
       type: object
-      description: '**经长连接下发**。有人向我发了好友申请（写成 pending 时），推给被申请人。'
+      description: '**经长连接下发**。有人向我发了好友申请（写成 pending 时），推给被申请人。`request` 与申请列表同形，v1.32.0 起带 `source`，有推荐人时带 `referrer`。'
       required: [event, request]
       properties:
         event: { type: string, const: friend_request }

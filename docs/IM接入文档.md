@@ -1,6 +1,6 @@
 # IM 接入文档
 
-本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义七种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调；内置离线推送（阿里云移动推送，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 厂商通道，支持 Flutter、iOS 与 Android 原生 App、uni-app x 插件的 App 端，§5.20）。
+本文面向接入方的**后端**与**客户端（App / Web / 小程序）**开发。能力：单聊；群聊（≤500 人，§4.13、§5.18）；文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 个人名片 / 自定义八种消息；撤回；对方已读；正在输入；消息搜索；会话列表；未读与标已读；会话置顶、免打扰、清空记录与删除会话；多端同步；发送前 / 发送后 / 撤回回调；内置离线推送（阿里云移动推送，聚合 APNs 与华为、荣耀、小米、OPPO、vivo 厂商通道，支持 Flutter、iOS 与 Android 原生 App、uni-app x 插件的 App 端，§5.20）。
 撤回、对方已读、文件与视频消息、内置离线推送要站点在「IM 设置」打开才可用（默认关闭）。
 
 下文 `https://im.example.com` 代表你的 IM 服务域名，换成实际地址。
@@ -56,12 +56,12 @@
 | 400 | `VALIDATION` | 参数不合法，`message` 说明原因 |
 | 401 | `IM_KEY_INVALID` | `X-Api-Key` 缺失、错误，或接入应用已停用 |
 | 401 | `IM_TOKEN_INVALID` | 用户令牌缺失、验签失败、已过期，或用户已被封禁 / 踢下线 → 找后端换新令牌 |
-| 200 | `IM_USER_NOT_FOUND` | 用户不存在或已注销（签令牌、封禁不存在的用户、解封、踢下线、发消息的收发方、导入已注销的 user_id、导出；举报的被举报人、加好友的对方不存在或不是普通用户） |
+| 200 | `IM_USER_NOT_FOUND` | 用户不存在或已注销（签令牌、封禁不存在的用户、解封、踢下线、发消息的收发方、导入已注销的 user_id、导出；举报的被举报人、加好友的对方、个人名片上的人不存在或不是普通用户） |
 | 200 | `IM_USER_DISABLED` | 用户已封禁（签令牌、发消息的收发方） |
 | 200 | `IM_MESSAGE_REJECTED` | 消息被发送前回调拒绝，`message` 形如 `消息被拒绝：<原因>` |
 | 200 | `IM_BLOCKED` | 收件人已把发送者拉黑（发消息、代发），或对方拉黑了你时加好友（§5.17），`message` 为「对方已将你拉黑」 |
 | 200 | `IM_NOT_FRIEND` | 站点开了「只允许好友互发」且双方不互为好友（客户端发消息，§5.17）；代发不受限 |
-| 200 | `IM_FRIEND_ADD_DENIED` | 对方设置了不允许任何人加他为好友（§5.17） |
+| 200 | `IM_FRIEND_ADD_DENIED` | 对方设置了不允许任何人加他为好友，或凭名片加好友时对方关了「允许通过名片添加我」（§5.17） |
 | 200 | `IM_SEARCH_KEY_TAKEN` | 导入用户时搜索号已被别的用户占用（§4.1、§4.2），批量时 `message` 指出第几个 |
 | 200 | `IM_RECALL_NOT_ALLOWED` | 不能撤回：站点没开启撤回，或超过时限（§5.12）；群里撤别人的而不是群主、管理员，撤群通知（§5.18），`message` 说明原因 |
 | 200 | `IM_GROUP_NOT_FOUND` | 群不存在或已解散（§4.13、§5.18） |
@@ -91,7 +91,7 @@
 客服（`@cs` 与 `@cs:<主体标识>`，§10.11）的消息另带 `sender_role`，见 §10.2。
 群消息另带 `group_id`（§5.18）；群变动消息（`type: group_tip`）由系统身份发出时 `from` 为 `@system`、带 `sender_role: "system"`。
 
-**撤回后的消息** `type` 变成 `recalled`，`content` 为 `{"by": "sender" | "agent" | "server" | "admin"}`（发送者 / 坐席 / 接入方 / 群主或管理员），其余字段不变，原文不再给出，见 §5.12。**`type` 将来可能增加取值，不认识的按「暂不支持的消息」兜底显示，不要报错。**
+**撤回后的消息** `type` 变成 `recalled`，`content` 为 `{"by": "sender" | "agent" | "server" | "admin"}`（发送者 / 坐席 / 接入方 / 群主或管理员），其余字段不变，原文不再给出，见 §5.12。**`type` 将来可能增加取值，不认识的按「暂不支持的消息」兜底显示，不要报错。** 例如 v1.32.0 新增的个人名片 `user_card`（§5.1）：旧版 UI 组件显示「暂不支持的消息」，旧版 SDK 的本地会话预览没有这个类型（可能为空白），升级到 SDK 0.30.0 起正常显示。
 
 ## 4. 服务端接口（接入方后端调用）
 
@@ -202,6 +202,7 @@ throw new RuntimeException("IM 签令牌失败：{$r['code']} {$r['message']}");
 
 请求体同客户端发消息（§5.1），多一个 `from` 字段指定发送者。发群消息把 `to` 换成 `group_id`（`from` 须在群里，不查禁言，可以 `@all`，§5.18）。走与客户端完全相同的流程：校验、限速（按 `from` 计）、幂等、发送前回调、推送、发送后回调。返回消息对象。
 收件人已把 `from` 拉黑时同样回 `IM_BLOCKED`（§4.7）。
+代发个人名片（`user_card`，§5.1）按 `from` 的好友关系校验：只能发 `from` 本人或 `from` 好友的名片，否则回 400 `VALIDATION`。
 注意：服务端拿不到用户的上传凭证，**代发图片请用 `url` 形式**（你自己的 https 图片地址），语音、文件、视频不能代发。要发单据、附件，用业务卡片的 `web_link`（§5.9）指到你自己的页面。
 
 ### 4.6 查会话历史 `GET /conversations/{id}/messages`
@@ -300,7 +301,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
   - 他发过的消息**保留**在对方的聊天记录里，发送者显示「已注销用户」，按「IM 设置 → 消息保留天数」清理；对方会话里不再显示对方已读
   - 之后这个 user_id 的导入（单个回 `IM_USER_NOT_FOUND`，批量跳过、不改资料）、签令牌、解封、踢下线、发消息一律当不存在；**user_id 不能复用**，新用户请用新的 user_id
   - 访客与微信等渠道用户按不存在（同 §4.4 的 `PATCH`），要处理在 IM 后台操作
-- `GET /users/{user_id}/export`：`{user: {user_id, nickname, avatar_url, status, created_at}, conversations: [{conversation_id, type, peer_user_id, last_msg_at, pinned, muted, visible}]（群会话另带 `group_id`、`group_name`、`role`、`quit`）, blocks: [{user_id, created_at}], friends: [{user_id, remark, group_ids, source, created_at}], friend_groups: [{id, name, sort, created_at}], friend_requests: [{user_id, message, status, created_at, updated_at}]}`。`conversations` 含他本人删除的会话（`visible` 为 false），不分页；`friend_requests` 只含他发出的
+- `GET /users/{user_id}/export`：`{user: {user_id, nickname, avatar_url, status, created_at}, conversations: [{conversation_id, type, peer_user_id, last_msg_at, pinned, muted, visible}]（群会话另带 `group_id`、`group_name`、`role`、`quit`）, blocks: [{user_id, created_at}], friends: [{user_id, remark, group_ids, source, created_at}], friend_groups: [{id, name, sort, created_at}], friend_requests: [{user_id, message, source, referrer_user_id, status, created_at, updated_at}]}`。`conversations` 含他本人删除的会话（`visible` 为 false），不分页；`friend_requests` 只含他发出的；`source` 为申请来源（空串 = 未标注、`card` = 通过名片，§5.17），`referrer_user_id` 为推荐人（名片发送者），没有为空串
 - `GET /users/{user_id}/export/messages?cursor=&limit=`：他**自己发出的**消息，按发送先后翻页，`limit` 默认、最大 100；返回 `{items, next_cursor}`，`next_cursor` 为空串即没有下一页。消息对象同 §5.3，撤回的给原文并带 `recalled_at`、`recalled_by`；图片等附件链接是临时地址，收到请转存
 - 别人发给他的消息、针对他的举报不在导出范围内（含他人的个人信息）
 
@@ -346,7 +347,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 
 | 方法 | 路径 | 说明 |
 |---|---|---|
-| GET | `/me` | 当前用户 `{user_id, nickname, avatar_url, add_policy, features}`，可用作令牌自检。`add_policy` 是本人的加好友方式（§5.17）。`features` 是站点开关：`recall_minutes` 撤回时限（分钟，0 = 没开启）、`read_receipt` 是否显示对方已读、`file_max_mb` / `video_max_mb` **当前用户**能发的文件、视频大小上限（MB，0 = 不能发，不要显示入口）、`friend_only` 是否只允许好友互发（为 true 时给陌生人的聊天入口提示「加好友后才能聊天」） |
+| GET | `/me` | 当前用户 `{user_id, nickname, avatar_url, add_policy, add_by_card, features}`，可用作令牌自检。`add_policy` 是本人的加好友方式，`add_by_card` 是本人是否允许通过名片添加（布尔，v1.32.0 起，§5.17）。`features` 是站点开关：`recall_minutes` 撤回时限（分钟，0 = 没开启）、`read_receipt` 是否显示对方已读、`file_max_mb` / `video_max_mb` **当前用户**能发的文件、视频大小上限（MB，0 = 不能发，不要显示入口）、`friend_only` 是否只允许好友互发（为 true 时给陌生人的聊天入口提示「加好友后才能聊天」） |
 | POST | `/messages` | 发消息 |
 | GET | `/conversations` | 会话列表（游标分页） |
 | GET | `/conversations/{id}/messages` | 补拉 / 翻历史 |
@@ -373,7 +374,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 | POST | `/friend-requests/{id}/accept`、`/reject` | 同意 / 拒绝申请 |
 | GET / POST | `/friend-groups` | 分组列表 / 新建分组 |
 | PUT / DELETE | `/friend-groups/{id}` | 改分组 / 删分组 |
-| PUT | `/me/friend-settings` | 设置加好友方式 |
+| PUT | `/me/friend-settings` | 设置加好友方式与「允许通过名片添加我」 |
 | POST | `/groups` | 建群（§5.18） |
 | GET / PUT / DELETE | `/groups/{group_id}` | 群资料与我的角色 / 改资料与公告 / 解散 |
 | GET / POST | `/groups/{group_id}/members` | 群成员 / 拉人 |
@@ -389,7 +390,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 |---|---|---|
 | to | string | 接收方 user_id，不能是自己；与 `group_id` 二选一 |
 | group_id | string | 发群消息时填群号（§5.18）；`to` 与 `group_id` 都填或都不填 → 400 `VALIDATION` |
-| type | string | `text` / `image` / `voice` / `file` / `video` / `location` / `custom` |
+| type | string | `text` / `image` / `voice` / `file` / `video` / `location` / `user_card` / `custom` |
 | content | object | 按 type，见下表 |
 | client_msg_id | string | 必填，1–64 字符，客户端生成的唯一 id |
 
@@ -406,6 +407,7 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 | `file` | `{"attachment_id", "ticket", "name"}` | `attachment_id`、`ticket` 来自 `/upload`（`kind=file`），且必须是**发送者本人**上传的；`name` 是显示与下载用的文件名，扩展名要和内容对得上（§5.6 的对照表）。站点没开启、服务端代发不能发；网页访客要站点另外允许 |
 | `video` | `{"attachment_id", "ticket", "duration", "width", "height"}`，可选 `cover_attachment_id`、`cover_ticket` | `attachment_id`、`ticket` 来自 `/upload`（`kind=video`），且必须是**发送者本人**上传的；`duration` 为 1–3600 的整数秒，宽高为 1–20000 的整数，都由客户端上报。封面是一张用 `/upload`（图片）上传的图，没有封面就不带这两个键。站点没开启、网页访客、服务端代发不能发 |
 | `location` | `{"lat", "lng", "name", "address"}` | `lat` ∈ [-90, 90]、`lng` ∈ [-180, 180]，必填；`name` ≤100 字、`address` ≤200 字 |
+| `user_card` | `{"user_id"}` | 个人名片（v1.32.0 起）。只给 `user_id`（规则同 §4.1，大小写不敏感），带了昵称头像也会被丢弃；**只能发自己或自己好友的名片**（看发送者的好友列表里有没有他，不要求互为好友），否则回 400 `VALIDATION`「只能发自己或好友的名片」；名片上的人不存在、已注销或不是普通用户 → `IM_USER_NOT_FOUND`（封禁的人照样能发）。单聊、群聊都能发，**客服会话不支持**（400 `VALIDATION`「客服会话不支持名片」），网页访客不能发 |
 | `custom` | `{"data", "desc"}` | `data` 必须是 JSON **对象**，压缩序列化后 ≤8KB；`desc` 必填，1–100 字，用于会话预览与离线推送文字。订单、商品这类业务卡片可在 `data.im_card` 里带标准卡片外壳，见 §5.9 |
 
 图片两种形式**二选一**，同时传 `attachment_id` 与 `url` 会被拒；上传图的附件必须真是图片，拿别的附件当图片发会被拒。
@@ -414,8 +416,9 @@ curl -X PUT https://im.example.com/api/im/v1/server/users/u1001/conversations/u1
 收到的文件消息 content 为 `{"attachment_id", "name", "size", "mime", "url"}`：`size`（字节）与 `mime` 由服务端给；`url` 是强制下载、下载下来就是 `name` 的地址，有效期规则同上传图，网页里用 `target="_blank"` 打开即可。`name` 会去掉路径、控制字符与看不见的格式字符，超过 100 字的截短（保住扩展名）。
 收到的视频消息 content 为 `{"attachment_id", "duration", "width", "height", "size", "mime", "cover_attachment_id", "url", "cover_url"}`：`mime` 为 `video/mp4` 或 `video/quicktime`；没有封面时 `cover_attachment_id` 为 `0`、`cover_url` 为空串。两个链接的有效期规则同上传图。**收到的视频不一定放得了**：服务端不转码，iPhone 默认拍的是 HEVC，很多浏览器放不了，播放失败时请给用户下载链接。
 旧版客户端不认识 `file` 与 `video`（会显示兜底文字，会话预览可能是空白），请等用户都升级后再让站点打开。
+收到的个人名片消息 content 为 `{"user_id", "nickname", "avatar_url"}` 固定三个键：`user_id` 是库里的规范写法，昵称与头像是**发送那一刻的快照**，之后对方改资料或注销都不回写（同 `group_tip` 的 `names`）；要显示最新资料请按 `user_id` 自己查。点开名片加好友时把这条消息的 `id` 作为 `card_message_id` 带上（§5.17），申请里就会显示推荐人。旧版 UI 组件显示「暂不支持的消息」，旧版 SDK 的本地会话预览没有这个类型。
 
-会话预览文字：text 取前 50 字，group_tip 为一句系统文案（如「张三 邀请 李四 加入了群聊」，人名取 content 的昵称快照 `names`，没有时用 user_id；本人也显示昵称，要显示「你」请按 content 自己渲染），image 为 `[图片]`，voice 为 `[语音]`，file 为 `[文件] 文件名`（合计截到 50 字），video 为 `[视频]`，location 为 `[位置]`，custom 取 `desc`，已撤回的为 `[消息已撤回]`。
+会话预览文字：text 取前 50 字，group_tip 为一句系统文案（如「张三 邀请 李四 加入了群聊」，人名取 content 的昵称快照 `names`，没有时用 user_id；本人也显示昵称，要显示「你」请按 content 自己渲染），image 为 `[图片]`，voice 为 `[语音]`，file 为 `[文件] 文件名`（合计截到 50 字），video 为 `[视频]`，location 为 `[位置]`，user_card 为 `[个人名片] 昵称`（昵称取快照，合计截到 50 字），custom 取 `desc`，已撤回的为 `[消息已撤回]`。
 
 **client_msg_id 幂等**：同一发送者的 `client_msg_id` 全局唯一（跨会话）。重复提交会直接返回**第一次的那条消息**（code 0，不再推送、不再回调），即使内容不同也以第一次为准；那条已被撤回时返回撤回后的形态。
 做法：用户点发送时生成 UUID，随本地「发送中」消息一起保存；超时或断网重试时**沿用同一个**，就不会重复发。
@@ -743,6 +746,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 - **一行 = 我把他当好友**，互为好友 = 两边都有对方。**删除是单向的**（同微信）：我删了你，你那边我还在，好友项的 `mutual` 变成 `false`；我再加你时，因为你还留着我，直接成功、不用你验证。
 - 拉黑不会自动删好友；对方拉黑了你时，加他回 `IM_BLOCKED`。
 - 每人的**加好友方式** `add_policy`：`0` 需要验证（默认）、`1` 任何人直接加、`2` 不允许任何人加（加他回 `IM_FRIEND_ADD_DENIED`）。服务端建立不受它限制。
+- 每人还有一个**「允许通过名片添加我」**开关 `add_by_card`（v1.32.0 起，默认开）：关掉后别人凭他的个人名片（§5.1 的 `user_card`）加他回 `IM_FRIEND_ADD_DENIED`，从别的途径加不受影响。
 - **只允许好友互发**：「IM 设置」里的站点开关，默认关。打开后普通用户之间要**互为好友**才能发消息，否则回 `IM_NOT_FRIEND`；「正在输入」静默不推。客服会话、网页访客与微信用户、接入方后端代发（§4.5）都不受限。App 要先支持好友再让运营方打开。
 
 **加好友** `POST /friends`，`{"target": "u1002", "message": "我是张三"}`（附言可空、≤50 字），返回 `{"status": "friend"}` 或 `{"status": "pending", "request_id": 31}`：
@@ -751,14 +755,32 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 - `pending`：写了申请，对方收到 `friend_request` 推送（§6）。对同一个人再发会覆盖附言、重新开始计 30 天
 - 申请自己 → 400；对方不存在、已注销或不是普通用户 → `IM_USER_NOT_FOUND`
 
+**通过名片加好友**（v1.32.0 起）：点开聊天里的个人名片加好友时，多带两个字段，申请里就会记下推荐人：
+
+```json
+{ "target": "u1003", "message": "我是张三", "source": "card", "card_message_id": 9001 }
+```
+
+| 字段 | 说明 |
+|---|---|
+| `source` | 可选，只能是 `card` 或不传；其他值回 400 `VALIDATION`「source 只能是 card 或不传」 |
+| `card_message_id` | `source` 为 `card` 时必填，是那条名片消息的 `id`；不带回 400 `VALIDATION`「source 为 card 时须带 card_message_id」 |
+
+- **名片核对**：带了 `source: card` 就核，排在参数与对方是否存在的检查之后、拉黑等其他判断之前，**带无效名片一律失败**（即使已经是好友）。下面任一条不满足都回 400 `VALIDATION`「名片无效」，不区分是哪一条：这条消息存在、是 `user_card` 且没被撤回；名片上的 `user_id` 就是 `target`（大小写不敏感）；加好友的人是这条消息所在会话的成员，且这条在他能看到的范围内（口径同 §5.3：清空或删除会话之前的、进群之前的、退群之后的都不算）。
+- **推荐人**是这条名片消息的发送者；发送者就是加好友的人自己时不记推荐人。
+- **名片开关**：对方关了 `add_by_card` 时回 `IM_FRIEND_ADD_DENIED`（「对方不允许加好友」），和 `add_policy` 为 2 是同一个码、同一句话，不向申请人透露是哪个设置拦的。已经是好友、对方还留着我、对方也申请过我这三种情况排在开关之前，照旧直接成功。
+- **来源只记在申请里**：写申请（`pending`）时记 `source` 与推荐人；同一人再发申请覆盖为这一次的来源，这次没带就清空。直接成为好友的不写申请，也就不记来源；好友项没有来源字段。
+
 **处理申请**：`GET /friend-requests?box=in|out&cursor=&limit=` 列收到的（默认）或发出的申请，按最近更新时间倒序，`limit` 默认 50、最大 200；申请项：
 
 ```json
 { "request_id": 31, "user_id": "u1001", "nickname": "张三", "avatar_url": "", "message": "我是张三",
+  "source": "card", "referrer": { "user_id": "u1002", "nickname": "李四" },
   "status": "pending", "created_at": "2026-11-27 10:00:00", "updated_at": "2026-11-27 10:00:00" }
 ```
 
 `user_id` 是对方（收到的是申请人，发出的是被申请人）；`status` 为 `pending` / `accepted` / `rejected` / `expired`，**待处理超过 30 天按过期**。
+`source`（v1.32.0 起）为空串（未标注）或 `card`（通过名片）；`referrer` 是推荐人 `{user_id, nickname}`（昵称为当前昵称），没有推荐人或推荐人已注销时**没有这个键**，请判空。收到的申请可以显示成「通过 李四 的名片」。
 `POST /friend-requests/{id}/accept` 同意，返回新好友项，双方各收到一条 `friend_changed` added；`/reject` 拒绝，返回 `{}`，**不通知申请人**，申请人可以再发。只有被申请人能处理、只能处理待处理的（已处理或过期回 400，不存在回 404）。
 
 **好友列表** `GET /friends?cursor=&limit=`，按 user_id 升序翻页，`limit` 默认 200、最大 500，返回 `{items, next_cursor}`（`next_cursor` 为空串即没有下一页）。好友项：
@@ -771,7 +793,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 **删除** `DELETE /friends/{target}`：只删我这一侧，幂等，返回 `{}`。
 **备注与分组** `PUT /friends/{target}`，`{"remark": "老李", "group_ids": [3]}`：字段不传不改，`remark` 传空串清空（≤32 字），`group_ids` 传空数组移出全部分组（只能用自己的分组）；返回更新后的好友项；不是好友回 404。
 **分组**：`GET /friend-groups` 返回 `{items: [{id, name, sort}]}`（按 `sort` 升序）；`POST /friend-groups` `{name}` 新建（1–20 字、不重名、最多 20 个）；`PUT /friend-groups/{id}` `{name?, sort?}`；`DELETE /friend-groups/{id}` 删除分组并从你的好友项里去掉它（好友不删）。
-**加好友方式** `PUT /me/friend-settings`，`{"add_policy": 1}`。
+**加好友设置** `PUT /me/friend-settings`，`{"add_policy": 1, "add_by_card": false}`：两项都可选、只改传了的，**至少传一个**，否则回 400 `VALIDATION`；`add_policy` 只能是 0 / 1 / 2，`add_by_card` 为布尔（v1.32.0 起）。返回两者的当前值 `{"add_policy": 1, "add_by_card": false}`。当前值也可以从 `GET /me` 读。
 
 **推送**（§6）：`friend_request` 推给被申请人；`friend_changed` 只推好友行的本人（加好友双方各一条，只补建一侧时只推补建人；删除只推删除人；改备注或分组推本人 `updated`）；`friend_groups_changed` 推本人，收到后重拉分组。用户注销清掉的好友不推，`/friends` 里自然没有了。
 
@@ -847,7 +869,7 @@ App 上架审核要求能举报其他用户（App Store 审核指南 1.2）。�
 | `cursor` | 上一页的 `next_cursor`，首次不传；换了 `conversation_id` 要从头搜 |
 | `limit` | 默认 20、最大 50 |
 
-- **能搜的**：文字消息正文、文件名、位置的地点名与地址、custom 消息的 `desc`（与腾讯云 IM 云端搜索的范围一致）。图片、语音、视频、群变动消息（`group_tip`）不搜；custom 想被搜到就把可读文字写进 `desc`。
+- **能搜的**：文字消息正文、文件名、位置的地点名与地址、个人名片的昵称（发送时的快照）、custom 消息的 `desc`（与腾讯云 IM 云端搜索的范围一致）。图片、语音、视频、群变动消息（`group_tip`）不搜；custom 想被搜到就把可读文字写进 `desc`。
 - **能看到才能搜到**，口径同 §5.3：本人清空或删除会话之前的、进群之前的、退群之后的都搜不到；**撤回的一律不出现**。
 - 排序：不传 `conversation_id` 按消息新旧倒序（跨会话）；传了按 `seq` 倒序。`next_cursor` 为空表示没有更多。**不返回总数**。
 - 点一条结果跳到上下文：用 §5.3 的 `before_seq` / `after_seq` 以这条的 `seq` 为界往前、往后各拉一页即可。
@@ -957,7 +979,7 @@ Flutter、iOS 原生、Android 原生 SDK 用 `ImPushPayload.tryParse(extras)` �
 - `peer_read` 推给**对方**的所有在线设备，只进不退（§5.14）。
 - `typing` 表示 `from` 正在输入，`expires_in` 秒内没有新的、或收到了他的消息就不再显示（§5.15）；客服会话里 `from` 是那个客服的号（`@cs` 或 `@cs:<主体标识>`）。
 - 群变动没有单独的推送事件，就是一条 `type: "group_tip"` 的 `message`（§5.18）；被移出、退群的人也会收到写给他的那条。
-- `friend_request`、`friend_changed`、`friend_groups_changed` 见 §5.17。`friend_changed` 的 `action` 为 `added` / `removed` / `updated`，`removed` 时 `friend` 只保证 `user_id` 有效；收到后同时更新会话列表里该对方的 `peer.remark`（`removed` 置空串）。
+- `friend_request`、`friend_changed`、`friend_groups_changed` 见 §5.17。`friend_request` 的 `request` 与申请列表的申请项同形，v1.32.0 起同样带 `source`，有推荐人时带 `referrer`。`friend_changed` 的 `action` 为 `added` / `removed` / `updated`，`removed` 时 `friend` 只保证 `user_id` 有效；收到后同时更新会话列表里该对方的 `peer.remark`（`removed` 置空串）。
 - 将来可能增加事件，不认识的忽略即可。
 
 **断开码**（SDK 的 disconnected 事件里的 `code`）：
@@ -1100,7 +1122,7 @@ Future<void> pullConvChanges(ImStore store, ImApi api) async {
 
 - 时机：开启发送前回调且配了地址时，每条新消息在通过参数校验、幂等检查与限速之后、**入库之前**调用。服务端代发（§4.5）同样触发，可按 `from` 自行放行。客服主体的坐席回复也触发（§10.11）：`from` 为 `@cs:<主体标识>`，`data` 多带 `agent_external_id`。
 - 超时 2 秒，不重试。
-- `data`：`{from, to, type, content, client_msg_id, from_source, to_source}`（来源取值见 §8.5）；群消息多带 `group_id`，`to` 与 `to_source` 为空串；群变动消息（`group_tip`）不走 before_send；`content` 是规整后的内容（上传图为 `{attachment_id, width, height}`，语音为 `{attachment_id, duration, size, mime}`，文件为 `{attachment_id, name, size, mime}`，视频为 `{attachment_id, duration, width, height, size, mime, cover_attachment_id}`，都不含 ticket 与链接，**看不到文件内容**；要按内容审核，在 after_send 里用链接取）。
+- `data`：`{from, to, type, content, client_msg_id, from_source, to_source}`（来源取值见 §8.5）；群消息多带 `group_id`，`to` 与 `to_source` 为空串；群变动消息（`group_tip`）不走 before_send；`content` 是规整后的内容（上传图为 `{attachment_id, width, height}`，语音为 `{attachment_id, duration, size, mime}`，文件为 `{attachment_id, name, size, mime}`，视频为 `{attachment_id, duration, width, height, size, mime, cover_attachment_id}`，都不含 ticket 与链接，**看不到文件内容**；要按内容审核，在 after_send 里用链接取；个人名片为服务端补好快照的 `{user_id, nickname, avatar_url}`）。
 - 期望响应：HTTP 200 且
 
   ```json
@@ -1138,7 +1160,7 @@ Future<void> pullConvChanges(ImStore store, ImApi api) async {
 
   不带 `to`、`to_online`、`to_source`、`to_unread_total`、`to_muted`。`offline_user_ids` 是发送时不在线的在群成员（去掉发送者；对该群开了免打扰且没被 @ 的不列），按它推离线即可；在线判断同 `to_online`。`at` 是过滤后的 @ 对象（含 `@all`），没有为空数组。群变动消息不产生 after_send。
 
-**离线推送建议**：`to_source` 为 `app`、`to_online === false` 且 `to_muted` 不为 `true` 时由接入方向厂商通道（APNs、FCM、各手机厂商）发通知，文字可用会话预览口径（text 取前 50 字、image「[图片]」、voice「[语音]」、file「[文件] 文件名」、video「[视频]」、location「[位置]」、custom 取 `desc`），iOS 的 badge 与 Android 厂商角标可直接用 `to_unread_total`。`to_online` 为 true 但 App 已退到后台时系统可能挂起连接，如需更稳可在 App 端结合前后台状态补本地通知。
+**离线推送建议**：`to_source` 为 `app`、`to_online === false` 且 `to_muted` 不为 `true` 时由接入方向厂商通道（APNs、FCM、各手机厂商）发通知，文字可用会话预览口径（text 取前 50 字、image「[图片]」、voice「[语音]」、file「[文件] 文件名」、video「[视频]」、location「[位置]」、user_card「[个人名片] 昵称」、custom 取 `desc`），iOS 的 badge 与 Android 厂商角标可直接用 `to_unread_total`。`to_online` 为 true 但 App 已退到后台时系统可能挂起连接，如需更稳可在 App 端结合前后台状态补本地通知。
 
 **站点开了内置离线推送（§5.20）时不要再自推**，否则同一条消息会弹两次；after_send 照常投递，审核、归档等其他用途不受影响。
 
@@ -1330,7 +1352,8 @@ Laravel 中用 `$request->getContent()` 取原始请求体、`$request->header(.
 
 ### 10.1 发起咨询
 
-客户端调 §5.1 发消息，`to` 填 `"@cs"`，其余字段照常（各种消息类型都可以发，上传的图片、语音、文件、视频同样要带 `ticket`）。坐席也能给用户发文件与视频，收到的形状与普通消息相同。
+客户端调 §5.1 发消息，`to` 填 `"@cs"`，其余字段照常（除个人名片外各种消息类型都可以发，上传的图片、语音、文件、视频同样要带 `ticket`）。坐席也能给用户发文件与视频，收到的形状与普通消息相同。
+**客服会话不支持个人名片**（`user_card`）：用户发给 `@cs` 或 `@cs:<主体标识>` 回 400 `VALIDATION`「客服会话不支持名片」，坐席也发不出；UI 里客服会话不要显示发名片的入口。
 
 - **只能由用户本人从客户端发**（`Authorization: Bearer <用户令牌>`）。服务端代发（§4.5）的 `from` 或 `to` 是 `@cs` 时一律回 `IM_USER_NOT_FOUND`——接入方后端不能冒充客服，也不能替用户发给客服。
 - 发给 `@cs` 的消息同样计入该用户的发消息限速（§9），同样经过 before_send（`data.to` 为 `"@cs"`，可按需放行）。
