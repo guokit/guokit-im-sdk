@@ -7,6 +7,7 @@ import '../chat/chat_page.dart';
 import '../menu/report_sheet.dart';
 import '../scope.dart';
 import '../search/conversation_search_page.dart';
+import '../search/pick_conversation_page.dart';
 import '../widgets/avatar.dart';
 import '../widgets/page_kit.dart';
 import 'friend_settings_page.dart';
@@ -142,6 +143,12 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (friend != null)
+            ListTile(
+              key: const Key('im-card-recommend'),
+              title: Text(s.recommendToFriend),
+              onTap: () => Navigator.pop(ctx, 'recommend'),
+            ),
           ListTile(key: const Key('im-card-block'), title: Text(s.blockUser), onTap: () => Navigator.pop(ctx, 'block')),
           ListTile(key: const Key('im-card-report'), title: Text(s.report), onTap: () => Navigator.pop(ctx, 'report')),
           if (friend != null)
@@ -156,6 +163,8 @@ class _ImUserCardPageState extends State<ImUserCardPage> {
     if (!mounted || choice == null) return;
     final im = _im!;
     switch (choice) {
+      case 'recommend':
+        imPush(context, ImPickConversationPage(userId: widget.userId, name: friendDisplayName(friend!)));
       case 'block':
         if (!await imConfirm(context, title: s.blockUser, content: s.blockConfirm, danger: true)) return;
         await _run(() => im.block(widget.userId));

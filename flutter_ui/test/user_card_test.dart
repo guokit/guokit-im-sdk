@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:guokit_im/guokit_im.dart';
 import 'package:guokit_im_ui/guokit_im_ui.dart';
 import 'package:guokit_im_ui/src/bubbles/message_row.dart';
+import 'package:guokit_im_ui/src/search/pick_conversation_page.dart';
 import 'package:guokit_im_ui/src/search/search_text.dart';
 
 import 'support/fake_im.dart';
@@ -198,5 +199,106 @@ void main() {
 
   test('搜索摘要：user_card 为「[个人名片] 昵称」', () {
     expect(searchSource(_card('u_feng', '冯雪'), const ImUiStrings()), '[个人名片] 冯雪');
+  });
+
+  group('推荐给朋友', () {
+    Map<String, Object?> conv(
+      int id, {
+      String type = 'c2c',
+      String peer = '',
+      String nick = '',
+      Map<String, Object?>? group,
+    }) => {
+      'conversation_id': id,
+      'type': type,
+      'peer': {'user_id': peer, 'nickname': nick, 'avatar_url': ''},
+      'max_seq': 1,
+      'read_seq': 1,
+      'last_msg_at': '2026-12-05 10:00:00',
+      'group': group,
+    };
+
+    FakeServer server(Object? Function(Map<String, dynamic> body) onSend) => FakeServer({
+      'GET /friends': (_) => {
+        'items': [friendJson('u_feng', '冯雪'), friendJson('u9', '林晓')],
+        'next_cursor': '',
+      },
+      'GET /conversations': (_) => {
+        'items': [
+          conv(7, peer: 'u9', nick: '林晓'),
+          conv(8, type: 'group', group: {'group_id': 'g1', 'name': '项目群', 'member_count': 3, 'role': 0, 'quit': false}),
+          conv(9, type: 'group', group: {'group_id': 'g2', 'name': '旧群', 'member_count': 3, 'role': 0, 'quit': true}),
+          conv(10, type: 'service', peer: '@cs', nick: '平台客服'),
+        ],
+        'next_cursor': '',
+      },
+      'POST /messages': (req) => onSend(jsonDecode(req.body) as Map<String, dynamic>),
+    });
+
+    Future<void> openPicker(WidgetTester tester) async {
+      await tester.tap(find.byKey(const Key('im-card-more')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('im-card-recommend')));
+      await tester.pumpAndSettle();
+      await _settle(tester);
+    }
+
+    testWidgets('资料卡更多 → 选择会话（无客服、无已退的群），搜索后选群确认即发，提示「已发送」回到资料卡', (tester) async {
+      Map<String, dynamic>? sent;
+      final im = await loggedInIm(
+        tester,
+        server((body) {
+          sent = body;
+          return {
+            'id': 88,
+            'conversation_id': 8,
+            'seq': 2,
+            'from': 'me',
+            'to': '',
+            'group_id': 'g1',
+            'type': 'user_card',
+            'content': {'user_id': 'u_feng', 'nickname': '冯雪', 'avatar_url': ''},
+            'client_msg_id': body['client_msg_id'],
+            'created_at': '2026-12-06 10:00:00',
+          };
+        }),
+      );
+      await _pump(tester, im, const ImUserCardPage(userId: 'u_feng'));
+      await openPicker(tester);
+      expect(find.text('选择会话'), findsOneWidget);
+      expect(find.byKey(const Key('im-pick-conv-7')), findsOneWidget);
+      expect(find.byKey(const Key('im-pick-conv-8')), findsOneWidget);
+      expect(find.byKey(const Key('im-pick-conv-9')), findsNothing);
+      expect(find.byKey(const Key('im-pick-conv-10')), findsNothing);
+
+      await tester.enterText(find.byKey(const Key('im-search-input')), '项目');
+      await tester.pump();
+      expect(find.byKey(const Key('im-pick-conv-7')), findsNothing);
+      await tester.tap(find.byKey(const Key('im-pick-conv-8')));
+      await tester.pumpAndSettle();
+      expect(find.text('把 冯雪 的名片发给 项目群？'), findsOneWidget);
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      await _settle(tester);
+      expect(sent?['group_id'], 'g1');
+      expect(sent?['type'], 'user_card');
+      expect(sent?['content'], {'user_id': 'u_feng'});
+      expect(find.text('已发送'), findsOneWidget);
+      expect(find.byType(ImPickConversationPage), findsNothing);
+      expect(find.byType(ImUserCardPage), findsOneWidget);
+    });
+
+    testWidgets('被拒时提示原因并留在选择会话页', (tester) async {
+      final im = await loggedInIm(tester, server((_) => imError('IM_MESSAGE_REJECTED', '对方拒收了你的消息')));
+      await _pump(tester, im, const ImUserCardPage(userId: 'u_feng'));
+      await openPicker(tester);
+      await tester.tap(find.byKey(const Key('im-pick-conv-7')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('确定'));
+      await tester.pumpAndSettle();
+      await _settle(tester);
+      expect(find.text('对方拒收了你的消息'), findsOneWidget);
+      expect(find.byType(ImPickConversationPage), findsOneWidget);
+    });
   });
 }
