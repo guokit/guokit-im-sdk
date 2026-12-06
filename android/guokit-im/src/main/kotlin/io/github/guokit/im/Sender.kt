@@ -190,6 +190,10 @@ internal class ImSender(
         return sendNew(to, "location", content, groupId = groupId)
     }
 
+    /** 个人名片只带 `user_id`，昵称头像由服务端补快照（接入文档 §5.1）。 */
+    suspend fun sendUserCard(to: String, userId: String, groupId: String? = null): ImMessage =
+        sendNew(to, "user_card", linkedMapOf("user_id" to userId), groupId = groupId)
+
     /** [data] 必须是 JSON 对象（服务端要求），[desc] 用于会话预览与离线推送文字。 */
     suspend fun sendCustom(to: String, data: Map<String, Any?>, desc: String, groupId: String? = null): ImMessage =
         sendNew(to, "custom", linkedMapOf("data" to data, "desc" to desc), groupId = groupId)

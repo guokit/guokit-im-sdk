@@ -957,9 +957,13 @@ public class GuokitIM internal constructor(
     /**
      * 加好友。status 为 `friend`（已经是或直接成为好友）或 `pending`（已发申请）。
      * 被对方拉黑 IM_BLOCKED、对方不允许加 IM_FRIEND_ADD_DENIED、每天 50 条超出 IM_RATE_LIMITED，都抛 [ImApiError]。
+     *
+     * 从聊天里的个人名片点开加好友时，[cardMessageId] 传那条名片消息的 id：申请会记下推荐人（名片发送者），
+     * 对方关了「允许通过名片添加我」时抛 IM_FRIEND_ADD_DENIED，名片无效（已撤回、不是 [target]、看不到这条）抛 VALIDATION。
+     * 需要 IM 服务端 v1.32.0 及以上。
      */
-    public suspend fun addFriend(target: String, message: String? = null): ImAddFriendResult = call { s ->
-        val r = s.api.addFriend(target, message = message)
+    public suspend fun addFriend(target: String, message: String? = null, cardMessageId: Long? = null): ImAddFriendResult = call { s ->
+        val r = s.api.addFriend(target, message = message, cardMessageId = cardMessageId)
         if (r.status == "friend" && s.friends.used) {
             s.friends.reconcile() // 推送会到，这里兜底
         }
@@ -1008,6 +1012,9 @@ public class GuokitIM internal constructor(
         if (policy < 0 || policy > 2) throw ImArgumentError("policy 只能是 0、1、2：$policy")
         call { s -> s.api.setFriendAddPolicy(policy) }
     }
+
+    /** 是否允许别人凭我的个人名片加我（默认允许）。当前值看 `features()` 的 `addByCard`。需要 IM 服务端 v1.32.0 及以上。 */
+    public suspend fun setFriendAddByCard(allow: Boolean): Unit = call { s -> s.api.setFriendAddByCard(allow) }
 
     // MARK: - 群
     //
@@ -1228,6 +1235,13 @@ public class GuokitIM internal constructor(
         address: String? = null,
         groupId: String? = null,
     ): ImMessage = sender().sendLocation(to, lat, lng, name = name, address = address, groupId = groupId)
+
+    /**
+     * 发个人名片：[userId] 是名片上的人，只能是自己或自己的好友（否则 400 `VALIDATION`）；群里发时 [to] 传空串、带 [groupId]。
+     * 客服会话不支持。昵称头像由服务端补发送那一刻的快照，收到后读 [ImMessage.userCard]。需要 IM 服务端 v1.32.0 及以上。
+     */
+    public suspend fun sendUserCard(to: String, userId: String, groupId: String? = null): ImMessage =
+        sender().sendUserCard(to, userId, groupId = groupId)
 
     /** 发自定义消息。[data] 是 JSON 对象，[desc] 用于会话预览与离线推送文字。 */
     public suspend fun sendCustom(to: String, data: Map<String, Any?>, desc: String, groupId: String? = null): ImMessage =

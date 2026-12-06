@@ -61,7 +61,7 @@ mavenPublishing {
 
     pom {
         name.set("guokit IM Android SDK")
-        description.set("guokit IM 的 Android 原生客户端 SDK：单聊、群聊、七种消息、撤回、已读、会话与未读、多端同步、离线推送。")
+        description.set("guokit IM 的 Android 原生客户端 SDK：单聊、群聊、八种消息、撤回、已读、会话与未读、多端同步、离线推送。")
         inceptionYear.set("2026")
         url.set("https://github.com/guokit/guokit-im-sdk")
         licenses {

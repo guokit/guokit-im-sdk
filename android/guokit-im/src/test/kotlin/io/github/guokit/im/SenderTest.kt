@@ -251,6 +251,19 @@ class SenderTest {
     }
 
     @Test
+    fun `sendUserCard 只发 user_id，单聊与群聊都行；回来的快照能读到名片`() = runBlocking {
+        val m = sender.sendUserCard("u2", "u3")
+        assertEquals(ImMessageStatus.SENT, m.status)
+        assertEquals("user_card", sent.single()["type"])
+        assertEquals("u2", sent.single()["to"])
+        assertEquals(mapOf("user_id" to "u3"), sentContent)
+        assertEquals("u3", m.userCard?.userId)
+        sender.sendUserCard("", "u3", groupId = "G1")
+        assertEquals("G1", sent.last()["group_id"])
+        assertTrue(!sent.last().containsKey("to"))
+    }
+
+    @Test
     fun `sendText 成功只存一条，同条推送再到仍一条`() = runBlocking {
         val m = sender.sendText("u2", "hi")
         assertEquals(ImMessageStatus.SENT, m.status)

@@ -190,7 +190,7 @@ public data class ImMessage(
     /** 是否当前用户发出（含本人在其他设备发出的）。 */
     val isSelf: Boolean,
     /**
-     * `text` / `image` / `voice` / `file` / `video` / `location` / `custom`，已撤回的为 `recalled`（见 [isRecalled]），
+     * `text` / `image` / `voice` / `file` / `video` / `location` / `user_card` / `custom`，已撤回的为 `recalled`（见 [isRecalled]），
      * 群变动为 `group_tip`。保留字符串，服务端将来加类型时不至于解析失败，App 遇到不认识的类型请兜底显示。
      */
     val type: String,
@@ -245,6 +245,18 @@ public data class ImMessage(
      * 不是 custom、没带卡片或卡片缺 `title` 时为 null，调用方退回显示 `desc`（格式由服务端发送时把关）。
      */
     public val card: ImCard? get() = if (type == "custom") ImCard.tryParse(content["data"]) else null
+
+    /**
+     * 个人名片（接入文档 §5.1）：昵称头像是发送那一刻的快照，要最新资料按 `userId` 自己查。
+     * 不是 user_card 或缺 `user_id` 时为 null；本设备刚发、服务端还没确认的只有 `userId`，昵称头像为空串。
+     */
+    public val userCard: ImUserCard?
+        get() {
+            if (type != "user_card") return null
+            val id = content["user_id"] as? String
+            if (id.isNullOrEmpty()) return null
+            return ImUserCard(id, content["nickname"] as? String ?: "", content["avatar_url"] as? String ?: "")
+        }
 
     /** SDK 内部格式（存储层用）：`content` 仍是 Map，`created_at` 为 UTC 毫秒时间戳，`status` 为小写枚举名。键齐全，空值为 null。 */
     public fun toJson(): Map<String, Any?> = mapOf(
@@ -338,6 +350,9 @@ public data class ImMessage(
 
 // MARK: - 业务卡片
 
+/** 个人名片（`ImMessage.userCard`）：发送那一刻的快照，之后对方改资料或注销都不回写。 */
+public data class ImUserCard(val userId: String, val nickname: String = "", val avatarUrl: String = "")
+
 /** 业务卡片 `custom.data.im_card` 的一行关键信息，是发送那一刻的快照。 */
 public data class ImCardField(val label: String, val value: String)
 
@@ -416,7 +431,7 @@ public data class ImMessagePreview(
     val type: String,
     /**
      * 预览文字：text 前 50 字，image `[图片]`，voice `[语音]`，file `[文件] 名字`（共 50 字以内），video `[视频]`，
-     * location `[位置]`，custom 取 `desc`，已撤回 `[消息已撤回]`。
+     * location `[位置]`，user_card `[个人名片] 昵称`（共 50 字以内），custom 取 `desc`，已撤回 `[消息已撤回]`。
      */
     val preview: String,
     val createdAt: Date,
@@ -763,6 +778,8 @@ public data class ImFeatures(
     val friendOnly: Boolean = false,
     /** 本人的加好友方式（不是站点开关，同在 /me 里）：0 需要验证、1 任何人直接加、2 不允许任何人加。 */
     val addPolicy: Int = 0,
+    /** 本人是否允许别人凭个人名片加我（同 [addPolicy]，不是站点开关）；旧版服务端没有，按允许。 */
+    val addByCard: Boolean = true,
 ) {
     public companion object {
         public fun fromServer(json: Map<String, Any?>): ImFeatures {
@@ -775,6 +792,7 @@ public data class ImFeatures(
                 videoMaxMb = J.intOpt(f, "video_max_mb") ?: 0,
                 friendOnly = J.boolOpt(f, "friend_only") ?: false,
                 addPolicy = if (policy in 0..2) policy else 0,
+                addByCard = J.boolOpt(json, "add_by_card") ?: true,
             )
         }
     }
@@ -827,6 +845,10 @@ public data class ImFriendRequest(
     val status: String,
     val createdAt: Date,
     val updatedAt: Date,
+    /** 申请来源：空串未标注、`card` 通过个人名片（v1.32.0 起）。保留字符串，将来可能加取值。 */
+    val source: String = "",
+    /** 推荐人（名片发送者），昵称为当前昵称；没有推荐人或推荐人已注销为 null。 */
+    val referrer: ImFriendReferrer? = null,
 ) {
     public companion object {
         public fun fromServer(json: Map<String, Any?>): ImFriendRequest = ImFriendRequest(
@@ -838,7 +860,17 @@ public data class ImFriendRequest(
             status = J.str(json, "status"),
             createdAt = J.cst(json, "created_at"),
             updatedAt = J.cst(json, "updated_at"),
+            source = J.strOpt(json, "source") ?: "",
+            referrer = J.mapOpt(json, "referrer")?.let { ImFriendReferrer.fromServer(it) },
         )
+    }
+}
+
+/** 好友申请的推荐人（`ImFriendRequest.referrer`）。 */
+public data class ImFriendReferrer(val userId: String, val nickname: String = "") {
+    public companion object {
+        public fun fromServer(json: Map<String, Any?>): ImFriendReferrer =
+            ImFriendReferrer(J.str(json, "user_id"), J.strOpt(json, "nickname") ?: "")
     }
 }
 

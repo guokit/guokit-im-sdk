@@ -501,6 +501,8 @@ class StoreRulesTest {
         assertEquals("[文件] a.pdf", previewOf(msg("file", mapOf("name" to "a.pdf"))))
         assertEquals("[文件] " + "长".repeat(45), previewOf(msg("file", mapOf("name" to long))))
         assertEquals("[视频]", previewOf(msg("video", emptyMap())))
+        assertEquals("[个人名片] 李四", previewOf(msg("user_card", mapOf("user_id" to "u3", "nickname" to "李四"))))
+        assertEquals("[个人名片] " + "长".repeat(43), previewOf(msg("user_card", mapOf("user_id" to "u3", "nickname" to long))))
         // 群变动预览用昵称快照，没有的退回 user_id
         val tip = msg(
             "group_tip",

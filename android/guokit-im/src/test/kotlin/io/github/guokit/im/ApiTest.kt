@@ -112,6 +112,24 @@ class ApiTest {
     }
 
     @Test
+    fun `加好友带名片发 source 与 card_message_id，不带不发；名片开关只发 add_by_card`() = runBlocking {
+        val bodies = Collections.synchronizedList(mutableListOf<Map<String, Any?>>())
+        val api = makeApi { req, body ->
+            bodies += bodyJson(body)
+            val data = if (req.method == "POST") mapOf("status" to "pending", "request_id" to 7L) else emptyMap<String, Any?>()
+            res(mapOf("code" to 0, "message" to "ok", "data" to data))
+        }
+        val r = api.addFriend("u1003", message = "我是张三", cardMessageId = 9001L)
+        assertEquals(7L, r.requestId)
+        assertEquals("card", bodies[0]["source"])
+        assertEquals(9001L, (bodies[0]["card_message_id"] as Number).toLong())
+        api.addFriend("u1003")
+        assertEquals(mapOf("target" to "u1003"), bodies[1])
+        api.setFriendAddByCard(false)
+        assertEquals(mapOf("add_by_card" to false), bodies[2])
+    }
+
+    @Test
     fun `业务失败抛带 code 的 ImApiError`() = runBlocking {
         val api = makeApi { _, body ->
             assertEquals("c1", bodyJson(body)["client_msg_id"])

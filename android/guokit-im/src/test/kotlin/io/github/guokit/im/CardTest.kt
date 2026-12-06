@@ -61,4 +61,37 @@ class CardTest {
             ),
         )
     }
+
+    @Test
+    fun `个人名片：userCard 取快照三键，非名片或缺 user_id 为 null`() {
+        fun msg(type: String, content: Map<String, Any?>) = ImMessage.fromServer(
+            mapOf(
+                "id" to 1L, "conversation_id" to 2L, "seq" to 3L, "from" to "u2", "type" to type,
+                "content" to content, "client_msg_id" to "c1", "created_at" to "2026-12-06 10:00:00",
+            ),
+            me = "u1",
+        )
+        val card = msg("user_card", mapOf("user_id" to "u1003", "nickname" to "李四", "avatar_url" to "https://a/x.png"))
+        assertEquals(ImUserCard("u1003", "李四", "https://a/x.png"), card.userCard)
+        assertNull(msg("text", mapOf("text" to "hi")).userCard)
+        assertNull(msg("user_card", mapOf("nickname" to "李四")).userCard)
+    }
+
+    @Test
+    fun `features 读 add_by_card，缺省按允许；申请带来源与推荐人，缺省为空`() {
+        assertEquals(false, ImFeatures.fromServer(mapOf("add_by_card" to false)).addByCard)
+        assertEquals(true, ImFeatures.fromServer(emptyMap()).addByCard)
+        val base = mapOf(
+            "request_id" to 9L, "user_id" to "u2", "status" to "pending",
+            "created_at" to "2026-12-06 10:00:00", "updated_at" to "2026-12-06 10:00:00",
+        )
+        val r = ImFriendRequest.fromServer(
+            base + mapOf("source" to "card", "referrer" to mapOf("user_id" to "u1002", "nickname" to "李四")),
+        )
+        assertEquals("card", r.source)
+        assertEquals(ImFriendReferrer("u1002", "李四"), r.referrer)
+        val old = ImFriendRequest.fromServer(base)
+        assertEquals("", old.source)
+        assertNull(old.referrer)
+    }
 }

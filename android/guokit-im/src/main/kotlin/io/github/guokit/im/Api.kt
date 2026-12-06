@@ -290,10 +290,14 @@ internal class ImApi(
         return ApiPage(F.list(d, "items").map { ImFriend.fromServer(F.obj(it)) }, F.cursor(d))
     }
 
-    /** `POST /friends`：加好友。status 为 friend 或 pending。 */
-    suspend fun addFriend(target: String, message: String? = null): ApiAddFriend {
+    /** `POST /friends`：加好友。status 为 friend 或 pending。带 [cardMessageId] 时按通过名片加（`source: card`）。 */
+    suspend fun addFriend(target: String, message: String? = null, cardMessageId: Long? = null): ApiAddFriend {
         val body = linkedMapOf<String, Any?>("target" to target)
         if (!message.isNullOrEmpty()) body["message"] = message
+        if (cardMessageId != null) {
+            body["source"] = "card"
+            body["card_message_id"] = cardMessageId
+        }
         val d = F.map(json("POST", "/friends", body = body))
         return ApiAddFriend(J.str(d, "status"), J.longOpt(d, "request_id"))
     }
@@ -342,6 +346,10 @@ internal class ImApi(
 
     suspend fun setFriendAddPolicy(policy: Int) {
         json("PUT", "/me/friend-settings", body = mapOf("add_policy" to policy))
+    }
+
+    suspend fun setFriendAddByCard(allow: Boolean) {
+        json("PUT", "/me/friend-settings", body = mapOf("add_by_card" to allow))
     }
 
     /** `POST /reports`：举报用户。不传的可选项不发。 */

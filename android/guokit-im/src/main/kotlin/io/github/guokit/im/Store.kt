@@ -266,7 +266,8 @@ internal fun clearedConversation(c: ImConversation, clearSeq: Long, cseqAtClear:
 
 /**
  * 会话预览文字，口径同服务端：text 前 50 字，image `[图片]`，voice `[语音]`，
- * file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，custom 取 desc。
+ * file `[文件] 名字`（共 50 字以内），video `[视频]`，location `[位置]`，
+ * user_card `[个人名片] 昵称`（共 50 字以内），custom 取 desc。
  */
 internal fun previewOf(m: ImMessage): String = when (m.type) {
     "text" -> first50(m.content["text"] as? String ?: "")
@@ -276,6 +277,7 @@ internal fun previewOf(m: ImMessage): String = when (m.type) {
     "video" -> "[视频]"
     "recalled" -> "[消息已撤回]"
     "location" -> "[位置]"
+    "user_card" -> first50("[个人名片] ${m.content["nickname"] as? String ?: ""}")
     "custom" -> m.content["desc"] as? String ?: ""
     "group_tip" -> groupTipPreview(m.content)
     else -> ""
