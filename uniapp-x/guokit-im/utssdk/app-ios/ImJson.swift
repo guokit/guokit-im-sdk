@@ -61,7 +61,7 @@ enum ImJsonOut {
 	static func features(_ f: ImFeatures) -> [String: Any] {
 		[
 			"recallMinutes": f.recallMinutes, "readReceipt": f.readReceipt, "fileMaxMb": f.fileMaxMb,
-			"videoMaxMb": f.videoMaxMb, "friendOnly": f.friendOnly, "addPolicy": f.addPolicy,
+			"videoMaxMb": f.videoMaxMb, "friendOnly": f.friendOnly, "addPolicy": f.addPolicy, "addByCard": f.addByCard,
 		]
 	}
 
@@ -78,6 +78,7 @@ enum ImJsonOut {
 		[
 			"requestId": r.requestId, "userId": r.userId, "nickname": r.nickname, "avatarUrl": r.avatarUrl,
 			"message": r.message, "status": r.status, "createdAt": ms(r.createdAt), "updatedAt": ms(r.updatedAt),
+			"source": r.source, "referrer": n(r.referrer.map { ["userId": $0.userId, "nickname": $0.nickname] }),
 		]
 	}
 

@@ -72,7 +72,7 @@ internal object ImJsonOut {
 
     fun features(f: ImFeatures): Map<String, Any?> = mapOf(
         "recallMinutes" to f.recallMinutes, "readReceipt" to f.readReceipt, "fileMaxMb" to f.fileMaxMb,
-        "videoMaxMb" to f.videoMaxMb, "friendOnly" to f.friendOnly, "addPolicy" to f.addPolicy,
+        "videoMaxMb" to f.videoMaxMb, "friendOnly" to f.friendOnly, "addPolicy" to f.addPolicy, "addByCard" to f.addByCard,
     )
 
     fun friend(f: ImFriend): Map<String, Any?> = mapOf(
@@ -85,6 +85,7 @@ internal object ImJsonOut {
     fun friendRequest(r: ImFriendRequest): Map<String, Any?> = mapOf(
         "requestId" to r.requestId, "userId" to r.userId, "nickname" to r.nickname, "avatarUrl" to r.avatarUrl,
         "message" to r.message, "status" to r.status, "createdAt" to r.createdAt.time, "updatedAt" to r.updatedAt.time,
+        "source" to r.source, "referrer" to r.referrer?.let { mapOf("userId" to it.userId, "nickname" to it.nickname) },
     )
 
     fun friendGroup(g: ImFriendGroup): Map<String, Any?> = mapOf("id" to g.id, "name" to g.name, "sort" to g.sort)

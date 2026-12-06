@@ -40,7 +40,7 @@ export type ImMessage = {
 	/** 群消息的群号，单聊、客服为 null。 */
 	groupId : string | null
 	isSelf : boolean
-	/** `text` `image` `voice` `file` `video` `location` `custom` `recalled` `group_tip`，将来可能增加，不认识的请兜底显示。 */
+	/** `text` `image` `voice` `file` `video` `location` `user_card` `custom` `recalled` `group_tip`，将来可能增加，不认识的请兜底显示。 */
 	type : string
 	/** 按 type 的内容，形状见接入文档 §5.1。 */
 	content : UTSJSONObject
@@ -144,6 +144,8 @@ export type ImFeatures = {
 	friendOnly : boolean
 	/** 本人的加好友方式。 */
 	addPolicy : ImFriendAddPolicy
+	/** 本人是否允许别人通过个人名片加我（不是站点开关，同在 /me 里）；旧服务端没有，按 true。 */
+	addByCard : boolean
 }
 
 /** 好友。mutual 为 false 表示对方已单向删了我。 */
@@ -170,6 +172,16 @@ export type ImFriendRequest = {
 	status : ImFriendRequestStatus
 	createdAt : number
 	updatedAt : number
+	/** 申请来源：空串未标注、`card` 通过个人名片。旧服务端恒为空串。 */
+	source : string
+	/** 推荐人（名片发送者，昵称为当前昵称）；没有推荐人或已注销为 null。可显示成「通过 李四 的名片」。 */
+	referrer : ImFriendReferrer | null
+}
+
+/** 好友申请的推荐人（名片发送者）。 */
+export type ImFriendReferrer = {
+	userId : string
+	nickname : string
 }
 
 export type ImFriendGroup = {
@@ -306,6 +318,15 @@ export type ImCard = {
 	mpAppid : string | null
 }
 
+/** 个人名片（`userCardOf`）：发送那一刻的昵称、头像快照，之后对方改资料不回写。 */
+export type ImUserCard = {
+	userId : string
+	/** 没有为空串。 */
+	nickname : string
+	/** 没有为空串。 */
+	avatarUrl : string
+}
+
 /** 要发送的本地文件：`uni.chooseImage` 等给的临时路径（Web 端是 blob 地址）。 */
 export type ImFile = {
 	path : string
@@ -389,6 +410,11 @@ export type ImReportOptions = {
 	detail ?: string | null
 	messageIds ?: number[] | null
 	block ?: boolean | null
+}
+
+export type ImAddFriendOptions = {
+	/** 从聊天里的个人名片加时传那条名片消息的 id，对方的申请里会记推荐人。 */
+	cardMessageId ?: number | null
 }
 
 export type ImSetFriendPatch = {
@@ -560,6 +586,20 @@ export function messageCard(m : ImMessage) : ImCard | null {
 		mpPath: filledString(c, 'mp_path'),
 		mpAppid: filledString(c, 'mp_appid'),
 	} as ImCard
+}
+
+/** 个人名片；不是 user_card 或缺 user_id 为 null。点开名片加好友时把这条消息的 id 作为 addFriend 的 cardMessageId 带上。 */
+export function userCardOf(m : ImMessage) : ImUserCard | null {
+	if (m.type != 'user_card') return null
+	const userId = filledString(m.content, 'user_id')
+	if (userId == null) return null
+	const nickname = filledString(m.content, 'nickname')
+	const avatarUrl = filledString(m.content, 'avatar_url')
+	return {
+		userId: userId,
+		nickname: nickname != null ? nickname : '',
+		avatarUrl: avatarUrl != null ? avatarUrl : '',
+	} as ImUserCard
 }
 
 /** 把推送参数里的值转成字符串：null 为空串，整数不带小数点。 */
@@ -1053,8 +1093,14 @@ export class GuokitIm {
 		}))
 	}
 
-	async addFriend(target : string, message : string = '') : Promise<ImAddFriendResult> {
-		return asObject<ImAddFriendResult>(await this.call('addFriend', { target: target, message: message }))
+	/**
+	 * 加好友。从聊天里的个人名片加时传 opts.cardMessageId（那条名片消息的 id），申请里会记推荐人；
+	 * 名片无效（撤回、不在会话里、不是这个人）抛 ImApiError VALIDATION，对方关了「允许通过名片添加我」抛 IM_FRIEND_ADD_DENIED。
+	 */
+	async addFriend(target : string, message : string = '', opts : ImAddFriendOptions | null = null) : Promise<ImAddFriendResult> {
+		return asObject<ImAddFriendResult>(await this.call('addFriend', {
+			target: target, message: message, cardMessageId: opts != null ? opts.cardMessageId : null,
+		}))
 	}
 
 	async acceptFriend(requestId : number) : Promise<ImFriend> {
@@ -1091,6 +1137,11 @@ export class GuokitIm {
 
 	async setFriendAddPolicy(policy : ImFriendAddPolicy) : Promise<void> {
 		await this.call('setFriendAddPolicy', { policy: policy })
+	}
+
+	/** 允不允许别人通过我的个人名片加我（默认允许）；当前值看 features().addByCard。 */
+	async setFriendAddByCard(allow : boolean) : Promise<void> {
+		await this.call('setFriendAddByCard', { allow: allow })
 	}
 
 	// ---- 群 ----
@@ -1207,6 +1258,12 @@ export class GuokitIm {
 			to: t.to, groupId: t.groupId, lat: lat, lng: lng,
 			name: opts != null ? opts.name : null, address: opts != null ? opts.address : null,
 		}))
+	}
+
+	/** 发个人名片：只能发自己或自己好友的 userId，客服会话不支持。解析收到的名片用 userCardOf(m)。 */
+	async sendUserCard(to : any, userId : string) : Promise<ImMessage> {
+		const t = targetArgs(to)
+		return asMessage(await this.call('sendUserCard', { to: t.to, groupId: t.groupId, userId: userId }))
 	}
 
 	/** 发自定义消息：data 是业务数据（可带 im_card 业务卡片），desc 是会话列表与推送里显示的文字。 */

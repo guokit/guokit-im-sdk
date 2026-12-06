@@ -10,6 +10,7 @@ import io.github.guokit.im.ImCsStatus
 import io.github.guokit.im.ImFeatures
 import io.github.guokit.im.ImFriend
 import io.github.guokit.im.ImFriendGroup
+import io.github.guokit.im.ImFriendReferrer
 import io.github.guokit.im.ImFriendRequest
 import io.github.guokit.im.ImGroup
 import io.github.guokit.im.ImGroupChange
@@ -104,16 +105,28 @@ class ImJsonOutTest {
     @Test
     fun smallModels() {
         assertEquals(
-            setOf("recallMinutes", "readReceipt", "fileMaxMb", "videoMaxMb", "friendOnly", "addPolicy"),
+            setOf("recallMinutes", "readReceipt", "fileMaxMb", "videoMaxMb", "friendOnly", "addPolicy", "addByCard"),
             ImJsonOut.features(ImFeatures(2, true)).keys,
         )
+        assertEquals(true, ImJsonOut.features(ImFeatures(2, true))["addByCard"])
+        assertEquals(false, ImJsonOut.features(ImFeatures(2, true, addByCard = false))["addByCard"])
         val f = ImJsonOut.friend(ImFriend("u2", groupIds = listOf(1L)))
         assertEquals(setOf("userId", "nickname", "avatarUrl", "remark", "groupIds", "mutual", "createdAt"), f.keys)
         assertEquals(0L, f["createdAt"])
+        val plain = ImJsonOut.friendRequest(ImFriendRequest(1, "u2", "", "", "", "pending", t0, t0))
         assertEquals(
-            setOf("requestId", "userId", "nickname", "avatarUrl", "message", "status", "createdAt", "updatedAt"),
-            ImJsonOut.friendRequest(ImFriendRequest(1, "u2", "", "", "", "pending", t0, t0)).keys,
+            setOf("requestId", "userId", "nickname", "avatarUrl", "message", "status", "createdAt", "updatedAt", "source", "referrer"),
+            plain.keys,
         )
+        assertEquals("", plain["source"])
+        assertNull(plain["referrer"])
+        // 编码后 referrer 的 null 要保留键
+        assertEquals(true, JSONObject(ImJsonOut.encode(plain)).isNull("referrer"))
+        val viaCard = ImJsonOut.friendRequest(
+            ImFriendRequest(2, "u3", "", "", "", "pending", t0, t0, source = "card", referrer = ImFriendReferrer("u1", "张三")),
+        )
+        assertEquals("card", viaCard["source"])
+        assertEquals(mapOf("userId" to "u1", "nickname" to "张三"), viaCard["referrer"])
         assertEquals(setOf("id", "name", "sort"), ImJsonOut.friendGroup(ImFriendGroup(1, "a", 0)).keys)
         assertEquals(
             setOf(

@@ -37,7 +37,7 @@
  * | blocks | offset, limit |
  * | report | target, reason, detail, messageIds, block |
  * | friendRequests | box（in / out）, cursor, limit |
- * | addFriend | target, message |
+ * | addFriend | target, message, cardMessageId（名片消息 id，不是从名片加为 null） |
  * | acceptFriend / rejectFriend | requestId |
  * | deleteFriend | target |
  * | setFriend | target, remark, groupIds |
@@ -45,6 +45,7 @@
  * | updateFriendGroup | id, name, sort |
  * | deleteFriendGroup | id |
  * | setFriendAddPolicy | policy |
+ * | setFriendAddByCard | allow |
  * | createGroup | name, avatarUrl, members |
  * | updateGroup | groupId, name, avatarUrl, notice, muteAll, inviteAdminOnly |
  * | groupMembers | groupId, cursor, limit |
@@ -60,6 +61,7 @@
  * | sendFile | to, groupId, file, name |
  * | sendVideo | to, groupId, file, durationMs, width, height, cover（{ path } 或 null） |
  * | sendLocation | to, groupId, lat, lng, name, address |
+ * | sendUserCard | to, groupId, userId |
  * | sendCustom | to, groupId, data, desc |
  *
  * 发送类方法：单聊 to 是对方、groupId 为 null；群 to 是空串、groupId 是群号。

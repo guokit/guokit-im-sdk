@@ -187,7 +187,7 @@ public class GuokitImBridge {
 			let r = try await im.friendRequests(box: a.strOpt("box") ?? "in", cursor: a.strOpt("cursor"), limit: a.intOpt("limit"))
 			return ["items": r.items.map { ImJsonOut.friendRequest($0) }, "nextCursor": n(r.nextCursor)]
 		case "addFriend":
-			let r = try await im.addFriend(try a.str("target"), message: a.strOpt("message"))
+			let r = try await im.addFriend(try a.str("target"), message: a.strOpt("message"), cardMessageId: a.intOpt("cardMessageId"))
 			return ["status": r.status, "requestId": n(r.requestId)]
 		case "acceptFriend": return ImJsonOut.friend(try await im.acceptFriend(try a.int("requestId")))
 		case "rejectFriend": try await im.rejectFriend(try a.int("requestId"))
@@ -200,6 +200,9 @@ public class GuokitImBridge {
 			return ImJsonOut.friendGroup(try await im.updateFriendGroup(try a.int("id"), name: a.strOpt("name"), sort: a.intOpt("sort")))
 		case "deleteFriendGroup": try await im.deleteFriendGroup(try a.int("id"))
 		case "setFriendAddPolicy": try await im.setFriendAddPolicy(try a.int("policy"))
+		case "setFriendAddByCard":
+			guard let allow = a.boolOpt("allow") else { throw ImArgumentError("缺少参数 allow") }
+			try await im.setFriendAddByCard(allow)
 
 		case "createGroup":
 			let r = try await im.createGroup(name: a.strOpt("name"), avatarUrl: a.strOpt("avatarUrl"), members: a.strs("members") ?? [])
@@ -252,6 +255,8 @@ public class GuokitImBridge {
 			return ImJsonOut.message(try await im.sendLocation(
 				to: try a.str("to"), lat: try a.double("lat"), lng: try a.double("lng"), name: a.strOpt("name"),
 				address: a.strOpt("address"), groupId: a.strOpt("groupId")))
+		case "sendUserCard":
+			return ImJsonOut.message(try await im.sendUserCard(to: try a.str("to"), userId: try a.str("userId"), groupId: a.strOpt("groupId")))
 		case "sendCustom":
 			let data = JSONValue(any: a.object("data") ?? [:]).objectValue ?? [:]
 			return ImJsonOut.message(try await im.sendCustom(to: try a.str("to"), data: data, desc: try a.str("desc"), groupId: a.strOpt("groupId")))

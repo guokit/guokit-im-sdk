@@ -1,6 +1,6 @@
 {
 	"minSdkVersion": "24",
 	"dependencies": [
-		"io.github.guokit:guokit-im:0.22.0"
+		"io.github.guokit:guokit-im:0.30.0"
 	]
 }

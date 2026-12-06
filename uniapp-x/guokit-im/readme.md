@@ -117,6 +117,21 @@ const url = await im.imageUrl(m)                     // 收到的图片取可用
 
 发送成功前不要删临时文件。撤回、语音、文件与视频的限制、站点开关（`features()`）、已读显示、客服、好友、群聊等用法与 JS SDK 一致，见 [JS SDK README](https://github.com/guokit/guokit-im-sdk/blob/main/js/README.md)。
 
+## 个人名片
+
+需要 IM 服务端 v1.32.0 及以上。只能发自己或自己好友的名片，客服会话不支持：
+
+```ts
+await im.sendUserCard('u1002', 'u1003')                         // 把 u1003 的名片发给 u1002；群里传 { groupId } as ImGroupTarget
+const card = userCardOf(m)                                       // 不是名片为 null；昵称、头像是发送那一刻的快照
+if (card != null && m.id != null) {
+	await im.addFriend(card.userId, '', { cardMessageId: m.id } as ImAddFriendOptions)  // 对方的申请里显示推荐人
+}
+await im.setFriendAddByCard(false)                               // 不允许别人通过名片加我；当前值看 features().addByCard
+```
+
+收到的好友申请 `ImFriendRequest` 多了 `source`（空串或 `card`）与 `referrer`（`{ userId, nickname }`，没有为 null），可显示成「通过 张三 的名片」。
+
 ## 与 JS SDK 的差异
 
 | 项 | JS SDK | 本插件 |
@@ -132,7 +147,7 @@ const url = await im.imageUrl(m)                     // 收到的图片取可用
 | 离线推送 | 不支持 | App 端支持，见下节；Web / 小程序调用 reject |
 | 推送参数解析 | — | `parsePushPayload(extras)` |
 
-错误类与 JS SDK 一致：`ImApiError`（`code`、`message`、`httpStatus`，及 `isTokenInvalid` / `isNetwork` / `isTemporary`）与 `ImKickedOutError`；其余（未登录、参数错、本地存储出错）是普通 `Error`。工具函数 `csServiceId`、`csUserId`、`messageCard`、`reportReasons` 同 JS SDK。
+错误类与 JS SDK 一致：`ImApiError`（`code`、`message`、`httpStatus`，及 `isTokenInvalid` / `isNetwork` / `isTemporary`）与 `ImKickedOutError`；其余（未登录、参数错、本地存储出错）是普通 `Error`。工具函数 `csServiceId`、`csUserId`、`messageCard`、`userCardOf`、`reportReasons` 同 JS SDK。
 
 ## 离线推送（App 端）
 

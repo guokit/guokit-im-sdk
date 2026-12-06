@@ -63,13 +63,23 @@ final class ImJsonOutTests: XCTestCase {
 
 	func testSmallModels() {
 		XCTAssertEqual(keys(ImJsonOut.features(ImFeatures(recallMinutes: 2, readReceipt: true))),
-			["recallMinutes", "readReceipt", "fileMaxMb", "videoMaxMb", "friendOnly", "addPolicy"])
+			["recallMinutes", "readReceipt", "fileMaxMb", "videoMaxMb", "friendOnly", "addPolicy", "addByCard"])
+		XCTAssertEqual(ImJsonOut.features(ImFeatures(recallMinutes: 2, readReceipt: true))["addByCard"] as? Bool, true)
+		XCTAssertEqual(ImJsonOut.features(ImFeatures(recallMinutes: 2, readReceipt: true, addByCard: false))["addByCard"] as? Bool, false)
 		let f = ImJsonOut.friend(ImFriend(userId: "u2", groupIds: [1]))
 		XCTAssertEqual(keys(f), ["userId", "nickname", "avatarUrl", "remark", "groupIds", "mutual", "createdAt"])
 		XCTAssertEqual(f["createdAt"] as? Int, 0)
-		XCTAssertEqual(keys(ImJsonOut.friendRequest(ImFriendRequest(
-			requestId: 1, userId: "u2", nickname: "", avatarUrl: "", message: "", status: "pending", createdAt: t0, updatedAt: t0))),
-			["requestId", "userId", "nickname", "avatarUrl", "message", "status", "createdAt", "updatedAt"])
+		let plain = ImJsonOut.friendRequest(ImFriendRequest(
+			requestId: 1, userId: "u2", nickname: "", avatarUrl: "", message: "", status: "pending", createdAt: t0, updatedAt: t0))
+		XCTAssertEqual(keys(plain),
+			["requestId", "userId", "nickname", "avatarUrl", "message", "status", "createdAt", "updatedAt", "source", "referrer"])
+		XCTAssertEqual(plain["source"] as? String, "")
+		XCTAssertTrue(plain["referrer"] is NSNull)
+		let viaCard = ImJsonOut.friendRequest(ImFriendRequest(
+			requestId: 2, userId: "u3", nickname: "", avatarUrl: "", message: "", status: "pending", createdAt: t0, updatedAt: t0,
+			source: "card", referrer: ImFriendReferrer(userId: "u1", nickname: "张三")))
+		XCTAssertEqual(viaCard["source"] as? String, "card")
+		XCTAssertEqual(viaCard["referrer"] as? [String: String], ["userId": "u1", "nickname": "张三"])
 		XCTAssertEqual(keys(ImJsonOut.friendGroup(ImFriendGroup(id: 1, name: "a", sort: 0))), ["id", "name", "sort"])
 		XCTAssertEqual(keys(ImJsonOut.group(ImGroup(
 			groupId: "g1", conversationId: 4, name: "", avatarUrl: "", ownerId: "u1", notice: "", noticeBy: "",

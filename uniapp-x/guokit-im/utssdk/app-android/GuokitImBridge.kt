@@ -193,7 +193,7 @@ class GuokitImBridge(context: Context, configJson: String) {
                 return mapOf("items" to r.items.map { ImJsonOut.friendRequest(it) }, "nextCursor" to r.nextCursor)
             }
             "addFriend" -> {
-                val r = im.addFriend(a.str("target"), a.strOpt("message"))
+                val r = im.addFriend(a.str("target"), a.strOpt("message"), a.longOpt("cardMessageId"))
                 return mapOf("status" to r.status, "requestId" to r.requestId)
             }
             "acceptFriend" -> return ImJsonOut.friend(im.acceptFriend(a.long("requestId")))
@@ -205,6 +205,7 @@ class GuokitImBridge(context: Context, configJson: String) {
             "updateFriendGroup" -> return ImJsonOut.friendGroup(im.updateFriendGroup(a.long("id"), a.strOpt("name"), a.intOpt("sort")))
             "deleteFriendGroup" -> im.deleteFriendGroup(a.long("id"))
             "setFriendAddPolicy" -> im.setFriendAddPolicy(a.int("policy"))
+            "setFriendAddByCard" -> im.setFriendAddByCard(a.boolOpt("allow") ?: throw ImArgumentError("缺少参数 allow"))
 
             "createGroup" -> {
                 val r = im.createGroup(a.strOpt("name"), a.strOpt("avatarUrl"), a.strs("members") ?: emptyList())
@@ -258,6 +259,7 @@ class GuokitImBridge(context: Context, configJson: String) {
             "sendLocation" -> return ImJsonOut.message(
                 im.sendLocation(a.str("to"), a.double("lat"), a.double("lng"), a.strOpt("name"), a.strOpt("address"), a.strOpt("groupId")),
             )
+            "sendUserCard" -> return ImJsonOut.message(im.sendUserCard(a.str("to"), a.str("userId"), a.strOpt("groupId")))
             "sendCustom" -> return ImJsonOut.message(im.sendCustom(a.str("to"), a.obj("data") ?: emptyMap(), a.str("desc"), a.strOpt("groupId")))
             "resend" -> return ImJsonOut.message(im.resend(a.message("message")))
             "imageUrl" -> return im.imageUrl(a.message("message"))
