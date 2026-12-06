@@ -147,3 +147,11 @@ test('清空推送晚于新消息推送到达，不吞新消息的未读；清�
   s.clearMessages(1, 4)
   expect(s.conversation(1)).toMatchObject({ readCseq: 4, unread: 0 })
 })
+
+test('messages(afterSeq)：取之后最早的一段、升序；与 beforeSeq 互斥', () => {
+  s.upsertConversations([conv({ max_seq: 5 })])
+  for (const n of [1, 2, 3, 4, 5]) s.upsertMessage(msg(n))
+  expect(s.messages(1, 2, undefined, 2).map(m => m.seq)).toEqual([3, 4])
+  expect(s.messages(1, 2, 4).map(m => m.seq)).toEqual([2, 3])
+  expect(() => s.messages(1, 2, 4, 1)).toThrow(TypeError)
+})

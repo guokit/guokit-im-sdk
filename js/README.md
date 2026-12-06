@@ -133,7 +133,7 @@ for (const { conversation, message } of items) render(conversation, message)    
 const more = nextCursor ? await im.searchMessages('周五', { conversationId: conv.id, cursor: nextCursor }) : null
 ```
 
-点结果跳到上下文用 `messages(id, { before: message })`。
+点结果跳到上下文用 `messages(id, { before: message })` 往前、`messages(id, { after: message })` 往后（0.29.0 起；after 返回空表示已到最新，before 与 after 同传或 after 是未确认消息同步抛 `TypeError`）。
 
 ### 查人（添加朋友）
 

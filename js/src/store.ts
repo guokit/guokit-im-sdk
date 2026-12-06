@@ -227,12 +227,17 @@ export class Store {
     return l === undefined ? null : this.msgs.get(l)!
   }
 
-  /** 已确认消息：`seq < beforeSeq` 的最近 limit 条，按 seq 升序。 */
-  messages(id: number, limit: number, beforeSeq?: number): ImMessage[] {
+  /**
+   * 已确认消息，按 seq 升序：默认取 `seq < beforeSeq` 的最近 limit 条；传 afterSeq 时取 `seq > afterSeq` 的**最早** limit 条。
+   * 两者只能传一个。
+   */
+  messages(id: number, limit: number, beforeSeq?: number, afterSeq?: number): ImMessage[] {
+    if (beforeSeq !== undefined && afterSeq !== undefined) throw new TypeError('beforeSeq 与 afterSeq 只能传一个')
     const list = [...this.msgs.values()]
-      .filter(m => m.conversationId === id && m.seq !== null && (beforeSeq === undefined || m.seq < beforeSeq))
+      .filter(m => m.conversationId === id && m.seq !== null
+        && (beforeSeq === undefined || m.seq < beforeSeq) && (afterSeq === undefined || m.seq > afterSeq))
       .sort((a, b) => a.seq! - b.seq!)
-    return list.slice(Math.max(0, list.length - limit))
+    return afterSeq === undefined ? list.slice(Math.max(0, list.length - limit)) : list.slice(0, limit)
   }
 
   /** 发给 peerId 的未确认消息，按插入顺序。首条发成功前还没有会话 id，所以按对方查。 */

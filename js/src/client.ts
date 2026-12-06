@@ -276,9 +276,17 @@ export class GuokitIm {
 
   /**
    * 按 seq 升序的一页，本地优先，不连续或不足时从服务端补。
-   * 不传 before（或给未确认消息）是最新一页，末尾附上未确认消息；传了是更早的，不含未确认消息。
+   * 不传 before / after（或 before 给未确认消息）是最新一页，末尾附上未确认消息；传了 before 是更早的，不含未确认消息。
+   * 传 after 是这条之后**最早**的一页（不含未确认消息），配合 searchMessages 的命中往后翻；返回空表示已到最新。
+   * before 与 after 同传、after 是未确认消息（seq 为 null）同步抛 TypeError。
    */
-  async messages(conversationId: number, opts: { before?: ImMessage | null; limit?: number } = {}): Promise<ImMessage[]> {
+  messages(conversationId: number, opts: { before?: ImMessage | null; after?: ImMessage | null; limit?: number } = {}): Promise<ImMessage[]> {
+    if (opts.before && opts.after) throw new TypeError('before 与 after 只能传一个')
+    if (opts.after && opts.after.seq === null) throw new TypeError('after 不能是未确认的消息')
+    return this.messagesImpl(conversationId, opts)
+  }
+
+  private async messagesImpl(conversationId: number, opts: { before?: ImMessage | null; after?: ImMessage | null; limit?: number }): Promise<ImMessage[]> {
     const s = this.session()
     const limit = opts.limit ?? 30
     return this.run(s, async () => {
@@ -286,6 +294,15 @@ export class GuokitIm {
       const conv = store.conversation(conversationId)
       const firstSeq = (conv?.clearSeq ?? 0) + 1 // 清空后能看到的第一条
       const beforeSeq = opts.before?.seq
+
+      if (opts.after) {
+        // 本地从 start+1 起连续满一页才直接用；不凭本地 maxSeq 判「到最新」（可能是旧值），以服务端返回空为准。
+        const start = Math.max(opts.after.seq!, firstSeq - 1)
+        const local = store.messages(conversationId, limit, undefined, start)
+        if (local.length >= limit && local[0].seq === start + 1 && isComplete(local, limit, firstSeq)) return local
+        sync.ingest(conversationId, (await api.messages(conversationId, { afterSeq: start, limit })).items, false)
+        return store.messages(conversationId, limit, undefined, start)
+      }
 
       if (beforeSeq) {
         if (beforeSeq <= firstSeq) return []
@@ -327,7 +344,7 @@ export class GuokitIm {
   /**
    * 按关键词搜本人能看到的消息：文字、文件名、位置的地点名与地址、custom 的 desc（接入文档 §5.19）。新的在前；
    * 传 conversationId 只搜这个会话。翻页把上次的 nextCursor 传回来。撤回的、清空前的不会出现。
-   * **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 messages(id, { before: message })。
+   * **结果不写进本地消息库**（中间缺着的消息会打乱补拉起点）；点结果跳上下文用 messages(id, { before: message }) 与 messages(id, { after: message })。
    */
   searchMessages(keyword: string, opts: { conversationId?: number; cursor?: string | null; limit?: number } = {}): Promise<ImSearchResult> {
     const s = this.session()

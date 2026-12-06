@@ -277,3 +277,23 @@ test('本地缓存：重新登录先出上次的列表再连；cache:false 不�
   await flush()
   expect(disk.data.size).toBe(0)
 })
+
+test('messages(after)：本地缺口时按 after_seq 拉并入库，本地连续满页不发请求；参数错误同步抛', async () => {
+  p.routes['GET /conversations'] = () => ok({ items: [convRaw({ max_seq: 40 })], next_cursor: '' })
+  await im.login('u1')
+  await flush()
+  const raw = (seq: number) => ({ id: seq, conversation_id: 1, seq, from: 'u2', type: 'text', content: { text: 'x' }, client_msg_id: 'c' + seq, created_at: at })
+  p.routes['GET /conversations/1/messages'] = () => ok({ items: [raw(10)], has_more: false })
+  const [anchor] = await im.messages(1, { before: { seq: 11 } as never }) // 搜索命中那条，先作为上一页拉进本地
+  const range = (a: number, b: number) => Array.from({ length: b - a + 1 }, (_, i) => raw(a + i))
+  p.routes['GET /conversations/1/messages'] = (r) => {
+    expect(r.url).toContain('after_seq=10')
+    return ok({ items: range(11, 13), has_more: false })
+  }
+  expect((await im.messages(1, { after: anchor, limit: 3 })).map(m => m.seq)).toEqual([11, 12, 13])
+  const before = p.requests.length
+  expect((await im.messages(1, { after: anchor, limit: 3 })).map(m => m.seq)).toEqual([11, 12, 13])
+  expect(p.requests.length).toBe(before)
+  expect(() => im.messages(1, { after: anchor, before: anchor })).toThrow(TypeError)
+  expect(() => im.messages(1, { after: { ...anchor, seq: null } })).toThrow(TypeError)
+})
