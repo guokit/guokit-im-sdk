@@ -1,6 +1,6 @@
 # guokit IM
 
-> guokit IM（果壳软件）是可私有部署的即时通讯服务：单聊、七种消息（文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 自定义，自定义可带标准业务卡片 im_card）、撤回、对方已读、正在输入、会话与未读、多端同步、黑名单、举报、好友、群聊（≤500 人）、消息搜索、内置离线推送（阿里云移动推送聚合 APNs 与各手机厂商通道，Flutter、iOS 与 Android 原生 App、uni-app x 插件的 App 端）、发送前 / 发送后回调、平台客服。接入方后端用 API Key 调服务端接口，客户端上行走 HTTP、经 WebSocket（Centrifuge 协议）收推送。
+> guokit IM（果壳软件）是可私有部署的即时通讯服务：单聊、八种消息（文本 / 图片 / 语音 / 文件 / 视频 / 位置 / 个人名片 / 自定义，自定义可带标准业务卡片 im_card）、撤回、对方已读、正在输入、会话与未读、多端同步、黑名单、举报、好友（可通过聊天里的个人名片添加，申请显示推荐人）、群聊（≤500 人）、消息搜索、内置离线推送（阿里云移动推送聚合 APNs 与各手机厂商通道，Flutter、iOS 与 Android 原生 App、uni-app x 插件的 App 端）、发送前 / 发送后回调、平台客服。接入方后端用 API Key 调服务端接口，客户端上行走 HTTP、经 WebSocket（Centrifuge 协议）收推送。
 
 写对接代码前请先读 Agent Skill 的易错点清单，再按需查接口文档与 OpenAPI 规范。
 
@@ -25,4 +25,4 @@
 
 - [SKILL.md](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/SKILL.md)：接入清单与易错点
 - [服务端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/server.md)：签令牌、黑名单同步、回调验签（PHP / Go / Node / Java）
-- [客户端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/client.md)：长连接、断线对账、去重、发送重试、图片与附件（Dart / TypeScript）
+- [客户端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/client.md)：长连接、断线对账、去重、发送重试、图片与附件、个人名片与通过名片加好友（Dart / TypeScript）

@@ -4,7 +4,7 @@ guokit IM 的 iOS 原生（Swift）客户端：替你处理令牌续期、断线
 能力与 Flutter `guokit_im` 0.20.0 对齐，对外只暴露 Swift 自带的 `AsyncStream`，不绑定任何状态管理库。
 
 - 本地缓存用 SQLite（每个用户一个库文件，在 `Application Support/guokit_im_<userId>.db`）。
-- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；消息搜索需要 ≥ v1.27.0；离线推送需要 ≥ v1.29.0。
+- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；消息搜索需要 ≥ v1.27.0；离线推送需要 ≥ v1.29.0；个人名片与通过名片加好友需要 ≥ v1.32.0。
 
 ## 要求
 
@@ -12,13 +12,13 @@ iOS 15+，Xcode 16+，用 Swift Package Manager 接入（不提供 CocoaPods）�
 
 ## 安装
 
-Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.25.2，勾选 `GuokitIM`。
+Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.30.0，勾选 `GuokitIM`。
 
 或在 `Package.swift` 里：
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.25.2"),
+    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.30.0"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [

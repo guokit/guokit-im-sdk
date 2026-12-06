@@ -64,6 +64,8 @@ HTTP 前缀 `https://<IM 域名>/api/im/v1`，请求头 `Authorization: Bearer <
 
 视频：`features.video_max_mb` 大于 0 才显示入口。先转成 H.264 的 MP4，`POST /upload` 带 `kind=video`（只收 mp4 / mov）→ 发 `{"type":"video","content":{"attachment_id":…,"ticket":"…","duration":12,"width":1080,"height":1920}}`（1–3600 的整数秒）。封面可选：另传一张图片，多带 `cover_attachment_id` 与 `cover_ticket`，没有就不带这两个键（不要写 null）。收到的 content 为 `{attachment_id, duration, width, height, size, mime, cover_attachment_id, url, cover_url}`，没有封面时 `cover_url` 为空串。放不了的（多为 HEVC）给下载链接。会话预览 `[视频]`。
 
+个人名片（服务端 ≥ v1.32.0）：发 `{"type":"user_card","content":{"user_id":"u1003"}}`，只带 `user_id`，其余键丢弃；服务端补发送那一刻的快照，收到的 content 为 `{user_id, nickname, avatar_url}`，之后对方改资料或注销不刷新，要最新资料按 `user_id` 自己查。只能发自己或自己好友的名片（否则 `VALIDATION`「只能发自己或好友的名片」），对方不存在或已注销回 `IM_USER_NOT_FOUND`；客服会话不支持。会话预览 `[个人名片] 昵称`。SDK：JS / uni-app x `sendUserCard(to, userId)` + `userCardOf(m)`（`to` 群聊传 `{ groupId }`），Flutter `sendUserCard(to, userId, {groupId})` + `msg.userCard`，iOS `sendUserCard(to:userId:groupId:)`、Android `sendUserCard(to, userId, groupId)` + `message.userCard`。旧版本客户端收到会当作不认识的类型。
+
 上传文件、视频把超时放宽到几分钟；传好的 `attachment_id` 与 `ticket` 可以反复用，发消息失败重试时不要再传。
 
 撤回：`GET /me` 的 `features.recall_minutes` 大于 0 且在时限内才显示「撤回」，调 `POST /messages/{id}/recall`，`IM_RECALL_NOT_ALLOWED` 直接显示 `message`。已读：`features.read_receipt` 为真时，自己发的 `seq <= peer_read_seq`（会话列表项）的消息显示「已读」。
@@ -226,6 +228,8 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 - 好友没有增量接口：每次 connected 后（用到好友的才需要）全量翻 `/friends`（每页 500）整份覆盖，并按它回写会话的 `peer.remark`；`friend_changed` 推送只是加速。JS / Flutter SDK 的 `friends()` 已这样做，且只放内存
 - 站点开了「只允许好友互发」（`/me` 的 `features.friend_only`）时，给不互为好友的人发消息回 `IM_NOT_FRIEND`，按被拒收处理、提示先加好友；客服会话不受限
 - 每天新发申请 50 条（`IM_RATE_LIMITED`），对方设了不允许加回 `IM_FRIEND_ADD_DENIED`，被拉黑回 `IM_BLOCKED`
+- **通过名片加好友**（服务端 ≥ v1.32.0）：从聊天里的名片点开加好友时多带 `source: "card"` 与 `card_message_id`（那条名片消息的 `id`），对方的申请列表项多出 `source: "card"` 与 `referrer: {user_id, nickname}`（推荐人 = 名片发送者，已注销的不出这个键），可显示成「通过 张三 的名片」。名片撤回了、不是这个人、不在本人能看到的范围都回 `VALIDATION`「名片无效」。SDK：JS / uni-app x `addFriend(target, message, { cardMessageId })`，Flutter `addFriend(target, {message, cardMessageId})`，iOS `addFriend(_:message:cardMessageId:)`，Android `addFriend(target, message, cardMessageId)`（Long）；申请模型的 `source`、`referrer`
+- 「允许通过名片添加我」开关默认开：`PUT /me/friend-settings {add_by_card}`（与 `add_policy` 都可选、至少传一个），当前值在 `GET /me` 的 `add_by_card`。关了之后别人凭名片加我回 `IM_FRIEND_ADD_DENIED`（不区分是哪个开关拦的）；对方还留着我、对方也申请过我两种情况照旧直接成为好友。SDK 是 `setFriendAddByCard(allow)`，当前值 `features().addByCard`（旧服务端缺省 true）
 
 ## 10. 群聊
 
@@ -242,7 +246,7 @@ async function api<T>(method: string, path: string, body?: unknown): Promise<T> 
 
 需要服务端 ≥ v1.27.0，接入文档 §5.19。`GET /messages/search?keyword=&conversation_id=&cursor=&limit=`，SDK 是 `searchMessages`。
 
-- 可搜文字正文、文件名、位置的地点名与地址、custom 的 `desc`（想让业务消息被搜到就把可读文字写进 `desc`）；图片、语音、视频、群变动不搜
+- 可搜文字正文、文件名、位置的地点名与地址、个人名片的昵称（服务端 ≥ v1.32.0）、custom 的 `desc`（想让业务消息被搜到就把可读文字写进 `desc`）；图片、语音、视频、群变动不搜
 - 口径同拉消息：清空 / 删除前的、进群前与退群后的搜不到，撤回的不出现；不返回总数，`next_cursor` 为空即没有更多
 - **结果不要写进本地消息缓存**：中间缺着的消息会让「本地补拉到哪」的判断出错；跳上下文用 `before_seq` / `after_seq` 以命中那条的 `seq` 为界拉
 - 单独限速 10 秒 20 次，做「边输边搜」要自己防抖

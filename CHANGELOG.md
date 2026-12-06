@@ -2,6 +2,36 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.30.0 — 2026-12-06
+
+个人名片：聊天里把自己或好友的名片发出去，对方点开看资料、加好友；通过名片加的好友，对方的申请里显示推荐人；新增隐私开关「允许通过名片添加我」。消息搜索能按名片上的昵称搜到名片。**需要服务端 v1.32.0**（旧服务端拒收名片消息，名片来源与名片开关也不生效）。JS、Flutter、iOS、Android、uni-app x 插件、Flutter UI 组件、React UI 组件统一升到 0.30.0；PHP 本版无改动、不重发（仍是透传，收发名片不用升级）。旧版本 UI 收到名片显示「暂不支持的消息」。
+
+- **JS** `@guokit-dev/im` 0.30.0：
+  - 发名片 `sendUserCard(to, userId)`：只能发自己或自己好友的名片，否则消息是 `rejected`（`VALIDATION`）；客服会话不支持。昵称、头像由服务端补成发送那一刻的快照，之后对方改资料不跟着变
+  - 读名片用导出函数 `userCardOf(m)`，返回 `ImUserCard`（`userId`、`nickname`、`avatarUrl`），不是名片为 null；会话预览「[个人名片] 昵称」；发送中的名片关掉页面后再打开仍在，可以重发
+  - 加好友 `addFriend(target, message, { cardMessageId })`：从聊天里的名片点开加时传那条名片消息的 id，对方的申请里会记下推荐人；名片已撤回、不是这个人、不在本人能看到的范围时抛 `VALIDATION`
+  - 好友申请 `ImFriendRequest` 多了 `source`（`'card'` 表示通过名片）与 `referrer`（推荐人，可能为 null）
+  - 「允许通过名片添加我」：`setFriendAddByCard(allow)`，当前值 `features().addByCard`（旧服务端按 true）；关掉后别人凭名片加我会被拒（`IM_FRIEND_ADD_DENIED`）
+- **Flutter** `guokit_im` 0.30.0：同 JS——`sendUserCard(to, userId, {groupId})`、`ImMessage.userCard`（`ImUserCard?`）、`addFriend(target, {message, cardMessageId})`、`ImFriendRequest.source` / `referrer`（`ImFriendReferrer`）、`ImFeatures.addByCard` 与 `setFriendAddByCard(bool)`；本地预览「[个人名片] 昵称」
+- **iOS** `GuokitIM` 0.30.0（含 podspec）：`sendUserCard(to:userId:groupId:)`、`ImMessage.userCard`、`addFriend(_:message:cardMessageId:)`、`ImFriendRequest.source` / `referrer`、`ImFeatures.addByCard` 与 `setFriendAddByCard(_:)`；本地预览「[个人名片] 昵称」
+- **Android** `io.github.guokit:guokit-im` 0.30.0：`sendUserCard(to, userId, groupId)`、`ImMessage.userCard`、`addFriend(target, message, cardMessageId)`（id 为 Long）、`ImFriendRequest.source` / `referrer`、`ImFeatures.addByCard` 与 `setFriendAddByCard(allow)`；本地预览「[个人名片] 昵称」
+- **uni-app x** 插件 `guokit-im` 0.30.0：`sendUserCard(to, userId)`、工具函数 `userCardOf(m)`、`addFriend(target, message, { cardMessageId })`、申请的 `source` / `referrer`、`features().addByCard` 与 `setFriendAddByCard(allow)`，App 端与 Web、微信小程序一致；依赖的原生 SDK 与 JS SDK 升到 0.30.0
+- **Flutter UI** `guokit_im_ui` 0.30.0（依赖 `guokit_im` ^0.30.0）：
+  - 名片气泡：头像、昵称，左下角「个人名片」；点开打开资料卡，陌生人可以直接加好友，对方的申请里显示推荐人。点自己的名片不响应
+  - 发名片两个入口：「+」面板里的「个人名片」，选一位好友或「我自己」；好友资料卡「更多」→「推荐给朋友」，打开「选择会话」页（最近的单聊、群聊，可搜索），确认「把 X 的名片发给 Y？」后发出，提示「已发送」或失败原因。客服会话没有这两个入口
+  - 隐私页加开关「允许通过名片添加我」
+  - 新的朋友「收到的」里，通过名片来的申请在昵称下面显示「通过 某某 的名片」
+  - 搜索结果里名片显示「[个人名片] 昵称」
+- **React UI** `@guokit-dev/im-react` 0.30.0（peer 改为 `@guokit-dev/im` ≥ 0.30.0 且 < 1）。0.29.2、0.29.3 未单独发布，内容随本版发布（见下面两节）：
+  - 个人名片，行为同 Flutter UI：名片气泡；宽屏「+」菜单第一项、窄屏「+」面板「文件」之后的「个人名片」，可选好友或「我自己」；好友资料卡「…」→「推荐给朋友」打开选择会话（窄屏整页）；隐私页「允许通过名片添加我」；新的朋友显示「通过 某某 的名片」；搜索结果摘要「[个人名片] 昵称」。客服会话没有名片入口
+  - 宽屏「+」菜单在没有宿主扩展项时也会出现（里面有「个人名片」），客服会话里仍只在有扩展项时出现
+  - 路由 `ImRoute` 新增 `pickConversation`，`userCard` 多一个可选 `cardMessageId`，`ImUserCard` 组件多一个可选 `cardMessageId` 属性
+  - 窄屏「+」面板的「文件」改用文件夹图标
+  - 容器宽 768–799px 时输入区不再在宽、窄两种布局之间来回切换
+  - 窄屏「+」展开时图标变主色；发送过程中「发送」按钮不再闪回「+」
+- **演示**：演示种子的开场消息加了一条王磊发给林晓的冯雪名片，用来演示陌生人通过名片加好友；React 演示站「+」面板加了「位置」，示范宿主怎样往「+」里加扩展项（浏览器定位后发位置消息，组件本身不内置位置）
+- 文档：各包 README、`llms.txt`、Skill 客户端参考同步个人名片、通过名片加好友与名片开关
+
 ## v0.29.3 — 2026-12-06
 
 React UI 组件补丁：整页跨宽窄屏断点不丢页面状态；窄屏输入区改成手机布局。服务端无改动。只有 React UI 组件有改动；JS 仍是 0.29.0，其余包本版无改动、不重发（SPM 随 tag 出现 0.29.3，与 0.25.2 相同）。

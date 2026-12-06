@@ -21,7 +21,7 @@ npm 装：`npm i @guokit-dev/im`。HBuilderX 与不用 npm 的工程从 [Release
 
 | 工程 | 用哪个 |
 |---|---|
-| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.29.0.tgz` |
+| npm / pnpm（Vite、webpack、uni-app CLI） | `npm i @guokit-dev/im`，然后 `import { GuokitIm } from '@guokit-dev/im'`；离线环境可用 Releases 里的 `guokit-dev-im-0.30.0.tgz` |
 | HBuilderX、不用 npm 的 uni-app Vue3 | 把 `guokit-im.esm.js` 放进工程，`import { GuokitIm, uniPlatform } from '@/libs/guokit-im.esm.js'` |
 | 微信原生小程序、webpack 工程 | 把 `guokit-im.min.js` 放进工程，`const { GuokitIm, uniPlatform } = require('./guokit-im.min.js')` |
 | 浏览器 `<script>` | `guokit-im.min.js`，得到全局 `GuokitIm`（`new GuokitIm.GuokitIm({…})`） |
@@ -126,7 +126,7 @@ im.on('groupChanged', e => console.log(e.action, e.targets)) // 收到群变动�
 
 ### 搜消息
 
-需要服务端 ≥ v1.27.0（接入文档 §5.19）。搜本人能看到的文字、文件名、位置、custom 的 `desc`，新的在前，撤回的不会出现；结果**不写进本地缓存**。
+需要服务端 ≥ v1.27.0（接入文档 §5.19）。搜本人能看到的文字、文件名、位置、个人名片的昵称（服务端 ≥ v1.32.0）、custom 的 `desc`，新的在前，撤回的不会出现；结果**不写进本地缓存**。
 
 ```ts
 const { items, nextCursor } = await im.searchMessages('周五', { conversationId: conv.id })  // 不传 conversationId 搜全部会话

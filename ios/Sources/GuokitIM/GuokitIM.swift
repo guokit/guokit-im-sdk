@@ -1534,5 +1534,5 @@ public actor GuokitIM {
 
 /// guokit IM iOS 客户端 SDK 的版本号，与仓库 tag 一致。
 public enum GuokitIMInfo {
-    public static let version = "0.25.2"
+    public static let version = "0.30.0"
 }

@@ -1,7 +1,7 @@
 {
   "id": "guokit-im",
   "displayName": "guokit IM 即时通讯",
-  "version": "0.23.0",
+  "version": "0.30.0",
   "description": "guokit IM 客户端 SDK 的 uni-app x 插件：App 端调原生 SDK，Web 与微信小程序调 JS SDK",
   "keywords": [
     "im",

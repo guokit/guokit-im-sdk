@@ -4,7 +4,7 @@ guokit IM 的 Android 原生（Kotlin）客户端：替你处理令牌续期、�
 能力与 Flutter `guokit_im` 0.20.0、iOS `GuokitIM` 对齐，对外只暴露 Kotlin 协程自带的 `suspend` 与 `SharedFlow`，不绑定任何状态管理库。
 
 - 本地缓存用 SQLite（每个用户一个库文件，在 `context.getDatabasePath("guokit_im_<userId>.db")`）。
-- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；消息搜索需要 ≥ v1.27.0；离线推送需要 ≥ v1.29.0。
+- 需要 IM 服务端 ≥ v1.8.0；撤回、语音、对方已读、正在输入需要 ≥ v1.17.0；文件与视频需要 ≥ v1.19.0；消息搜索需要 ≥ v1.27.0；离线推送需要 ≥ v1.29.0；个人名片与通过名片加好友需要 ≥ v1.32.0。
 
 ## 要求
 
@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.25.2")
+    implementation("io.github.guokit:guokit-im:0.30.0")
 }
 ```
 
@@ -103,6 +103,7 @@ im.sendImage("u1002", jpegBytes, filename = "a.jpg")              // ByteArray �
 im.sendVoice("u1002", m4aFile, duration = 12.5)                   // 时长单位：秒（Double）
 im.sendFile("u1002", pdfFile, name = "报价.pdf")
 im.sendVideo("u1002", mp4File, duration = 30.0, width = 1280, height = 720, coverBytes = cover)
+im.sendUserCard("u1002", "u1003")                                 // 个人名片：只能发自己或好友的
 im.sendText("", "大家好", groupId = "g1")                          // 群消息：to 传空串
 ```
 
@@ -170,7 +171,7 @@ SDK 自带 consumer 规则（`consumer-rules.pro`），接入方**不用**加任
 
 ```kotlin
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.25.2") {
+    implementation("io.github.guokit:guokit-im:0.30.0") {
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
     implementation("com.google.protobuf:protobuf-java:3.25.5")   // 你工程里已有的，版本不低于 3.25.5

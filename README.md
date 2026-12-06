@@ -20,23 +20,23 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 
 ## SDK
 
-五个 SDK、uni-app x 插件与 Flutter、React UI 组件共用仓库版本号，当前 `v0.29.3`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（SDK `guokit_im`、UI 组件 `guokit_im_ui`），iOS 原生 SDK 走 Swift Package Manager（推 tag 即发布），Android 原生 SDK 发 Maven Central（`io.github.guokit:guokit-im`），JS 发 npm（SDK `@guokit-dev/im`、React UI 组件 `@guokit-dev/im-react`），PHP 发 Packagist（`guokit/im`），uni-app x 插件在 DCloud 插件市场（`guokit-im`，免费）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
+五个 SDK、uni-app x 插件与 Flutter、React UI 组件共用仓库版本号，当前 `v0.30.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（SDK `guokit_im`、UI 组件 `guokit_im_ui`），iOS 原生 SDK 走 Swift Package Manager（推 tag 即发布），Android 原生 SDK 发 Maven Central（`io.github.guokit:guokit-im`），JS 发 npm（SDK `@guokit-dev/im`、React UI 组件 `@guokit-dev/im-react`），PHP 发 Packagist（`guokit/im`），uni-app x 插件在 DCloud 插件市场（`guokit-im`，免费）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
 
 ```yaml
 # Flutter：pubspec.yaml
 dependencies:
-  guokit_im: ^0.26.0
-  guokit_im_ui: ^0.26.0   # 可选：现成的会话列表、聊天页、通讯录、群资料、搜索与客服
+  guokit_im: ^0.30.0
+  guokit_im_ui: ^0.30.0   # 可选：现成的会话列表、聊天页、通讯录、群资料、搜索与客服
 ```
 
 ```swift
 // iOS 原生：Package.swift
-.package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.25.2")   // product: GuokitIM
+.package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.30.0")   // product: GuokitIM
 ```
 
 ```kotlin
 // Android 原生：app/build.gradle.kts
-implementation("io.github.guokit:guokit-im:0.25.2")
+implementation("io.github.guokit:guokit-im:0.30.0")
 ```
 
 ```bash
