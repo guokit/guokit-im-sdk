@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { ImApiError } from '@guokit-dev/im'
+import { conversationTitle } from '../../core/format'
 import { fill } from '../../core/strings'
 import { useImUi } from '../context'
 import { useFriends, useConversations } from '../hooks'
@@ -43,6 +44,8 @@ export function ImUserCard({ userId }: ImUserCardProps) {
   const title = friend ? friendDisplayName(friend) : hint.nickname || userId
   const avatarUrl = friend?.avatarUrl || hint.avatarUrl
   const main = frame.kind === 'main'
+  // 「查找聊天记录」要单聊会话 id；本地没有会话就不显示那一行（FC §3.2）。
+  const conv = friend ? safe(() => im.conversationWith(userId), null) : null
 
   const run = async (f: () => Promise<void>) => {
     try { await f(); return true } catch (e) { toast(errorText(e, s.operationFailed)); return false }
@@ -119,6 +122,14 @@ export function ImUserCard({ userId }: ImUserCardProps) {
               <span className="gkim-usercard__label">{s.friendSince}</span>
               <span className="gkim-usercard__value">{ymd(friend.createdAt)}</span>
             </div>
+          )}
+          {conv && (
+            <button type="button" className="gkim-usercard__row"
+              onClick={() => nav.open({ name: 'convSearch', conversationId: conv.id, title: conversationTitle(conv, s) })}>
+              <span className="gkim-usercard__label">{s.findChatHistory}</span>
+              <span className="gkim-usercard__value" />
+              <Icon name="chevron" size={16} />
+            </button>
           )}
         </div>
         <button type="button" className="gkim-btn gkim-btn--primary gkim-usercard__chat" onClick={() => {

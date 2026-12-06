@@ -1,0 +1,39 @@
+/* 消息搜索：列表栏的搜索入口、全局搜索（设计稿 18）、会话内搜索抽屉（设计稿 19） */
+.gkim-search__entry { flex: 1; min-width: 0; height: 36px; padding: 0 10px; border: 0; border-radius: 8px; background: var(--gkim-surface-2); display: flex; align-items: center; gap: 6px; font-size: 14px; color: var(--gkim-text-3) !important; text-align: left; }
+.gkim-search__entrybar { flex-shrink: 0; padding: 8px 16px; }
+
+.gkim-search { display: flex; flex-direction: column; flex: 1; min-height: 0; background: var(--gkim-surface); }
+.gkim-search__head { height: 60px; flex-shrink: 0; display: flex; align-items: center; gap: 8px; padding: 0 8px 0 12px; }
+.gkim-search--page .gkim-search__head, .gkim-search--standalone .gkim-search__head { height: 56px; padding: 0 4px 0 16px; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-search__field { flex: 1; min-width: 0; height: 36px; padding: 0 8px 0 10px; border: 1px solid transparent; border-radius: 8px; background: var(--gkim-surface-2); display: flex; align-items: center; gap: 6px; color: var(--gkim-text-3); }
+.gkim-search__field:focus-within { border-color: var(--gkim-accent); background: var(--gkim-surface); }
+.gkim-search__field input { flex: 1; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 14px; color: var(--gkim-text); }
+.gkim-search__field input::-webkit-search-cancel-button { display: none; }
+.gkim-root .gkim-search__field input:focus-visible { outline: none; }
+.gkim-search__clear { flex-shrink: 0; width: 18px; height: 18px; padding: 0; border: 0; border-radius: 50%; background: var(--gkim-text-3); color: #FFFFFF !important; display: flex; align-items: center; justify-content: center; }
+.gkim-search__cancel { flex-shrink: 0; height: 36px; padding: 0 8px; border: 0; background: transparent; font-size: 14px; color: var(--gkim-accent) !important; }
+.gkim-search__body { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
+.gkim-search__results { padding-bottom: 24px; }
+.gkim-search__block + .gkim-search__block { margin-top: 4px; }
+.gkim-search__blocktitle { margin: 0; padding: 12px 12px 4px; font-size: 12px; font-weight: 500; color: var(--gkim-text-2); }
+.gkim-search__list { list-style: none; margin: 0; padding: 0; }
+.gkim-search__rowbtn { width: 100%; min-height: 64px; padding: 10px 12px; border: 0; background: var(--gkim-surface); display: flex; align-items: center; gap: 10px; text-align: left; }
+.gkim-search__rowbtn:hover { background: var(--gkim-surface-2); }
+.gkim-search__row--selected .gkim-search__rowbtn { background: var(--gkim-accent-soft); }
+.gkim-search__row--small .gkim-search__rowbtn { align-items: flex-start; border-bottom: 1px solid var(--gkim-divider); }
+.gkim-search__rowbtn > .gkim-avatar { flex-shrink: 0; }
+.gkim-search__rowbody { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.gkim-search__rowline { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.gkim-search__rowtitle { flex: 1; min-width: 0; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-search__row--small .gkim-search__rowtitle { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-search__rowtime { flex-shrink: 0; font-size: 11px; color: var(--gkim-text-2); }
+.gkim-search__rowsub { font-size: 12px; color: var(--gkim-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-search__row--small .gkim-search__rowsub { font-size: 14px; color: var(--gkim-text); white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.gkim-search__hl { background: transparent; color: var(--gkim-accent); }
+.gkim-search__foot { height: 48px; flex-shrink: 0; width: 100%; border: 0; background: transparent; display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 13px; color: var(--gkim-text-2) !important; }
+.gkim-search__foot--accent { color: var(--gkim-accent) !important; }
+.gkim-search__spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid var(--gkim-border); border-top-color: var(--gkim-text-2); animation: gkim-search-spin .9s linear infinite; }
+@keyframes gkim-search-spin { to { transform: rotate(360deg); } }
+.gkim-convsearch__bar { flex-shrink: 0; padding: 12px 16px; }
+/* 窄屏全局搜索是整页（同 Flutter push），底部标签条收起 */
+.gkim-narrow-page:has(> .gkim-search) > .gkim-tabbar { display: none; }

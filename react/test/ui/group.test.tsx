@@ -31,7 +31,7 @@ test('群资料：群主看到群管理、转让与解散，点退出提示先�
   for (const n of ['邀请', '移出', '群聊名称', '转让群主', '解散群聊', '群管理员']) expect(screen.getByRole('button', { name: new RegExp(n) })).toBeTruthy()
   expect(screen.getByRole('switch', { name: '全员禁言' })).toBeTruthy()
   expect(screen.getByRole('switch', { name: '消息免打扰' })).toBeTruthy()
-  expect(screen.queryByText('查找聊天记录')).toBeNull()
+  expect(screen.getByText('查找聊天记录')).toBeTruthy() // 有本地群会话才显示（FC §3.2）
   fireEvent.click(screen.getByRole('button', { name: '退出群聊' }))
   expect(await screen.findByText('群主要先转让群主，才能退出群聊', { selector: '.gkim-toast' })).toBeTruthy()
   unmount()

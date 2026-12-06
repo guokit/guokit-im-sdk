@@ -1,0 +1,59 @@
+// @vitest-environment jsdom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, expect, test, vi } from 'vitest'
+import { GuokitImUi, ImSearch } from '../../src'
+import { initialNav, NavContext, type NavContextValue } from '../../src/ui/navigator'
+import { at, convRaw, fail, flush, loggedInIm, ok } from '../helpers/fakeIm'
+
+afterEach(cleanup)
+
+const groupConv = convRaw({ conversation_id: 9, type: 'group', peer: null, group: { group_id: 'g1', name: '报价群', member_count: 3, role: 0 } })
+const hit = (cid: number, seq: number, text: string, over: object = {}) =>
+  ({ conversation_id: cid, message: { id: cid * 100 + seq, client_msg_id: `c${cid}-${seq}`, conversation_id: cid, seq, from: 'u2', type: 'text', content: { text }, created_at: at, ...over } })
+
+async function setup(search: () => ReturnType<typeof ok>) {
+  const r = await loggedInIm([convRaw({ max_seq: 9 }), groupConv])
+  r.p.routes['GET /friends'] = () => ok({ items: [{ user_id: 'u2', nickname: '林晓', avatar_url: '', remark: '老周报价', group_ids: [], mutual: true, created_at: at }], next_cursor: '' })
+  r.p.routes['GET /messages/search'] = search
+  const open = vi.fn()
+  const nav: NavContextValue = { state: initialNav, open, back: () => {}, close: () => {}, workspace: true }
+  render(<GuokitImUi im={r.im}><NavContext.Provider value={nav}><ImSearch /></NavContext.Provider></GuokitImUi>)
+  await act(flush)
+  fireEvent.change(screen.getByRole('searchbox', { name: '搜索' }), { target: { value: ' 报价 ' } })
+  await act(() => new Promise((res) => setTimeout(res, 350)))
+  await act(flush)
+  return { ...r, open }
+}
+
+test('全局搜索：联系人、群聊、聊天记录三块；单条进锚点模式，多条先开聊天再开会话内搜索抽屉', async () => {
+  const { im, p, open } = await setup(() => ok({
+    items: [hit(1, 5, '报价单我放在文件里了'), hit(9, 8, '下周把报价汇总', { group_id: 'g1' }), hit(9, 3, '报价我都问了', { group_id: 'g1' })],
+    next_cursor: '',
+  }))
+  expect(p.requests.find((r) => r.url.includes('/messages/search'))!.url).toMatch(/keyword=%E6%8A%A5%E4%BB%B7&limit=50/)
+  const text = (name: string) => [...screen.getByRole('region', { name }).querySelectorAll('.gkim-search__rowbody')].map((e) => e.textContent)
+  expect(text('联系人')).toEqual(['老周报价（林晓）'])
+  expect(text('群聊')).toEqual(['报价群（3）'])
+  expect(text('聊天记录')).toEqual([expect.stringMatching(/^林晓.+报价单我放在文件里了$/), '报价群2 条相关聊天记录'])
+  expect(screen.getByRole('region', { name: '联系人' }).querySelector('mark')!.textContent).toBe('报价')
+  const msgs = within(screen.getByRole('region', { name: '聊天记录' })).getAllByRole('button')
+  fireEvent.click(msgs.find((b) => b.textContent!.includes('报价单'))!)
+  expect(open).toHaveBeenLastCalledWith({
+    name: 'chat',
+    target: { anchor: expect.objectContaining({ id: 105, seq: 5 }), conversation: expect.objectContaining({ id: 1 }) },
+  })
+  open.mockClear()
+  fireEvent.click(msgs.find((b) => b.textContent!.includes('2 条'))!)
+  expect(open.mock.calls.map((c) => c[0])).toEqual([
+    { name: 'chat', target: { conversation: expect.objectContaining({ id: 9 }) } },
+    { name: 'convSearch', conversationId: 9, title: '报价群', keyword: '报价' },
+  ])
+  im.dispose()
+})
+
+test('全局搜索：服务端限流时聊天记录块显示 rateLimited，联系人照常显示', async () => {
+  const { im } = await setup(() => fail('IM_RATE_LIMITED', '请求太频繁'))
+  expect(within(screen.getByRole('region', { name: '聊天记录' })).getByText('操作过于频繁，请稍后再试')).toBeTruthy()
+  expect(screen.getByRole('region', { name: '联系人' })).toBeTruthy()
+  im.dispose()
+})

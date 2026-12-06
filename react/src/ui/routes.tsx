@@ -8,6 +8,7 @@ import { VideoPlayer } from './viewer/VideoPlayer'
 import { renderContactsRoute } from './contacts/routes'
 import { renderGroupRoute } from './group/routes'
 import { renderPrivacyRoute } from './privacy/routes'
+import { renderSearchRoute } from './search/routes'
 
 /**
  * 路由 → 页面。静态 switch，不用模块副作用登记（包声明了 sideEffects 只含 CSS，登记式会被打包器摇掉）。
@@ -19,6 +20,7 @@ export function renderRoute(route: ImRoute): ReactNode {
       return <ImConversationList />
     case 'chat': {
       const t = route.target
+      if (t.anchor) return <ImChat key={`a${t.anchor.conversationId}:${t.anchor.clientMsgId}`} anchor={t.anchor} conversation={t.conversation} />
       if (t.conversation) return <ImChat key={`c${t.conversation.id}`} conversation={t.conversation} />
       if (t.group) return <ImChat key={`g${t.group}`} group={t.group} />
       return <ImChat key={`p${t.peer}`} peer={t.peer} />
@@ -31,6 +33,6 @@ export function renderRoute(route: ImRoute): ReactNode {
       return <VideoPlayer message={route.message} />
     default:
       // B 期各线自管自己的路由，彼此不改同一个文件。
-      return renderContactsRoute(route) ?? renderGroupRoute(route) ?? renderPrivacyRoute(route) ?? null
+      return renderContactsRoute(route) ?? renderGroupRoute(route) ?? renderPrivacyRoute(route) ?? renderSearchRoute(route) ?? null
   }
 }

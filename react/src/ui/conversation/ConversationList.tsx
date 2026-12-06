@@ -12,13 +12,14 @@ import { Icon } from '../widgets/Icon'
 import { Menu, useContextMenu, type MenuEntry } from '../widgets/Menu'
 import { Page } from '../widgets/Page'
 import { Badge } from '../widgets/UnreadBadge'
+import { ImSearch } from '../search/ImSearch'
 
 export interface ImConversationListProps {
   /** 点会话。不传时：在 ImWorkspace 里主区打开聊天，单页组件模式下走 `callbacks.onOpenConversation`。 */
   onOpen?: (conversation: ImConversation) => void
   /** 标题栏「+」菜单：发起群聊、添加朋友（B 期）。 */
   showAddMenu?: boolean
-  /** 顶部搜索框（C 期接全局搜索）。 */
+  /** 顶部搜索框：点了进全局搜索（ImWorkspace 里换掉列表栏，单页组件模式下就地换成 `ImSearch`）。 */
   showSearch?: boolean
   /** 当前选中的会话 id（宽屏高亮）；ImWorkspace 里自动取主区打开的会话。 */
   selectedId?: number | null
@@ -84,7 +85,8 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
   const frame = useFrame()
   const [busy, setBusy] = useState(false)
   const add = useContextMenu()
-  void showSearch // C 期接全局搜索。
+  // 单页组件模式：没有列表栏可换，就地把列表换成全局搜索，取消再换回来。
+  const [searching, setSearching] = useState(false)
   const mainChat = nav.state.main?.name === 'chat' ? nav.state.main.target : null
   const selected = selectedId !== undefined ? selectedId : mainChat?.conversation?.id ?? null
   const open = (c: ImConversation) => (onOpen ? onOpen(c) : nav.open({ name: 'chat', target: { conversation: c } }))
@@ -115,6 +117,14 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
   const banner = conn === 'disconnected'
     ? <div className="gkim-banner gkim-banner--danger" role="status">{s.disconnected}</div>
     : null
+  const searchEntry = showSearch
+    ? (
+      <button type="button" className="gkim-search__entry" onClick={() => (nav.workspace ? nav.open({ name: 'search' }) : setSearching(true))}>
+        <Icon name="search" size={16} /><span>{s.search}</span>
+      </button>
+    )
+    : null
+  if (searching && !nav.workspace) return <ImSearch onCancel={() => setSearching(false)} />
   const list = convs.length === 0
     ? <div className="gkim-empty gkim-grow">{s.emptyConversations}</div>
     : (
@@ -128,7 +138,7 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
       <div className="gkim-listpane">
         <div className="gkim-listpane__head">
           <h2 className="gkim-sr-only">{s.conversationsTitle}</h2>
-          <div className="gkim-grow" />
+          {searchEntry ?? <div className="gkim-grow" />}
           {markAllBtn}
           {addBtn}
         </div>
@@ -138,6 +148,7 @@ export function ImConversationList({ onOpen, showAddMenu = true, showSearch = tr
       </div>
     )
   }
-  return <Page title={s.conversationsTitle} actions={<>{markAllBtn}{addBtn}</>} banner={banner}>{list}{addMenu}</Page>
+  const bar = searchEntry && <div className="gkim-search__entrybar">{searchEntry}</div>
+  return <Page title={s.conversationsTitle} actions={<>{markAllBtn}{addBtn}</>} banner={<>{banner}{bar}</>}>{list}{addMenu}</Page>
 }
 

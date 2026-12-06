@@ -149,7 +149,7 @@ export function ImGroupInfo({ groupId }: ImGroupInfoProps) {
             : <SettingRow title={s.groupNameLabel} value={title} onClick={isAdmin ? () => setNaming(g.name) : undefined} />}
           <SettingRow title={s.groupNotice} value={g.notice === '' ? s.notSet : g.notice}
             onClick={() => nav.open({ name: 'groupNotice', groupId })} />
-          {/* 查找聊天记录入口 C 期才接（spec §6 B 期）。 */}
+          {conv && <SettingRow title={s.findChatHistory} onClick={() => nav.open({ name: 'convSearch', conversationId: conv.id, title })} />}
         </div>
       )}
 
