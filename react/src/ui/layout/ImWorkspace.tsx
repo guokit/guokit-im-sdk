@@ -78,7 +78,8 @@ function Wide({ nav }: { nav: NavContextValue }) {
   return (
     <>
       <Rail nav={nav} />
-      <div className="gkim-listcol">
+      {/* 隐私页独占主区（设计稿 12），列表栏收起 */}
+      <div className={`gkim-listcol${st.main?.name === 'privacy' || st.main?.name === 'blocklist' ? ' gkim-listcol--hidden' : ''}`}>
         <FrameContext.Provider value={{ kind: 'list', canBack: false, back: noop, close: noop }}>{renderRoute(st.list)}</FrameContext.Provider>
       </div>
       <div className="gkim-main">

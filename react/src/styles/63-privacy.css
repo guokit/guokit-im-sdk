@@ -1,0 +1,32 @@
+/* 隐私与黑名单 */
+.gkim-privacy .gkim-page__body { background: var(--gkim-chat-bg); }
+.gkim-page--main.gkim-privacy .gkim-page__body { padding: 24px; align-items: center; }
+.gkim-privacy__card { width: 100%; max-width: 640px; margin: 0 auto 16px; padding: 20px; border-radius: 12px; background: var(--gkim-surface); }
+.gkim-page--page .gkim-privacy__card, .gkim-page--drawer .gkim-privacy__card { max-width: none; margin: 0 0 12px; border-radius: 0; padding: 16px; }
+.gkim-privacy__card--row { padding: 0 !important; }
+.gkim-privacy__h { margin: 0 0 12px; font-size: 15px; font-weight: 600; display: flex; align-items: baseline; gap: 6px; }
+.gkim-privacy__count { font-weight: 400; color: var(--gkim-text-2); }
+.gkim-privacy__tip { margin: -6px 0 8px; font-size: 13px; color: var(--gkim-text-2); }
+.gkim-privacy__tip--page { margin: 0; padding: 12px 16px; }
+.gkim-privacy__options { display: flex; flex-direction: column; gap: 10px; }
+.gkim-privacy__opt { display: flex; align-items: flex-start; gap: 10px; padding: 12px 14px; border: 1px solid var(--gkim-border); border-radius: 8px; cursor: pointer; }
+.gkim-privacy__opt--on { border-color: var(--gkim-accent); background: var(--gkim-accent-soft); }
+.gkim-privacy__opt input { margin: 3px 0 0; accent-color: var(--gkim-accent); }
+.gkim-privacy__opt-text { display: flex; flex-direction: column; gap: 2px; }
+.gkim-privacy__opt-title { font-size: 14px; font-weight: 500; }
+.gkim-privacy__opt-tip { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-privacy__empty { padding: 32px 0; }
+.gkim-row { width: 100%; height: 50px; padding: 0 16px; border: 0; background: var(--gkim-surface); display: flex; align-items: center; gap: 8px; text-align: left; font-size: 14px; color: var(--gkim-text-3) !important; }
+.gkim-row > .gkim-grow { color: var(--gkim-text); }
+.gkim-row__value { font-size: 13px; color: var(--gkim-text-2); }
+.gkim-blocklist { list-style: none; margin: 0; padding: 0; max-height: 60vh; overflow-y: auto; }
+.gkim-page--page .gkim-blocklist { max-height: none; background: var(--gkim-surface); }
+.gkim-blocklist__row { height: 64px; display: flex; align-items: center; gap: 12px; border-top: 1px solid var(--gkim-divider); }
+.gkim-page--page .gkim-blocklist__row { padding: 0 16px; }
+.gkim-blocklist__body { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.gkim-blocklist__name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gkim-blocklist__date { font-size: 12px; color: var(--gkim-text-2); }
+.gkim-blocklist__more { text-align: center; padding: 8px; }
+.gkim-btn--sm { height: 30px; padding: 0 14px; font-size: 13px; }
+.gkim-linkbtn { border: 0; background: transparent; color: var(--gkim-accent) !important; }
+.gkim-workspace--wide .gkim-listcol--hidden { display: none; }
