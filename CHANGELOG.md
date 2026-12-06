@@ -1,6 +1,21 @@
 # CHANGELOG
 
-五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im` 与 Flutter UI 组件 `guokit_im_ui` 共用仓库版本号。
+五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
+
+## v0.27.0 — 2026-12-06
+
+React UI 组件 A 期：新包 `@guokit-dev/im-react`。服务端无改动，需要 ≥ v1.19.0（文件与视频）。其余包本版代码无改动、不重发（SPM 随 tag 出现 0.27.0，与 0.25.2 相同）。
+
+- **React UI** `@guokit-dev/im-react` 0.27.0（peer：`@guokit-dev/im` ≥ 0.25.2 且 < 1，`react` / `react-dom` ≥ 18.2）：
+  - 整页 `ImWorkspace`：按**容器**宽度切换，≥ 768px 为导航条 + 会话列表 + 聊天主区 + 右侧抽屉，窄了变单栏页面栈（样式照 Flutter 稿）；内置视图栈，不依赖 react-router、不改 URL，`useImNavigator()` 与 `onNavigate` 给宿主接后退键
+  - 单页组件 `ImConversationList`、`ImChat`（`conversation` / `peer` / `group` 三选一）、`ImUnreadBadge`、`ImAvatar`；hooks `useIm`、`useConversations`、`useTotalUnread`、`useConnection`
+  - 会话列表、聊天页、输入框，行为与文案同 Flutter A 期：文字、emoji、图片、视频、文件、位置、业务卡片，语音只收听（Web 不录）；撤回、举报、失败重发、对方已读、正在输入、群 @ 与 @所有人；置顶、免打扰、删除、全部已读、断线横条
+  - Web 专有：Enter 发送、组字中的 Enter 不发；粘贴截图、拖文件进聊天区、「+」菜单选文件，发送前附件条预览，超过站点上限的文件直接拦下；消息悬停工具条与右键菜单（触屏长按）；图片查看器（缩放、左右切换）与视频播放浮层
+  - 换皮：纯 CSS + CSS 变量，`theme` 属性写成 `.gkim-root` 的行内变量，宿主 CSS 也能覆盖；样式整体包在 `@layer gkim`，宿主有 Tailwind 时不串；类名 `gkim-` 前缀 BEM，算公开 API
+  - 插槽：`messageRenderers`、`moreItems`、`menuItems`；文案 `strings` 浅合并，键名同 Flutter `ImUiStrings`
+  - 零运行时依赖；产物带 `'use client'`，import 不碰 `window`，可用于 Next.js；浏览器下限 Chrome / Edge 111、Safari 16.4、Firefox 113
+- **演示**：新增 `demo/web/` React 演示客户端（Vite），选账号登录、整页工作区；右上角演示条切换账号、换主色、窄屏 390；「+」菜单「发商品」演示宿主扩展。复用 `demo/server`，构建产物也能交给 `DEMO_STATIC` 托管
+- 文档：新增 `react/README.md`；根 README、`demo/README.md`、接入文档 §11、`llms.txt`、`llms-full.txt`、Skill 同步
 
 ## v0.26.0 — 2026-12-06
 
