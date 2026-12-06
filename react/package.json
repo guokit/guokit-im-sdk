@@ -1,0 +1,56 @@
+{
+  "name": "@guokit-dev/im-react",
+  "version": "0.27.0",
+  "description": "guokit IM 的 React UI 组件：开箱即用的整页会话、聊天，可换皮",
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/guokit/guokit-im-sdk.git",
+    "directory": "react"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.mjs",
+  "types": "./dist/types/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/types/index.d.ts",
+      "import": "./dist/index.mjs",
+      "require": "./dist/index.cjs"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "sideEffects": [
+    "*.css"
+  ],
+  "scripts": {
+    "build": "node build.mjs",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit -p tsconfig.test.json"
+  },
+  "peerDependencies": {
+    "@guokit-dev/im": ">=0.25.2 <1",
+    "react": ">=18.2 <20",
+    "react-dom": ">=18.2 <20"
+  },
+  "devDependencies": {
+    "@guokit-dev/im": "file:../js",
+    "@testing-library/react": "^16.3.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "esbuild": "^0.28.2",
+    "jsdom": "^27.0.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "typescript": "5.9.3",
+    "vitest": "^4.0.0"
+  }
+}

@@ -18,6 +18,9 @@ demo/server/server
 
 js/dist/
 js/LICENSE
+react/dist/
+react/LICENSE
+demo/web/dist/
 *.tgz
 .task-state.md
 js/example/uni/libs/

@@ -1,0 +1,86 @@
+import { useMemo, type KeyboardEvent, type ReactNode } from 'react'
+import { useNavContext, type NavState } from '../navigator'
+import { renderRoute } from '../routes'
+import { FrameContext, type Frame } from './frame'
+import { useFocusTrap } from '../widgets/useFocusTrap'
+
+function escToBack(back: () => void) {
+  return (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); back() }
+  }
+}
+
+function FrameBox({ frame, children }: { frame: Frame; children: ReactNode }) {
+  return <FrameContext.Provider value={frame}>{children}</FrameContext.Provider>
+}
+
+/** 右侧抽屉：只显示栈顶，下面的保留挂载（返回时状态还在）。 */
+export function DrawerLayer({ stack, back, close }: { stack: NavState['drawer']; back(): void; close(): void }) {
+  const ref = useFocusTrap<HTMLDivElement>(stack.length > 0)
+  if (!stack.length) return null
+  return (
+    <div className="gkim-drawer-layer">
+      <div className="gkim-scrim" onClick={close} />
+      <aside className="gkim-drawer" ref={ref} tabIndex={-1} onKeyDown={escToBack(back)}>
+        {stack.map((r, i) => (
+          <div key={i} className="gkim-stack-item" hidden={i !== stack.length - 1}>
+            <FrameBox frame={{ kind: 'drawer', canBack: i > 0, back, close }}>{renderRoute(r)}</FrameBox>
+          </div>
+        ))}
+      </aside>
+    </div>
+  )
+}
+
+function DialogBox({ children, back }: { children: ReactNode; back(): void }) {
+  const ref = useFocusTrap<HTMLDivElement>()
+  return (
+    <div className="gkim-dialog-layer" onKeyDown={escToBack(back)}>
+      <div className="gkim-scrim" onClick={back} />
+      <div className="gkim-dialog" ref={ref} tabIndex={-1}>{children}</div>
+    </div>
+  )
+}
+
+/** 居中对话框，可以叠多层，每层一个遮罩。 */
+export function DialogLayer({ stack, back }: { stack: NavState['dialog']; back(): void }) {
+  return (
+    <>
+      {stack.map((r, i) => (
+        <DialogBox key={i} back={back}>
+          <FrameBox frame={{ kind: 'dialog', canBack: false, back, close: back }}>{renderRoute(r)}</FrameBox>
+        </DialogBox>
+      ))}
+    </>
+  )
+}
+
+function OverlayBox({ children, back }: { children: ReactNode; back(): void }) {
+  const ref = useFocusTrap<HTMLDivElement>()
+  return <div className="gkim-overlay" ref={ref} tabIndex={-1} onKeyDown={escToBack(back)}>{children}</div>
+}
+
+/** 全屏遮罩（图片、视频预览），宽窄屏都是遮罩。 */
+export function OverlayLayer({ stack, back }: { stack: NavState['overlay']; back(): void }) {
+  return (
+    <>
+      {stack.map((r, i) => (
+        <OverlayBox key={i} back={back}>
+          <FrameBox frame={{ kind: 'dialog', canBack: false, back, close: back }}>{renderRoute(r)}</FrameBox>
+        </OverlayBox>
+      ))}
+    </>
+  )
+}
+
+/** 单页组件模式的浮层宿主：渲染 Provider 视图栈里的抽屉、对话框与遮罩。 */
+export function LayerHost() {
+  const { state: st, back, close } = useNavContext()
+  return useMemo(() => (
+    <>
+      <DrawerLayer stack={st.drawer} back={back} close={close} />
+      <DialogLayer stack={st.dialog} back={back} />
+      <OverlayLayer stack={st.overlay} back={back} />
+    </>
+  ), [st, back, close])
+}

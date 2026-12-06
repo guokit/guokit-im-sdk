@@ -1,0 +1,73 @@
+/* 变量与基础件。整份样式由构建包进 @layer gkim，宿主写在 layer 之外的样式天然优先。 */
+.gkim-root {
+  --gkim-accent: #2563EB;
+  --gkim-accent-soft: color-mix(in srgb, var(--gkim-accent) 10%, white);
+  --gkim-bubble-self-bg: var(--gkim-accent);
+  --gkim-bubble-self-fg: #FFFFFF;
+  --gkim-bubble-peer-bg: #FFFFFF;
+  --gkim-bubble-peer-fg: #1A1D23;
+  --gkim-bubble-radius: 12px;
+  --gkim-avatar-radius: 50%;
+  --gkim-group-avatar-radius: 25%;
+  --gkim-avatar-size: 40px;
+  --gkim-chat-bg: #F5F6F8;
+  --gkim-time-divider-size: 12px;
+  --gkim-text: #1A1D23;
+  --gkim-text-2: #6B7280;
+  --gkim-text-3: #9CA3AF;
+  --gkim-divider: #EEF0F3;
+  --gkim-border: #D1D5DB;
+  --gkim-surface: #FFFFFF;
+  --gkim-surface-2: #F3F4F6;
+  --gkim-danger: #DC2626;
+  --gkim-on-danger: #FFFFFF;
+  --gkim-cs-ok: #16A34A;
+  --gkim-cs-wait: #D97706;
+  --gkim-font: -apple-system, 'PingFang SC', 'Noto Sans SC', 'Microsoft YaHei', 'Helvetica Neue', sans-serif;
+
+  position: relative;
+  font-family: var(--gkim-font);
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--gkim-text);
+  -webkit-font-smoothing: antialiased;
+}
+.gkim-root *, .gkim-root *::before, .gkim-root *::after { box-sizing: border-box; }
+.gkim-root button { font: inherit; color: inherit; cursor: pointer; }
+.gkim-root button:disabled { cursor: default; opacity: .5; }
+.gkim-root :focus-visible { outline: 2px solid var(--gkim-accent); outline-offset: 2px; }
+.gkim-root [hidden] { display: none !important; }
+.gkim-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.gkim-icon { display: block; flex-shrink: 0; }
+
+/* 头像 */
+.gkim-avatar { --gkim-av: var(--gkim-avatar-size); width: var(--gkim-av); height: var(--gkim-av); border-radius: var(--gkim-avatar-radius); overflow: hidden; flex-shrink: 0; display: inline-flex; padding: 0; border: 0; background: transparent; }
+.gkim-avatar--group { border-radius: var(--gkim-group-avatar-radius); }
+.gkim-avatar img { width: 100%; height: 100%; object-fit: cover; }
+.gkim-avatar span { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; color: #FFFFFF; font-weight: 600; font-size: calc(var(--gkim-av) * .42); }
+
+/* 按钮 */
+.gkim-iconbtn { width: 36px; height: 36px; padding: 0; border: 0; border-radius: 8px; background: transparent; color: var(--gkim-text-2); display: inline-flex; align-items: center; justify-content: center; }
+.gkim-iconbtn:hover { background: var(--gkim-surface-2); color: var(--gkim-text); }
+.gkim-btn { height: 36px; padding: 0 18px; border: 1px solid var(--gkim-border); border-radius: 6px; background: var(--gkim-surface); font-size: 14px; }
+.gkim-btn:hover { background: var(--gkim-surface-2); }
+.gkim-btn--primary { border-color: transparent; background: var(--gkim-accent); color: #FFFFFF !important; }
+.gkim-btn--primary:hover { background: color-mix(in srgb, var(--gkim-accent) 88%, black); }
+.gkim-btn--danger { border-color: transparent; background: var(--gkim-danger); color: var(--gkim-on-danger) !important; }
+
+/* 角标 */
+.gkim-badge-anchor { position: relative; display: inline-flex; }
+.gkim-badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; background: var(--gkim-danger); color: var(--gkim-on-danger); font-size: 11px; line-height: 18px; text-align: center; font-weight: 600; }
+.gkim-badge--muted { background: var(--gkim-text-3); }
+.gkim-badge--dot { min-width: 0; width: 8px; height: 8px; padding: 0; border-radius: 4px; }
+.gkim-badge-anchor > .gkim-badge, .gkim-rail__item > .gkim-badge { position: absolute; top: -4px; right: -6px; }
+
+.gkim-empty { display: flex; align-items: center; justify-content: center; color: var(--gkim-text-2); font-size: 13px; padding: 24px; text-align: center; }
+
+/* 轻提示与确认框 */
+.gkim-toast-region { position: fixed; left: 50%; bottom: 48px; transform: translateX(-50%); z-index: 1000; pointer-events: none; }
+.gkim-toast { padding: 8px 16px; border-radius: 8px; background: rgba(15, 23, 42, .86); color: #FFFFFF; font-size: 13px; }
+.gkim-confirm { width: 360px; padding: 20px; }
+.gkim-confirm__title { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.gkim-confirm__text { margin: 0 0 20px; color: var(--gkim-text-2); line-height: 1.6; }
+.gkim-confirm__actions { display: flex; justify-content: flex-end; gap: 10px; }
