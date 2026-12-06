@@ -220,4 +220,13 @@ describe('ChatController 锚点模式', () => {
     expect(() => new ChatController(im.asIm(), { anchor: mine })).toThrow(TypeError)
     expect(new ChatController(im.asIm(), { anchor: mine, conversation: conv({ id: 1 }) }).peerId).toBe('bob')
   })
+  it('客服会话判定：有会话看 type，没有会话看对方 id；客服会话 peerReadSeq 为 null', async () => {
+    const im = new FakeIm()
+    expect(new ChatController(im.asIm(), { peer: '@cs:shop' }).serviceId).toBe('shop')
+    expect(new ChatController(im.asIm(), { peer: 'bob' }).serviceId).toBeNull()
+    const cs = conv({ id: 1, type: 'service', serviceId: '', peerReadSeq: 5, peer: { userId: '@cs', nickname: '', avatarUrl: '', remark: '' } })
+    const c = new ChatController(im.asIm(), { conversation: cs })
+    expect(c.getSnapshot().serviceId).toBe('')
+    expect(c.getSnapshot().peerReadSeq).toBeNull()
+  })
 })

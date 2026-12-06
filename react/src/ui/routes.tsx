@@ -22,6 +22,7 @@ export function renderRoute(route: ImRoute): ReactNode {
       const t = route.target
       if (t.anchor) return <ImChat key={`a${t.anchor.conversationId}:${t.anchor.clientMsgId}`} anchor={t.anchor} conversation={t.conversation} />
       if (t.conversation) return <ImChat key={`c${t.conversation.id}`} conversation={t.conversation} />
+      if (t.service != null) return <ImChat key={`s${t.service}`} service={t.service} />
       if (t.group) return <ImChat key={`g${t.group}`} group={t.group} />
       return <ImChat key={`p${t.peer}`} peer={t.peer} />
     }

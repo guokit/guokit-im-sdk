@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
-import { ImApiError, type ImConversation, type ImGroupMember, type ImMessage } from '@guokit-dev/im'
+import { ImApiError, csServiceId, csUserId, type ImConversation, type ImGroupMember, type ImMessage } from '@guokit-dev/im'
 import { ChatController, anchorTarget, type ChatSnapshot, type ChatTarget } from '../../core/chatController'
 import { conversationTitle } from '../../core/format'
 import { ObjectUrlRegistry, readVideoMeta } from '../../core/media'
@@ -15,6 +15,7 @@ import { Menu, type MenuEntry } from '../widgets/Menu'
 import { fill } from '../../core/strings'
 import { MessageList } from './MessageList'
 import { MessageRow } from './MessageRow'
+import { CsStatusBar } from './cs/CsStatusBar'
 
 export interface ImChatProps {
   /** 从会话列表进来。 */
@@ -23,6 +24,8 @@ export interface ImChatProps {
   peer?: string
   /** 按群号打开。 */
   group?: string
+  /** 打开客服会话：客服主体标识，空串是平台客服（FC §4）。等于 `peer={csUserId(service)}`，顶部带接待状态条。 */
+  service?: string
   /** 定位到这条消息（锚点模式，FC §3.5）；可同时传 `conversation` 省一次查找。会话 id 取 `anchor.conversationId`。 */
   anchor?: ImMessage
 }
@@ -30,24 +33,28 @@ export interface ImChatProps {
 const noSub = () => () => {}
 const EMPTY_SNAP: ChatSnapshot = {
   messages: [], loading: true, loadingMore: false, hasMore: false, peerTyping: false, conversation: null,
-  conversationId: null, quit: false, peerReadSeq: null, features: null, progress: {}, localFiles: {},
+  conversationId: null, quit: false, peerReadSeq: null, serviceId: null, features: null, progress: {}, localFiles: {},
   anchor: null, hasNewer: false, loadingNewer: false, newerSuppressed: false,
 }
 const EMPTY_MEMBERS: ReadonlyMap<string, ImGroupMember> = new Map()
 
-/** 目标 props 只能传一个；表里的组合例外（anchor 可带 conversation 省一次查找）。C 期客服再往两张表里加 service。 */
-const TARGET_KEYS = ['conversation', 'peer', 'group', 'anchor'] as const
+/** 目标 props 只能传一个；表里的组合例外（anchor 可带 conversation 省一次查找）。service 单独使用。 */
+const TARGET_KEYS = ['conversation', 'peer', 'group', 'service', 'anchor'] as const
 const TARGET_PAIRS = [['anchor', 'conversation']]
 
 function targetOf(p: ImChatProps): ChatTarget {
   const given = TARGET_KEYS.filter((k) => p[k] != null)
   const ok = given.length === 1 || (given.length === 2 && TARGET_PAIRS.some((pair) => pair.every((k) => (given as string[]).includes(k))))
-  if (!ok) throw new TypeError('ImChat：conversation、peer、group、anchor 须且只能传一个（anchor 可与 conversation 同传）')
+  if (!ok) throw new TypeError('ImChat：conversation、peer、group、service、anchor 须且只能传一个（anchor 可与 conversation 同传）')
   if (p.anchor) {
     if (!anchorTarget(p.anchor, p.conversation)) throw new TypeError('ImChat：anchor 须有会话 id，且能推出对方或群（单聊里自己发的要同时传 conversation）')
     return { anchor: p.anchor, conversation: p.conversation ?? null }
   }
   if (p.conversation) return { conversation: p.conversation }
+  if (p.service != null) {
+    if (typeof p.service !== 'string') throw new TypeError('ImChat：service 须为字符串（空串是平台客服）')
+    return { peer: csUserId(p.service) }
+  }
   if (p.peer != null) {
     if (!p.peer) throw new TypeError('ImChat：peer 不能为空')
     return { peer: p.peer }
@@ -56,7 +63,7 @@ function targetOf(p: ImChatProps): ChatTarget {
   return { group: p.group }
 }
 
-/** 聊天页：单聊、群聊共用，可定位到某条消息（锚点模式）；C 期再加客服。同 Flutter `ImChatPage`。 */
+/** 聊天页：单聊、群聊、客服会话共用，可定位到某条消息（锚点模式）。同 Flutter `ImChatPage`。 */
 export function ImChat(props: ImChatProps) {
   const target = targetOf(props)
   const { im, me, strings: s, callbacks } = useImUi()
@@ -110,14 +117,17 @@ export function ImChat(props: ImChatProps) {
   urls.sync(snap.localFiles)
 
   const conv = snap.conversation
+  const serviceId = snap.serviceId
   const myId = im.currentUserId
   const nameOf = useCallback((id: string): string => {
     const mm = memberMap.get(id)
     if (mm && mm.nickname) return mm.nickname
     if (id === myId) return me.nickname || id
+    // 客服号没昵称时显示「客服」，头像占位字不至于是「@」。
+    if (serviceId !== null && csServiceId(id) !== null) return (conv?.peer?.userId === id && conv.peer.nickname) || s.csTitle
     if (conv?.peer && conv.peer.userId === id) return conversationTitle(conv, s)
     return id
-  }, [memberMap, myId, me.nickname, conv, s])
+  }, [memberMap, myId, me.nickname, conv, s, serviceId])
   const avatarOf = useCallback((id: string): string => {
     const mm = memberMap.get(id)
     if (mm?.avatarUrl) return mm.avatarUrl
@@ -273,8 +283,10 @@ export function ImChat(props: ImChatProps) {
       onMenu={onMenu} hoverBar={hoverBar(m)} />
   )
 
-  // 标题：会话快照里的人数要等下次列表同步才变，有成员缓存（没到上限）时用实数；已退群不显示人数。
-  let title = conv ? conversationTitle(conv, s) : groupId ?? props.peer ?? ctl?.peerId ?? ''
+  // 标题：客服先判（conversationTitle 没昵称会回退成 @cs），取对方昵称、没有用「客服」（FC §4.5）。
+  // 会话快照里的人数要等下次列表同步才变，有成员缓存（没到上限）时用实数；已退群不显示人数。
+  let title = serviceId !== null ? (conv?.peer?.nickname || s.csTitle)
+    : conv ? conversationTitle(conv, s) : groupId ?? props.peer ?? ctl?.peerId ?? ''
   let count: number | null = null
   if (conv?.group && !conv.group.quit) {
     const cached = memberMap.size
@@ -291,6 +303,7 @@ export function ImChat(props: ImChatProps) {
 
   return (
     <Page className="gkim-chat" scroll={false} actions={actions}
+      banner={serviceId !== null && ctl ? <CsStatusBar key={key} serviceId={serviceId} ctl={ctl} /> : null}
       title={<>{title}{count !== null && <span className="gkim-chat__count">（{count}）</span>}
         {!isGroup && snap.peerTyping && <span className="gkim-chat__sub">{s.typing}</span>}</>}
       footer={<Composer ref={composer} onSend={send} onSendFile={sendFile} onTyping={() => ctl?.typing()} beforeSend={ensureLatest}

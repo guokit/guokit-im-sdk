@@ -26,7 +26,7 @@ test('会话列表：未读角标 99+、免打扰小红点、点会话走 onOpen
   expect(screen.getByText('99+')).toBeTruthy()
   expect(container.querySelector('.gkim-badge--dot')).not.toBeNull()
   fireEvent.click(screen.getByRole('button', { name: /林晓/ }))
-  expect(onOpenConversation).toHaveBeenCalledWith({ peerId: 'u2', groupId: null, conversationId: 1, to: 'u2' })
+  expect(onOpenConversation).toHaveBeenCalledWith({ peerId: 'u2', groupId: null, conversationId: 1, to: 'u2' }, expect.objectContaining({ conversation: expect.anything() }))
   im.dispose()
 })
 

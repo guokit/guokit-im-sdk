@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { messageCard, type ImCard, type ImMessage } from '@guokit-dev/im'
 import { useImUi } from '../context'
 import { Icon } from '../widgets/Icon'
+import { RatingCard, ratingSessionId } from './cs/RatingCard'
 
 export interface BubbleProps {
   message: ImMessage
@@ -216,7 +217,9 @@ export function MessageContent(props: BubbleProps) {
     case 'video': return <VideoBubble {...props} />
     case 'voice': return <VoiceBubble {...props} />
     case 'custom': {
-      // C 期在这里先判评价卡片。
+      // 客服评价邀请在业务卡片之前判（宿主 messageRenderers.custom 更先，见上）。
+      const sid = ratingSessionId(m)
+      if (sid !== null) return <RatingCard message={m} sessionId={sid} />
       const card = messageCard(m)
       if (card) return <CardBubble message={m} card={card} />
       const desc = m.content.desc

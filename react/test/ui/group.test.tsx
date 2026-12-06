@@ -75,7 +75,7 @@ test('选择好友：发起群聊调 createGroup（默认群名）后打开群�
   fireEvent.click(screen.getByRole('checkbox', { name: '冯雪' }))
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: '完成（2）' })); await flush() })
   expect(bodyOf(p, 'POST', '/groups')).toEqual({ name: '我、林晓、冯雪', members: ['u2', 'u4'] })
-  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'g2' }))
+  expect(onOpen).toHaveBeenCalledWith(expect.objectContaining({ groupId: 'g2' }), expect.anything())
   expect(screen.getByText('1 人未能加入')).toBeTruthy()
   unmount()
 

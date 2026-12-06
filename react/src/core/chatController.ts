@@ -1,4 +1,4 @@
-import type { GuokitIm, ImConversation, ImFeatures, ImMessage, ImTarget } from '@guokit-dev/im'
+import { csServiceId, type GuokitIm, type ImConversation, type ImFeatures, type ImMessage, type ImTarget } from '@guokit-dev/im'
 import { ListenerSet, type ExternalStore } from './externalStore'
 import { cachedFeatures } from './features'
 
@@ -40,6 +40,8 @@ export interface ChatSnapshot {
   readonly quit: boolean
   /** 对方已读到的 seq；null = 站点没开已读回执、群聊或客服会话，不显示已读 / 未读。 */
   readonly peerReadSeq: number | null
+  /** 客服会话的主体标识（平台客服为空串）；不是客服会话为 null（FC §4.1）。 */
+  readonly serviceId: string | null
   /** 站点开关；没取到前为 null。 */
   readonly features: ImFeatures | null
   /** 上传进度（0–1），按 clientMsgId；`null` = 总大小未知（不显示百分比）。发送结束即移除。 */
@@ -143,6 +145,16 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
     return this.groupId !== null
   }
 
+  /**
+   * 客服会话的主体标识，平台客服为空串，不是客服会话为 null（FC §4.1）。
+   * 有会话按文档口径看 `type === 'service'`（不写死 `@cs`）；还没有会话时退回看对方 id。
+   */
+  get serviceId(): string | null {
+    const c = this.conv
+    if (c) return c.type === 'service' ? (c.serviceId ?? '') : null
+    return this.peerId === null ? null : csServiceId(this.peerId)
+  }
+
   get conversationId(): number | null {
     return this.conv?.id ?? this.anchorConvId
   }
@@ -170,6 +182,7 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
 
   private buildSnapshot(): ChatSnapshot {
     const c = this.conv
+    const serviceId = this.serviceId
     return {
       messages: (this.sorted ??= [...this.byClient.values()].sort(compare)),
       loading: this.loading,
@@ -179,7 +192,9 @@ export class ChatController implements ExternalStore<ChatSnapshot> {
       conversation: c,
       conversationId: c?.id ?? null,
       quit: c?.group?.quit ?? false,
-      peerReadSeq: this.isGroup || c?.type === 'service' ? null : (c?.peerReadSeq ?? null),
+      // 客服会话不显示已读 / 未读（FC §4.5）
+      peerReadSeq: this.isGroup || serviceId !== null ? null : (c?.peerReadSeq ?? null),
+      serviceId,
       features: this.features,
       progress: this.progress,
       localFiles: this.localFiles,
