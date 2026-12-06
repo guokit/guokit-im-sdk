@@ -61,7 +61,7 @@
 .gkim-page--page .gkim-gmember__more { opacity: 1; }
 
 /* 选择好友（对话框，宽屏左右两栏；窄屏已选收成上方一条） */
-.gkim-dialog:has(> .gkim-selfriends) { width: 720px; }
+.gkim-dialog:has(> .gkim-selfriends), .gkim-dialog:has(> .gkim-pagehost > .gkim-selfriends) { width: 720px; }
 .gkim-page--dialog.gkim-selfriends { height: min(640px, 100%); }
 .gkim-page--dialog.gkim-selfriends .gkim-page__head { border-bottom: 1px solid var(--gkim-divider); }
 .gkim-page--dialog.gkim-selfriends .gkim-page__foot { border-top: 1px solid var(--gkim-divider); padding-top: 12px; }
