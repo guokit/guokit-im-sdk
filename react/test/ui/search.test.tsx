@@ -106,6 +106,11 @@ test('窄屏压进抽屉的锚点聊天，变宽时提到主区；单页模式�
   expect(up.main).toBe(anchorChat)
   expect(up.drawer).toEqual([{ name: 'userCard', userId: 'u2' }, conv])
   expect(navReducer(up, { type: 'promoteChat' })).toBe(up)
+  // 抽屉里两个聊天（锚点聊天里又进资料卡、再搜再点）：提最后一个，前面的一并清掉，不会被二次提升覆盖
+  const chatB = { name: 'chat' as const, target: { peer: 'u3' } }
+  const two = navReducer({ ...initialNav, drawer: [conv, anchorChat, { name: 'userCard' as const, userId: 'u2' }, conv, chatB] }, { type: 'promoteChat' })
+  expect(two.main).toBe(chatB)
+  expect(two.drawer).toEqual([conv, { name: 'userCard', userId: 'u2' }, conv])
 
   const { useImNavigator } = await import('../../src')
   const r = await loggedInIm([convRaw({ max_seq: 9 }), groupConv])

@@ -115,10 +115,11 @@ export function navReducer(s: NavState, a: Action): NavState {
     case 'close':
       return { ...s, drawer: [], dialog: [], overlay: [] }
     case 'promoteChat': {
-      // 窄屏压进抽屉栈的聊天（会话内搜索点结果）在变宽后提到主区，抽屉里其余的（会话内搜索等）留着。
+      // 窄屏压进抽屉栈的聊天（会话内搜索点结果）在变宽后提到主区：最后一个（正在看的）当主区，抽屉里的聊天一次清掉
+      // （宽屏同一路径下前面的聊天早被主区替换了），其余（会话内搜索、资料卡等）留着。
       const i = s.drawer.map((r) => r.name).lastIndexOf('chat')
       if (i < 0) return s
-      return { ...s, main: s.drawer[i], drawer: [...s.drawer.slice(0, i), ...s.drawer.slice(i + 1)] }
+      return { ...s, main: s.drawer[i], drawer: s.drawer.filter((r) => r.name !== 'chat') }
     }
   }
 }
