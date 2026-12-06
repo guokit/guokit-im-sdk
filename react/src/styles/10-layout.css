@@ -23,8 +23,8 @@
 .gkim-page--page .gkim-page__title { text-align: center; }
 .gkim-page--dialog .gkim-page__head { border-bottom: 0; height: 56px; }
 .gkim-page--dialog .gkim-page__foot { display: flex; justify-content: flex-end; gap: 10px; padding: 12px 20px 20px; }
-.gkim-page--page .gkim-page__foot:has(.gkim-btn) { display: flex; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--gkim-divider); }
-.gkim-page--page .gkim-page__foot .gkim-btn { flex: 1; }
+.gkim-page--page .gkim-page__foot:has(> .gkim-btn) { display: flex; gap: 10px; padding: 12px 16px; border-top: 1px solid var(--gkim-divider); }
+.gkim-page--page .gkim-page__foot > .gkim-btn { flex: 1; }
 
 /* 浮层 */
 .gkim-scrim { position: absolute; inset: 0; background: rgba(15, 23, 42, .45); }
