@@ -82,6 +82,9 @@ internal class SessionStore(private val inner: ImStore) : ImStore {
     override suspend fun messages(conversationId: Long, beforeSeq: Long?, limit: Int): List<ImMessage> =
         s.messages(conversationId, beforeSeq, limit)
 
+    override suspend fun messagesAfter(conversationId: Long, afterSeq: Long, limit: Int): List<ImMessage> =
+        s.messagesAfter(conversationId, afterSeq, limit)
+
     override suspend fun maxLocalSeq(conversationId: Long): Long = s.maxLocalSeq(conversationId)
 
     override suspend fun isContiguous(conversationId: Long, fromSeq: Long, toSeq: Long): Boolean =

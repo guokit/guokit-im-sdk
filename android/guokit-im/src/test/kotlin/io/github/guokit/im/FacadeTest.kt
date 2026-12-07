@@ -545,6 +545,27 @@ class FacadeTest {
     }
 
     @Test
+    fun messagesAfterLocalFirstThenPullsAfterSeqBothThrows() = runBlocking<Unit> {
+        im.login("u1")
+        settle()
+        server.setMax(1, 9)
+        val n = requests.size
+        // 本地 3..5 连续满一页：不发请求
+        val a = im.messages(1, limit = 3, after = ImMessage.fromServer(facadeMsg(1, 2), me = "u1"))
+        assertEquals(listOf(3L, 4L, 5L), a.map { it.seq })
+        assertEquals(n, requests.size)
+        // 本地没有 5 之后的：按 after_seq 拉，入库后取最早一页
+        val b = im.messages(1, limit = 3, after = a.last())
+        assertEquals(listOf(6L, 7L, 8L), b.map { it.seq })
+        assertEquals("/api/im/v1/conversations/1/messages?after_seq=5&limit=3", requests.last())
+        try {
+            im.messages(1, before = a[0], after = a[1])
+            fail("应抛 ImArgumentError")
+        } catch (_: ImArgumentError) {
+        }
+    }
+
+    @Test
     fun searchMessagesInfersToNotStoredServerRejectThrows() = runBlocking<Unit> {
         im.login("u1")
         settle()

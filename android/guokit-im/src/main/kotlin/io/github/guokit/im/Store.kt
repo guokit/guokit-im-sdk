@@ -169,6 +169,9 @@ public interface ImStore {
     /** 已确认消息：`seq < beforeSeq`（不传则不限）的最近 [limit] 条，按 seq 升序。不含未确认消息。 */
     public suspend fun messages(conversationId: Long, beforeSeq: Long? = null, limit: Int = 30): List<ImMessage>
 
+    /** 已确认消息：`seq > afterSeq` 的最早 [limit] 条，按 seq 升序。不含未确认消息。门面 `messages(after = …)` 往后翻页用。 */
+    public suspend fun messagesAfter(conversationId: Long, afterSeq: Long, limit: Int = 30): List<ImMessage>
+
     /** 本地已有的最大 seq，没有为 0。 */
     public suspend fun maxLocalSeq(conversationId: Long): Long
 

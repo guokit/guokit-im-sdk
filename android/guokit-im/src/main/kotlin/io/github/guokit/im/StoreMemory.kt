@@ -274,6 +274,10 @@ public class MemoryImStore : ImStore {
         if (list.size <= limit) list else list.subList(list.size - limit, list.size).toList()
     }
 
+    override suspend fun messagesAfter(conversationId: Long, afterSeq: Long, limit: Int): List<ImMessage> = locked {
+        confirmedIn(d(), conversationId).filter { it.seq!! > afterSeq }.sortedBy { it.seq!! }.take(limit)
+    }
+
     override suspend fun maxLocalSeq(conversationId: Long): Long = locked {
         confirmedIn(d(), conversationId).fold(0L) { s, m -> maxOf(s, m.seq!!) }
     }

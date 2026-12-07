@@ -130,6 +130,30 @@ class ApiTest {
     }
 
     @Test
+    fun `查人命中与没找到，黑名单带昵称头像`() = runBlocking<Unit> {
+        val api = makeApi { req, _ ->
+            if (req.url.encodedPath.endsWith("/blocks")) {
+                return@makeApi res(mapOf("code" to 0, "message" to "ok", "data" to mapOf(
+                    "items" to listOf(
+                        mapOf("user_id" to "u3", "created_at" to "2026-12-06 10:00:00", "nickname" to "张三", "avatar_url" to "https://a/3.png"),
+                        mapOf("user_id" to "u4", "created_at" to "2026-12-06 10:00:00"),
+                    ),
+                    "has_more" to false,
+                )))
+            }
+            val user = if (req.url.queryParameter("q") == "zs") {
+                mapOf("user_id" to "u3", "nickname" to "张三", "matched_by" to "search_key", "is_friend" to true)
+            } else null
+            res(mapOf("code" to 0, "message" to "ok", "data" to mapOf("user" to user)))
+        }
+        assertEquals(ImUserSearchResult("u3", "张三", "", "search_key", isFriend = true, isSelf = false), api.searchUser("zs"))
+        assertNull(api.searchUser("nobody"))
+        val b = api.blocks()
+        assertEquals(listOf("张三", ""), b.items.map { it.nickname })
+        assertEquals(listOf("https://a/3.png", ""), b.items.map { it.avatarUrl })
+    }
+
+    @Test
     fun `业务失败抛带 code 的 ImApiError`() = runBlocking {
         val api = makeApi { _, body ->
             assertEquals("c1", bodyJson(body)["client_msg_id"])

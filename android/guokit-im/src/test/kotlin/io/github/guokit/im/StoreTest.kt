@@ -152,6 +152,8 @@ abstract class StoreTestBase {
         s.upsertMessages((1L..5L).map { stMsg(id = it, seq = it, cid = "m$it") })
         assertEquals(listOf(4L, 5L), s.messages(1, limit = 2).map { it.seq })
         assertEquals(listOf(2L, 3L), s.messages(1, beforeSeq = 4, limit = 2).map { it.seq })
+        assertEquals(listOf(3L, 4L), s.messagesAfter(1, afterSeq = 2, limit = 2).map { it.seq })
+        assertEquals(emptyList<Long?>(), s.messagesAfter(1, afterSeq = 5, limit = 2).map { it.seq })
         assertTrue(s.isContiguous(1, 1, 5))
         assertEquals(5L, s.setSyncedSeq(1, 3))
         s.upsertMessage(stMsg(id = 7, seq = 7, cid = "m7"))

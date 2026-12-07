@@ -902,15 +902,46 @@ public data class ImTyping(
     val active: Boolean,
 )
 
-/** 黑名单的一项。只有 user_id，昵称头像请用 App 自家资料展示。 */
+/** 黑名单的一项。 */
 public data class ImBlockItem(
     val userId: String,
     /** 拉黑时间（UTC）。 */
     val createdAt: Date,
+    /** 被拉黑方的 IM 昵称、头像；对方没导入过 IM 或服务端早于 v1.30.0 时为空串。 */
+    val nickname: String = "",
+    val avatarUrl: String = "",
 ) {
     public companion object {
-        public fun fromServer(json: Map<String, Any?>): ImBlockItem =
-            ImBlockItem(J.str(json, "user_id"), J.cst(json, "created_at"))
+        public fun fromServer(json: Map<String, Any?>): ImBlockItem = ImBlockItem(
+            J.str(json, "user_id"),
+            J.cst(json, "created_at"),
+            J.strOpt(json, "nickname") ?: "",
+            J.strOpt(json, "avatar_url") ?: "",
+        )
+    }
+}
+
+/** [GuokitIM.searchUser] 搜到的人（服务端 ≥ v1.30.0）。 */
+public data class ImUserSearchResult(
+    val userId: String,
+    val nickname: String,
+    val avatarUrl: String,
+    /** 按哪个字段命中：`user_id` 或 `search_key`。服务端不返回搜索号本身，界面显示用户输入的那串即可。 */
+    val matchedBy: String,
+    /** 他是否已在我的好友列表里。 */
+    val isFriend: Boolean,
+    /** 搜到的是不是我自己。 */
+    val isSelf: Boolean,
+) {
+    public companion object {
+        public fun fromServer(json: Map<String, Any?>): ImUserSearchResult = ImUserSearchResult(
+            userId = J.str(json, "user_id"),
+            nickname = J.strOpt(json, "nickname") ?: "",
+            avatarUrl = J.strOpt(json, "avatar_url") ?: "",
+            matchedBy = if (J.strOpt(json, "matched_by") == "search_key") "search_key" else "user_id",
+            isFriend = J.boolOpt(json, "is_friend") ?: false,
+            isSelf = J.boolOpt(json, "is_self") ?: false,
+        )
     }
 }
 

@@ -377,6 +377,13 @@ internal class ImApi(
         return ApiMore(F.list(d, "items").map { ImBlockItem.fromServer(F.obj(it)) }, J.bool(d, "has_more"))
     }
 
+    /** `GET /users/search`：按完整账号或搜索号精确查人，没找到返回 null（服务端 ≥ v1.30.0）。 */
+    suspend fun searchUser(q: String): ImUserSearchResult? {
+        val d = F.map(json("GET", "/users/search", query = listOf("q" to q)))
+        val u = d["user"] as? Map<*, *> ?: return null
+        return ImUserSearchResult.fromServer(F.obj(u))
+    }
+
     // MARK: - 群（服务端 ≥ v1.25.0）
 
     private fun groupPath(groupId: String): String = "/groups/${enc(groupId)}"

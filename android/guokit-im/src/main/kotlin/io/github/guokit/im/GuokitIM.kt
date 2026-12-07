@@ -759,8 +759,42 @@ public class GuokitIM internal constructor(
      * - [before] 为 null（或是未确认消息）：最新一页，末尾按 `createdAt` 追加发给该会话对方的未确认消息；
      *   从没拉过的会话拉服务端最新一页并记下 `syncedSeq`；拉过但落后的先补拉追平。
      * - [before] 非 null：`seq < before.seq` 的 [limit] 条，不含未确认消息。
+     * - [after] 非 null：`seq > after.seq` 的最早 [limit] 条（往后翻，如从 [searchMessages] 的命中定位后往下滑），
+     *   不含未确认消息；返回空即已到最新。本地不连续或不满一页时向服务端拉 `after_seq`，拉到的写进本地库。
+     *
+     * [before] 与 [after] 只能传一个；[after] 必须是已确认消息（有 seq）。不满足抛 [ImArgumentError]。
+     * [after] 放在最后，按位置传 `(id, before, limit)` 的老调用不受影响。
      */
-    public suspend fun messages(conversationId: Long, before: ImMessage? = null, limit: Int = 30): List<ImMessage> =
+    public suspend fun messages(
+        conversationId: Long,
+        before: ImMessage? = null,
+        limit: Int = 30,
+        after: ImMessage? = null,
+    ): List<ImMessage> {
+        if (after != null) {
+            if (before != null) throw ImArgumentError("before 与 after 只能传一个")
+            val afterSeq = after.seq ?: throw ImArgumentError("after 须为已确认消息（有 seq）")
+            return messagesAfter(conversationId, afterSeq, limit)
+        }
+        return messagesBefore(conversationId, before, limit)
+    }
+
+    private suspend fun messagesAfter(conversationId: Long, afterSeq: Long, limit: Int): List<ImMessage> =
+        call { s ->
+            val store = s.store
+            // 清空记录后能看到的从 clearSeq + 1 起，与服务端口径一致。
+            val start = maxOf(afterSeq, store.getConversation(conversationId)?.clearSeq ?: 0)
+            val local = store.messagesAfter(conversationId, start, limit)
+            // 本地满一页且从 start + 1 起连续才直接用；不满一页一律问服务端——本地 maxSeq 可能是旧的，以服务端返回空为「到最新」。
+            if (local.size >= limit && local.first().seq == start + 1 && complete(local, limit, start + 1)) {
+                return@call local
+            }
+            val r = s.api.messages(conversationId, afterSeq = start, limit = limit)
+            s.sync.ingest(conversationId, r.items, notify = false)
+            store.messagesAfter(conversationId, start, limit)
+        }
+
+    private suspend fun messagesBefore(conversationId: Long, before: ImMessage?, limit: Int): List<ImMessage> =
         call { s ->
             val sync = s.sync
             val store = s.store
@@ -915,6 +949,13 @@ public class GuokitIM internal constructor(
         val r = s.api.blocks(offset = offset, limit = limit)
         ImBlockPage(r.items, r.hasMore)
     }
+
+    /**
+     * 「添加朋友」查人：[q] 是对方完整的账号（user_id）或搜索号，大小写不敏感，先去掉首尾空白，不做昵称模糊搜索。
+     * 没找到返回 null；封禁、已注销的用户与网页访客也当搜不到。
+     * 每人每分钟 20 次、每天 300 次，超出抛 `IM_RATE_LIMITED` 的 [ImApiError]。服务端 ≥ v1.30.0。
+     */
+    public suspend fun searchUser(q: String): ImUserSearchResult? = call { s -> s.api.searchUser(q.trim()) }
 
     /**
      * 举报用户（接入文档 §5.16）。[reason] 取 [reportReasons] 之一；[messageIds] 是对方发的消息 id

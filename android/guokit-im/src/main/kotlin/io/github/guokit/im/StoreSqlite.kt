@@ -597,6 +597,15 @@ internal class SqliteImStore(
             rows.reversed()
         }
 
+    override suspend fun messagesAfter(conversationId: Long, afterSeq: Long, limit: Int): List<ImMessage> =
+        withDb { db ->
+            db.rows(
+                "SELECT * FROM messages WHERE conversation_id = ? AND seq IS NOT NULL AND seq > ? " +
+                    "ORDER BY seq ASC LIMIT $limit",
+                arrayOf(conversationId.arg(), afterSeq.arg()),
+            ) { msg(it) }
+        }
+
     override suspend fun maxLocalSeq(conversationId: Long): Long = withDb { db ->
         db.scalarLong(
             "SELECT COALESCE(MAX(seq), 0) AS n FROM messages WHERE conversation_id = ?",
