@@ -1,7 +1,7 @@
 # 接入方后端参考
 
-> **PHP 首选 SDK**：[php/README.md](../../../php/README.md)（`guokit/im`，含回调验签）。
-> 本页的手写片段给暂时没有 SDK 的语言（Go / Node / Java）参考。
+> **有 SDK 先用 SDK**（都含回调验签）：PHP [php/README.md](../../../php/README.md)（`guokit/im`）、Go [go/README.md](../../../go/README.md)（`github.com/guokit/guokit-im-sdk/go`）、Node [node/README.md](../../../node/README.md)（`@guokit-dev/im-server`）、Java [java/README.md](../../../java/README.md)（`com.guokit:im-server`）。
+> 本页的手写片段说明调用与判定的正确姿势，给没有 SDK 的语言参考。
 
 前缀 `https://<IM 域名>/api/im/v1/server`，请求头 `X-Api-Key: imk_…`。响应 `{"code":0,"message":"ok","data":{…}}`，失败时 `code` 为字符串。
 下面片段是最小可用形态，演示正确的调用与判定方式；生产代码请补超时、重试与日志。字段以接入文档的[服务端接口](https://im.guokit.com/docs/server/)、[回调](https://im.guokit.com/docs/callbacks/)为准（全文单文件 https://im.guokit.com/llms-full.txt ）。

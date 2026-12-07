@@ -14,13 +14,16 @@ guokit IM（果壳软件）是可私有部署的即时通讯服务。本仓库�
 | React UI 组件 `@guokit-dev/im-react`（整页会话与聊天、通讯录、资料卡、群资料、隐私、消息搜索与客服会话，宽屏分栏、窄屏单栏，CSS 变量换皮）与演示 | [react/](react/README.md)、[demo/web](demo/web) |
 | uni-app x 插件 `guokit-im`（App 调原生 SDK，Web 与微信小程序调 JS SDK） | [uniapp-x/](uniapp-x/guokit-im/readme.md) |
 | PHP 服务端 SDK `guokit/im`（PHP ≥ 8.0） | [php/](php/README.md) |
+| Go 服务端 SDK `github.com/guokit/guokit-im-sdk/go`（Go ≥ 1.21，零依赖） | [go/](go/README.md) |
+| Node 服务端 SDK `@guokit-dev/im-server`（Node ≥ 18，TypeScript，零依赖） | [node/](node/README.md) |
+| Java 服务端 SDK `com.guokit:im-server`（Java ≥ 11） | [java/](java/README.md) |
 | 接入文档（人读） | <https://im.guokit.com/docs/> |
 | OpenAPI 3.1 规范（可导入 Postman / Apifox） | <https://im.guokit.com/openapi.yaml> |
 | AI 接入说明 | [llms.txt](llms.txt)、全文 <https://im.guokit.com/llms-full.txt>、[skills/guokit-im](skills/guokit-im/SKILL.md) |
 
 ## SDK
 
-五个 SDK、uni-app x 插件与 Flutter、React UI 组件共用仓库版本号，当前 `v0.31.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；JS 没改动的版本不重发。Flutter 发 pub.dev（SDK `guokit_im`、UI 组件 `guokit_im_ui`），iOS 原生 SDK 走 Swift Package Manager（推 tag 即发布），Android 原生 SDK 发 Maven Central（`io.github.guokit:guokit-im`），JS 发 npm（SDK `@guokit-dev/im`、React UI 组件 `@guokit-dev/im-react`），PHP 发 Packagist（`guokit/im`），uni-app x 插件在 DCloud 插件市场（`guokit-im`，免费）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
+八个 SDK、uni-app x 插件与 Flutter、React UI 组件共用仓库版本号，当前 `v0.32.0`（变更见 [CHANGELOG.md](CHANGELOG.md)）；哪个包没改动就不重发。Flutter 发 pub.dev（SDK `guokit_im`、UI 组件 `guokit_im_ui`），iOS 原生 SDK 走 Swift Package Manager（推 tag 即发布），Android 原生 SDK 发 Maven Central（`io.github.guokit:guokit-im`），JS 发 npm（SDK `@guokit-dev/im`、React UI 组件 `@guokit-dev/im-react`），PHP 发 Packagist（`guokit/im`），Go 走 Go 模块代理（推 `go/vX.Y.Z` tag 即发布），Node 服务端 SDK 发 npm（`@guokit-dev/im-server`），Java 服务端 SDK 发 Maven Central（`com.guokit:im-server`），uni-app x 插件在 DCloud 插件市场（`guokit-im`，免费）；HBuilderX 与不用 npm 的工程从 [Releases](https://github.com/guokit/guokit-im-sdk/releases) 取 JS 单文件：
 
 ```yaml
 # Flutter：pubspec.yaml
@@ -42,12 +45,39 @@ implementation("io.github.guokit:guokit-im:0.31.0")
 ```bash
 # PHP
 composer require guokit/im
+# Go
+go get github.com/guokit/guokit-im-sdk/go@v0.32.0
+# Node
+npm i @guokit-dev/im-server
+```
+
+```kotlin
+// Java：build.gradle.kts（Maven 同坐标）
+implementation("com.guokit:im-server:0.32.0")
 ```
 
 ```php
 $im = new Guokit\Im\Client('https://im.example.com', getenv('IM_API_KEY'));
 $im->upsertUser('u1001', '张三');
 ['token' => $token, 'expires_at' => $exp] = $im->issueToken('u1001');   // 交给客户端
+```
+
+```go
+im := imserver.New("https://im.example.com", os.Getenv("IM_API_KEY"))
+im.UpsertUser(ctx, "u1001", "张三", "", nil)
+tok, err := im.IssueToken(ctx, "u1001")   // tok.Token、tok.ExpiresAt 交给客户端
+```
+
+```ts
+const im = new ImServerClient({ baseUrl: 'https://im.example.com', apiKey: process.env.IM_API_KEY! })
+await im.upsertUser('u1001', '张三')
+const { token, expiresAt } = await im.issueToken('u1001')   // 交给客户端
+```
+
+```java
+ImServerClient im = new ImServerClient("https://im.example.com", System.getenv("IM_API_KEY"));
+im.upsertUser("u1001", "张三");
+Token t = im.issueToken("u1001");   // t.getToken()、t.getExpiresAt() 交给客户端
 ```
 
 ```dart
@@ -76,7 +106,7 @@ await im.login('u1001')
 await im.sendText('u1002', '你好')
 ```
 
-其他服务端语言（Go / Node / Java）的 SDK 还在路上，可先按下文或 [Agent Skill](skills/guokit-im/SKILL.md) 的参考片段直接调接口。
+服务端 SDK 有 PHP、Go、Node、Java 四种；其他语言可按 [Agent Skill](skills/guokit-im/SKILL.md) 的参考片段直接调接口。
 
 ## 五分钟上手（不用 SDK 时）
 

@@ -14,6 +14,9 @@
 - [Android 原生客户端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/android/README.md)：`io.github.guokit:guokit-im`，Kotlin，Maven Central
 - [uni-app x 插件](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/uniapp-x/guokit-im/readme.md)：`guokit-im`，App 调原生 SDK，Web 与微信小程序调 JS SDK
 - [PHP 服务端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/php/README.md)：`guokit/im`
+- [Go 服务端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/go/README.md)：`github.com/guokit/guokit-im-sdk/go`（包名 `imserver`）
+- [Node 服务端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/node/README.md)：`@guokit-dev/im-server`，TypeScript
+- [Java 服务端 SDK](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/java/README.md)：`com.guokit:im-server`
 
 ## 文档
 
@@ -24,5 +27,5 @@
 ## Agent Skill
 
 - [SKILL.md](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/SKILL.md)：接入清单与易错点
-- [服务端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/server.md)：签令牌、黑名单同步、回调验签（PHP / Go / Node / Java）
+- [服务端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/server.md)：没有 SDK 的语言手写调用时的签令牌、黑名单同步、回调验签片段（有 SDK 的语言优先用 SDK）
 - [客户端参考](https://raw.githubusercontent.com/guokit/guokit-im-sdk/main/skills/guokit-im/references/client.md)：长连接、断线对账、去重、发送重试、图片与附件、个人名片与通过名片加好友（Dart / TypeScript）

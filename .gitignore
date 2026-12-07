@@ -41,3 +41,10 @@ android/build/
 android/local.properties
 .idea/
 *.iml
+
+# 服务端 SDK（Node / Java）
+node/dist/
+node/LICENSE
+java/.gradle/
+java/**/build/
+java/build/

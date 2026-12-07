@@ -1,6 +1,16 @@
 # CHANGELOG
 
-五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
+八个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`、Go `github.com/guokit/guokit-im-sdk/go`、Node `@guokit-dev/im-server`、Java `com.guokit:im-server`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
+
+## v0.32.0 — 2026-12-07
+
+新增 Go、Node、Java 三个服务端 SDK，方法与 PHP `guokit/im` 一一对应：46 个服务端接口（用户与令牌、黑名单、好友、会话、消息与历史、群、平台客服）加回调验签与应答。返回值是带字段的类型模型，不是通用 map。服务端不用升级。三个包首发 0.32.0；PHP、JS、Flutter、iOS、Android、uni-app x 插件、两套 UI 组件本版无改动、不重发。
+
+- **Go** `github.com/guokit/guokit-im-sdk/go` 0.32.0（包名 `imserver`，Go ≥ 1.21，零依赖）：`imserver.New(baseURL, apiKey, imserver.WithTimeout(d))`，方法首参 `context.Context`，错误 `*imserver.Error{Code, Message, HTTPStatus}`；回调 `VerifyCallback` 与 `Allow` / `Reject` / `Ack`。子目录模块，发布 tag 为 `go/v0.32.0`
+- **Node** `@guokit-dev/im-server` 0.32.0（Node ≥ 18，TypeScript，零运行时依赖，ESM + CJS）：`new ImServerClient({ baseUrl, apiKey, timeoutMs })`，错误 `ImError`（`code`、`httpStatus`）；回调 `verifyCallback` 与 `callbackAllow` / `callbackReject` / `callbackAck`
+- **Java** `com.guokit:im-server` 0.32.0（Java ≥ 11，依赖 Jackson）：`new ImServerClient(baseUrl, apiKey).timeout(Duration)`，同步调用，错误 `ImException`（`getErrorCode()`、`getHttpStatus()`）；回调 `ImCallback.verify` 与 `allow` / `reject` / `ack`
+- 三门语言一致的口径：路径参数编码与 PHP `rawurlencode` 逐字节一致；连不上 / 超时为 `NETWORK`（HTTP 状态 0），响应不是 JSON 为 `INTERNAL`；回调应答串与 PHP 逐字节一致
+- 文档：三个 README、根 README、`llms.txt`、Skill 服务端参考
 
 ## v0.31.0 — 2026-12-07
 

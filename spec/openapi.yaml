@@ -3512,7 +3512,7 @@ components:
 
     UserExport:
       type: object
-      required: [user, conversations, blocks, friends, friend_groups, friend_requests]
+      required: [user, conversations, blocks, devices, friends, friend_groups, friend_requests]
       properties:
         user:
           type: object
@@ -3528,15 +3528,35 @@ components:
             type: object
             properties:
               conversation_id: { type: integer, format: int64 }
-              type: { type: string, enum: [c2c, service] }
-              peer_user_id: { type: string }
+              type: { type: string, enum: [c2c, service, group] }
+              peer_user_id: { type: string, description: 群会话为空串 }
               last_msg_at: { type: [string, 'null'] }
               pinned: { type: boolean }
               muted: { type: boolean }
               visible: { type: boolean, description: false 表示本人已删除该会话 }
+              group_id: { type: string, description: 仅群会话 }
+              group_name: { type: string, description: 仅群会话 }
+              role: { type: integer, description: 仅群会话，本人角色 0 成员 / 1 管理员 / 2 群主 }
+              quit: { type: boolean, description: 仅群会话，本人是否已退群 }
         blocks:
           type: array
-          items: { $ref: '#/components/schemas/BlockItem' }
+          description: 他拉黑的人（导出只带 user_id 与拉黑时间，不带昵称头像）
+          items:
+            type: object
+            properties:
+              user_id: { type: string }
+              created_at: { type: string }
+        devices:
+          type: array
+          description: 他登记过的离线推送设备
+          items:
+            type: object
+            properties:
+              platform: { type: string }
+              device_id: { type: string }
+              app_version: { type: string }
+              last_seen_at: { type: string }
+              created_at: { type: string }
         friends:
           type: array
           description: 他的好友（含备注与分组）

@@ -23,6 +23,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 - **React 界面**：要现成的会话与聊天页，再加 `@guokit-dev/im-react`（本仓库 `react/`，0.27.0 起）：宿主自己 `new GuokitIm` 并 `login`，再用 `<GuokitImUi im={im} me={...}><ImWorkspace /></GuokitImUi>` 包一个有高度的容器（宽 ≥ 768px 分栏，窄了单栏），`import '@guokit-dev/im-react/style.css'` 放在宿主 CSS 之后（样式在 `@layer gkim`：Tailwind v4 不冲突，Tailwind v3、normalize 这类 layer 外的全局 reset 会压过组件样式，要让宿主用 `@import … layer(reset)` 放进排在前面的 layer）；换皮用 `theme` 或覆盖 `--gkim-*` 变量；Next.js 里实例要在客户端创建。页面与 IM 不同源要加 Origin 白名单。0.28.0 起有通讯录、添加朋友、资料卡、群资料与隐私（需要服务端 ≥ v1.30.0，`@guokit-dev/im` ≥ 0.28.0），点头像、群聊右上角没传回调时打开内置页。0.29.0 起有消息搜索（全局 `ImSearch`、会话内搜索，点结果进锚点定位，需要服务端 ≥ v1.27.0）与客服会话（`<ImChat service="" />` 是平台客服，顶部接待状态条、转人工、留联系方式、评价卡片），`@guokit-dev/im` ≥ 0.29.0。见 `react/README.md`。
 - **uni-app x**：用插件 `guokit-im`（本仓库 `uniapp-x/guokit-im`，DCloud 插件市场免费下载），App 端调原生 SDK、Web 与微信小程序调 JS SDK，接口照 JS SDK；从 `@/uni_modules/guokit-im/js_sdk/index.uts` 引入，App 端要打自定义基座。差异见插件 `readme.md`。老版 uni-app（非 x）用上一条的 JS SDK。
 - **PHP 后端**：用 `guokit/im`（本仓库根 `composer.json`，代码在 `php/`），含回调验签。
+- **Go / Node / Java 后端**：用 `github.com/guokit/guokit-im-sdk/go`（包名 `imserver`，`go/`）、`@guokit-dev/im-server`（`node/`）、`com.guokit:im-server`（`java/`），方法与 PHP 同名、返回类型模型，含回调验签（0.32.0 起）。
 - 其他服务端语言与鸿蒙等平台暂无 SDK，照本 skill 与 references 直接调接口。
 
 ## 接入清单
@@ -45,7 +46,7 @@ guokit IM 是可私有部署的即时通讯服务。三方角色：
 ## 易错点（每条都是线上真出过或极易出的问题）
 
 1. **不要把 API Key 放进客户端**，因为它能以任何用户身份代发消息、封禁用户；客户端只拿用户令牌。
-2. **不要用 `code == "0"` 或真值判断成功**，因为成功时 `code` 是数字 `0`、失败时是字符串（如 `"IM_USER_NOT_FOUND"`）；PHP 用 `=== 0`，JS 用 `=== 0`，Dart 用 `== 0`。
+2. **不要用 `code == "0"` 或真值判断成功**，因为成功时 `code` 是数字 `0`、失败时是字符串（如 `"IM_USER_NOT_FOUND"`）；PHP 用 `=== 0`，JS 用 `=== 0`，Dart 用 `== 0`；用服务端 SDK 时不必自己判，失败统一抛错（Go 返回 `*imserver.Error`）。
 3. **不要把服务端暂时故障当令牌失效**：HTTP 401 `IM_TOKEN_INVALID` 或长连接断开码 3500 才换令牌；HTTP 500 `INTERNAL`、长连接 temporary 错误（code 100）只需重试，SDK 会自动重连。误判会把用户无故登出。
 4. **3503 是被封禁或踢下线**，当作登出处理，不要自动换令牌重连，否则踢下线形同虚设。
 5. **不要只靠推送收消息**：推送会因断网丢失。每次 connected 都按会话 `max_seq` 对账补拉；收到 `message` 推送时 `seq > 本地最大 seq + 1` 说明跳号，补拉中间段。
