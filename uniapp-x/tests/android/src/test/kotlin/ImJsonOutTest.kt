@@ -26,6 +26,7 @@ import io.github.guokit.im.ImSearchResult
 import io.github.guokit.im.ImSendProgress
 import io.github.guokit.im.ImStateError
 import io.github.guokit.im.ImTyping
+import io.github.guokit.im.ImUserSearchResult
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -149,7 +150,11 @@ class ImJsonOutTest {
         assertEquals("queued", cs["status"])
         assertEquals(setOf("conversationId", "from", "active"), ImJsonOut.typing(ImTyping(1, "u2", true)).keys)
         assertEquals(setOf("clientMsgId", "sent", "total"), ImJsonOut.progress(ImSendProgress("c", 1, 2)).keys)
-        assertEquals(setOf("userId", "createdAt"), ImJsonOut.block(ImBlockItem("u2", t0)).keys)
+        assertEquals(setOf("userId", "createdAt", "nickname", "avatarUrl"), ImJsonOut.block(ImBlockItem("u2", t0)).keys)
+        assertEquals(
+            setOf("userId", "nickname", "avatarUrl", "matchedBy", "isFriend", "isSelf"),
+            ImJsonOut.userSearch(ImUserSearchResult("u2", "", "", "user_id", isFriend = false, isSelf = false)).keys,
+        )
         assertEquals("connected", ImJsonOut.state(ImConnectionState.CONNECTED))
         // 事件 json 必须是合法 JSON：页面侧 JSON.parse
         assertEquals("\"connected\"", ImJsonOut.encode(ImJsonOut.state(ImConnectionState.CONNECTED)))

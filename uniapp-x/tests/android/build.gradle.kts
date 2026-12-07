@@ -23,7 +23,7 @@ kotlin {
 
 dependencies {
     // 与 utssdk/app-android/config.json 声明的版本一致
-    implementation("io.github.guokit:guokit-im:0.30.0")
+    implementation("io.github.guokit:guokit-im:0.31.0")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.robolectric:robolectric:4.18.1")
 }

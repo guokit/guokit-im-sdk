@@ -7,7 +7,7 @@
 		},
 		{
 			"name": "GuokitIM",
-			"repo": { "git": "https://github.com/guokit/guokit-im-sdk.git", "tag": "v0.30.0" }
+			"repo": { "git": "https://github.com/guokit/guokit-im-sdk.git", "tag": "v0.31.0" }
 		}
 	]
 }

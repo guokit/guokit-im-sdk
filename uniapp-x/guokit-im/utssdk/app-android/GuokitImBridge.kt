@@ -161,7 +161,9 @@ class GuokitImBridge(context: Context, configJson: String) {
             "conversationWithGroup" -> return im.conversationWithGroup(a.str("groupId"))?.let { ImJsonOut.conversation(it) }
             "pendingTo" -> return ImJsonOut.messages(im.pendingTo(a.str("peerId")))
             "pendingToGroup" -> return ImJsonOut.messages(im.pendingToGroup(a.str("groupId")))
-            "messages" -> return ImJsonOut.messages(im.messages(a.long("conversationId"), a.messageOpt("before"), a.intOpt("limit") ?: 30))
+            "messages" -> return ImJsonOut.messages(
+                im.messages(a.long("conversationId"), a.messageOpt("before"), a.intOpt("limit") ?: 30, a.messageOpt("after")),
+            )
             "searchMessages" -> return ImJsonOut.search(
                 im.searchMessages(a.str("keyword"), conversationId = a.longOpt("conversationId"), cursor = a.strOpt("cursor"), limit = a.intOpt("limit") ?: 20),
             )
@@ -181,6 +183,7 @@ class GuokitImBridge(context: Context, configJson: String) {
                 val r = im.blocks(a.intOpt("offset"), a.intOpt("limit"))
                 return mapOf("items" to r.items.map { ImJsonOut.block(it) }, "hasMore" to r.hasMore)
             }
+            "searchUser" -> return im.searchUser(a.str("q"))?.let { ImJsonOut.userSearch(it) }
             "report" -> {
                 val r = im.report(a.str("target"), a.str("reason"), a.strOpt("detail"), a.longs("messageIds"), a.boolOpt("block") ?: false)
                 return mapOf("reportId" to r.reportId, "duplicated" to r.duplicated)

@@ -156,7 +156,9 @@ public class GuokitImBridge {
 		case "pendingTo": return ImJsonOut.messages(try await im.pendingTo(try a.str("peerId")))
 		case "pendingToGroup": return ImJsonOut.messages(try await im.pendingToGroup(try a.str("groupId")))
 		case "messages":
-			return ImJsonOut.messages(try await im.messages(try a.int("conversationId"), before: try a.messageOpt("before"), limit: a.intOpt("limit") ?? 30))
+			return ImJsonOut.messages(try await im.messages(
+				try a.int("conversationId"), before: try a.messageOpt("before"), after: try a.messageOpt("after"),
+				limit: a.intOpt("limit") ?? 30))
 		case "searchMessages":
 			return ImJsonOut.search(try await im.searchMessages(
 				try a.str("keyword"), conversationId: a.intOpt("conversationId"), cursor: a.strOpt("cursor"), limit: a.intOpt("limit") ?? 20))
@@ -175,6 +177,7 @@ public class GuokitImBridge {
 		case "blocks":
 			let r = try await im.blocks(offset: a.intOpt("offset"), limit: a.intOpt("limit"))
 			return ["items": r.items.map { ImJsonOut.block($0) }, "hasMore": r.hasMore]
+		case "searchUser": return n(try await im.searchUser(try a.str("q")).map { ImJsonOut.userSearch($0) })
 		case "report":
 			let r = try await im.report(
 				try a.str("target"), try a.str("reason"), detail: a.strOpt("detail"), messageIds: a.ints("messageIds"),

@@ -27,7 +27,7 @@
  * | registerPushDevice | deviceId, platform（android / ios）, appVersion |
  * | conversationWith / pendingTo | peerId |
  * | conversationWithGroup / pendingToGroup / group / dismissGroup / quitGroup | groupId |
- * | messages | conversationId, before（ImMessage 或 null）, limit |
+ * | messages | conversationId, before（ImMessage 或 null）, after（ImMessage 或 null，与 before 只能传一个）, limit |
  * | searchMessages | keyword, conversationId, cursor, limit |
  * | markRead / clearConversation / deleteConversation / sendTyping | conversationId |
  * | setPinned | conversationId, pinned |
@@ -35,6 +35,7 @@
  * | recall / resend / imageUrl / voiceUrl / fileUrl / videoUrl / videoCoverUrl | message（ImMessage） |
  * | block / unblock / friend | userId |
  * | blocks | offset, limit |
+ * | searchUser | q |
  * | report | target, reason, detail, messageIds, block |
  * | friendRequests | box（in / out）, cursor, limit |
  * | addFriend | target, message, cardMessageId（名片消息 id，不是从名片加为 null） |

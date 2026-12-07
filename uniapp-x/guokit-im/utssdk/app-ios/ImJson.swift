@@ -134,7 +134,14 @@ enum ImJsonOut {
 		["clientMsgId": p.clientMsgId, "sent": p.sent, "total": p.total]
 	}
 
-	static func block(_ b: ImBlockItem) -> [String: Any] { ["userId": b.userId, "createdAt": ms(b.createdAt)] }
+	static func block(_ b: ImBlockItem) -> [String: Any] {
+		["userId": b.userId, "createdAt": ms(b.createdAt), "nickname": b.nickname, "avatarUrl": b.avatarUrl]
+	}
+
+	static func userSearch(_ u: ImUserSearchResult) -> [String: Any] {
+		["userId": u.userId, "nickname": u.nickname, "avatarUrl": u.avatarUrl,
+		 "matchedBy": u.matchedBy, "isFriend": u.isFriend, "isSelf": u.isSelf]
+	}
 }
 
 /// 页面侧传来的参数（JSONSerialization 解出的字典）。null 与缺省同义。

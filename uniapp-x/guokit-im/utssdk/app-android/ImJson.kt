@@ -2,6 +2,7 @@ package uts.sdk.modules.guokitIm
 
 import io.github.guokit.im.ImArgumentError
 import io.github.guokit.im.ImBlockItem
+import io.github.guokit.im.ImUserSearchResult
 import io.github.guokit.im.ImConnectionState
 import io.github.guokit.im.ImConversation
 import io.github.guokit.im.ImCsState
@@ -124,7 +125,14 @@ internal object ImJsonOut {
 
     fun progress(p: ImSendProgress): Map<String, Any?> = mapOf("clientMsgId" to p.clientMsgId, "sent" to p.sent, "total" to p.total)
 
-    fun block(b: ImBlockItem): Map<String, Any?> = mapOf("userId" to b.userId, "createdAt" to b.createdAt.time)
+    fun block(b: ImBlockItem): Map<String, Any?> = mapOf(
+        "userId" to b.userId, "createdAt" to b.createdAt.time, "nickname" to b.nickname, "avatarUrl" to b.avatarUrl,
+    )
+
+    fun userSearch(u: ImUserSearchResult): Map<String, Any?> = mapOf(
+        "userId" to u.userId, "nickname" to u.nickname, "avatarUrl" to u.avatarUrl,
+        "matchedBy" to u.matchedBy, "isFriend" to u.isFriend, "isSelf" to u.isSelf,
+    )
 
     /** Map / List / 基本类型 → org.json，null 写成 JSONObject.NULL（org.json 的 put(null) 会删键）。 */
     fun wrap(v: Any?): Any = when (v) {

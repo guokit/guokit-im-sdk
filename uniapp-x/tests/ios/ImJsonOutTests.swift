@@ -92,7 +92,11 @@ final class ImJsonOutTests: XCTestCase {
 			["status", "sessionId", "queuePosition", "agentsOnline", "leaveEnabled", "canLeave"])
 		XCTAssertEqual(keys(ImJsonOut.typing(ImTyping(conversationId: 1, from: "u2", active: true))), ["conversationId", "from", "active"])
 		XCTAssertEqual(keys(ImJsonOut.progress(ImSendProgress(clientMsgId: "c", sent: 1, total: 2))), ["clientMsgId", "sent", "total"])
-		XCTAssertEqual(keys(ImJsonOut.block(ImBlockItem(userId: "u2", createdAt: t0))), ["userId", "createdAt"])
+		XCTAssertEqual(keys(ImJsonOut.block(ImBlockItem(userId: "u2", createdAt: t0))), ["userId", "createdAt", "nickname", "avatarUrl"])
+		XCTAssertEqual(
+			keys(ImJsonOut.userSearch(ImUserSearchResult(
+				userId: "u2", nickname: "", avatarUrl: "", matchedBy: "user_id", isFriend: false, isSelf: false))),
+			["userId", "nickname", "avatarUrl", "matchedBy", "isFriend", "isSelf"])
 		XCTAssertEqual(ImJsonOut.state(.connected), "connected")
 	}
 
