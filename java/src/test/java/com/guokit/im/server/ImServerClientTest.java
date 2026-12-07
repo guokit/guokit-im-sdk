@@ -220,6 +220,70 @@ class ImServerClientTest {
     }
 
     @Test
+    void groups() {
+        ok("{\"group\":{\"group_id\":\"g1\",\"conversation_id\":12,\"owner_id\":\"u1\",\"notice_at\":null,\"member_count\":2,"
+                + "\"role\":2,\"quit\":false},\"skipped\":[{\"user_id\":\"gone\",\"reason\":\"not_found\"}]}");
+        CreateGroupResult cg = im.createGroup("u1", new CreateGroupOptions().setGroupId("g1").setMembers(Arrays.asList("u2", "gone")));
+        assertEquals("POST", last()[0]);
+        assertEquals("/api/im/v1/server/groups", last()[1]);
+        assertEquals("{\"owner_id\":\"u1\",\"group_id\":\"g1\",\"members\":[\"u2\",\"gone\"]}", last()[3]);
+        assertEquals(12, cg.getGroup().getConversationId());
+        assertEquals(2, cg.getGroup().getRole());
+        assertNull(cg.getGroup().getNoticeAt());
+        assertEquals("not_found", cg.getSkipped().get(0).getReason());
+
+        ok("{\"user_id\":\"u 2\",\"role\":1,\"mute_until\":null}");
+        GroupMemberRole r = im.setGroupMember("g1", "u 2", null, 0);
+        assertEquals("PUT", last()[0]);
+        assertEquals("/api/im/v1/server/groups/g1/members/u%202", last()[1]);
+        assertEquals("{\"mute_minutes\":0}", last()[3]);
+        assertEquals(1, r.getRole());
+        assertNull(r.getMuteUntil());
+
+        ok("{\"items\":[{\"group_id\":\"g1\",\"role\":1}],\"next_cursor\":\"12\"}");
+        GroupPage gp = im.userGroups("u1");
+        assertEquals("/api/im/v1/server/users/u1/groups", last()[1]);
+        assertEquals("limit=50", last()[2]);
+        assertEquals("12", gp.getNextCursor());
+        assertEquals(1, gp.getItems().get(0).getRole());
+        im.userGroups("u1", "12", 20);
+        assertEquals("limit=20&cursor=12", last()[2]);
+    }
+
+    @Test
+    void services() {
+        ok("{\"service_id\":\"shop1\",\"user_id\":\"@cs:shop1\"}");
+        ServiceRef ref = im.upsertService("a@b", "客服", "", new ServiceSettings().setWelcomeText("你好").setRatingEnabled(true));
+        assertEquals("PUT", last()[0]);
+        assertEquals("/api/imcs/v1/server/services/a%40b", last()[1]);
+        assertEquals("{\"name\":\"客服\",\"avatar_url\":\"\",\"settings\":{\"welcome_text\":\"你好\",\"rating_enabled\":true}}", last()[3]);
+        assertEquals("@cs:shop1", ref.getUserId());
+        im.upsertService("shop1", "客服", "", new ServiceSettings());
+        assertEquals("{\"name\":\"客服\",\"avatar_url\":\"\",\"settings\":{}}", last()[3]);
+        im.upsertService("shop1", "客服");
+        assertEquals("{\"name\":\"客服\",\"avatar_url\":\"\"}", last()[3]); // 不传 settings 是不改
+
+        ok("{\"items\":[{\"external_id\":\"e1\",\"nickname\":\"小王\",\"agent_id\":900001,\"max_concurrent\":5,"
+                + "\"status\":\"online\",\"connected\":true}]}");
+        List<ServiceAgent> agents = im.serviceAgents("shop1");
+        assertEquals("GET", last()[0]);
+        assertEquals("/api/imcs/v1/server/services/shop1/agents", last()[1]);
+        assertEquals(1, agents.size());
+        assertEquals(900001, agents.get(0).getAgentId());
+        assertEquals("online", agents.get(0).getStatus());
+
+        ok("{\"items\":[]}");
+        im.services();
+        assertEquals("limit=50", last()[2]); // 空 cursor 不发
+
+        ok("{\"token\":\"at1\",\"expires_at\":\"2026-12-08 12:00:00\"}");
+        Token t = im.issueAgentToken("shop1", "e@1");
+        assertEquals("POST", last()[0]);
+        assertEquals("/api/imcs/v1/server/services/shop1/agents/e%401/token", last()[1]);
+        assertEquals("at1", t.getToken());
+    }
+
+    @Test
     void errors() throws IOException {
         status = 200;
         reply = "{\"code\":\"IM_USER_NOT_FOUND\",\"message\":\"用户不存在\",\"data\":{}}";
@@ -229,7 +293,7 @@ class ImServerClientTest {
         assertEquals(200, e.getHttpStatus());
 
         status = 401;
-        reply = "{\"code\":\"UNAUTHORIZED\",\"message\":\"API Key 无效\"}";
+        reply = "{\"code\":\"IM_KEY_INVALID\",\"message\":\"API Key 无效\"}";
         assertEquals(401, assertThrows(ImException.class, () -> im.ping()).getHttpStatus());
 
         status = 502;

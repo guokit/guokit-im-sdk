@@ -381,7 +381,7 @@ export interface ReplaceAgentsResult {
 export interface ServiceSession {
   sessionId: number
   userId: string
-  /** `queued` 排队中 / `active` 接待中 */
+  /** `queued` 排队中 / `bot` 机器人接待中 / `active` 人工接待中 */
   status: string
   /** 接待坐席的员工标识，排队中或不是你方坐席为空串 */
   agentExternalId: string

@@ -381,7 +381,7 @@ type ReplaceAgentsResult struct {
 	Removed int `json:"removed"`
 }
 
-// ServiceSession 是一条未结束的接待。Status 为 queued / active 等；排队中的 AgentExternalID 为空串。
+// ServiceSession 是一条未结束的接待。Status 为 queued 排队中 / bot 机器人接待中 / active 人工接待中；排队中的 AgentExternalID 为空串。
 type ServiceSession struct {
 	SessionID       int64   `json:"session_id"`
 	UserID          string  `json:"user_id"`

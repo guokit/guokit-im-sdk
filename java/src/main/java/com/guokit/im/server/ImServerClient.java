@@ -385,12 +385,276 @@ public final class ImServerClient {
         return send("GET", PREFIX, "/conversations/" + conversationId + "/messages", q, null).as(MessagePage.class);
     }
 
+    // ---- 群（需服务端 ≥ v1.25.0）----
+
+    /** 建群，只有群主。 */
+    public CreateGroupResult createGroup(String ownerId) {
+        return createGroup(ownerId, null);
+    }
+
+    /**
+     * 建群（系统身份，不查黑名单与好友，不受每人建群上限限制）。
+     *
+     * @param options 群号、群名、头像、首批成员，null 都不给
+     * @return 群资料（role 为群主 2）与首批成员里被跳过的人（not_found / disabled 等）
+     */
+    public CreateGroupResult createGroup(String ownerId, CreateGroupOptions options) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("owner_id", ownerId);
+        if (options != null) {
+            putIfSet(body, "group_id", options.groupId);
+            putIfSet(body, "name", options.name);
+            putIfSet(body, "avatar_url", options.avatarUrl);
+            putIfSet(body, "members", options.members);
+        }
+        return send("POST", PREFIX, "/groups", null, body).as(CreateGroupResult.class);
+    }
+
+    /** 群资料；已解散的照样返回（dismissed 为 true），群号不存在抛 IM_GROUP_NOT_FOUND。 */
+    public Group group(String groupId) {
+        return send("GET", PREFIX, groupPath(groupId), null, null).as(Group.class);
+    }
+
+    /** 改群资料，只改设了的字段，至少一项。 */
+    public Group updateGroup(String groupId, UpdateGroupOptions fields) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        putIfSet(body, "name", fields.name);
+        putIfSet(body, "avatar_url", fields.avatarUrl);
+        putIfSet(body, "notice", fields.notice);
+        putIfSet(body, "mute_all", fields.muteAll);
+        putIfSet(body, "invite_admin_only", fields.inviteAdminOnly);
+        return send("PUT", PREFIX, groupPath(groupId), null, body).as(Group.class);
+    }
+
+    /** 解散群：全员退出，聊天记录保留。 */
+    public void dismissGroup(String groupId) {
+        send("DELETE", PREFIX, groupPath(groupId), null, null);
+    }
+
+    /** 在群成员第一页（50 人）。 */
+    public GroupMemberPage groupMembers(String groupId) {
+        return groupMembers(groupId, "", 50);
+    }
+
+    /** 在群成员一页（50 人）。 */
+    public GroupMemberPage groupMembers(String groupId, String cursor) {
+        return groupMembers(groupId, cursor, 50);
+    }
+
+    /** 在群成员，按进群先后翻页；nextCursor 为空串即没有下一页。 */
+    public GroupMemberPage groupMembers(String groupId, String cursor, int limit) {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("limit", String.valueOf(limit));
+        putCursor(q, cursor);
+        return send("GET", PREFIX, groupPath(groupId) + "/members", q, null).as(GroupMemberPage.class);
+    }
+
+    /** 拉人进群，1–50 人；加完超人数上限整批抛 IM_GROUP_FULL。 */
+    public AddGroupMembersResult addGroupMembers(String groupId, List<String> userIds) {
+        return send("POST", PREFIX, groupPath(groupId) + "/members", null, obj("user_ids", userIds))
+                .as(AddGroupMembersResult.class);
+    }
+
+    /** 移出群成员；群主不能移出（先转让）。 */
+    public void removeGroupMember(String groupId, String userId) {
+        send("DELETE", PREFIX, groupMemberPath(groupId, userId), null, null);
+    }
+
+    /**
+     * 设群成员角色或禁言，至少给一个。
+     *
+     * @param role        0 成员 / 1 管理员，null 不改（转让群主走 transferGroup）
+     * @param muteMinutes 禁言分钟数 0–43200，0 解除，null 不改
+     */
+    public GroupMemberRole setGroupMember(String groupId, String userId, Integer role, Integer muteMinutes) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        putIfSet(body, "role", role);
+        putIfSet(body, "mute_minutes", muteMinutes);
+        return send("PUT", PREFIX, groupMemberPath(groupId, userId), null, body).as(GroupMemberRole.class);
+    }
+
+    /** 转让群主，原群主变成员。 */
+    public void transferGroup(String groupId, String userId) {
+        send("POST", PREFIX, groupPath(groupId) + "/transfer", null, obj("user_id", userId));
+    }
+
+    /** 该用户在的群第一页（50 个）。 */
+    public GroupPage userGroups(String userId) {
+        return userGroups(userId, "", 50);
+    }
+
+    /** 该用户在的群一页（50 个）。 */
+    public GroupPage userGroups(String userId, String cursor) {
+        return userGroups(userId, cursor, 50);
+    }
+
+    /** 该用户在的群（已退、已解散的不列），每项带他的 role；nextCursor 为空串即没有下一页。 */
+    public GroupPage userGroups(String userId, String cursor, int limit) {
+        Map<String, String> q = new LinkedHashMap<>();
+        q.put("limit", String.valueOf(limit));
+        putCursor(q, cursor);
+        return send("GET", PREFIX, "/users/" + enc(userId) + "/groups", q, null).as(GroupPage.class);
+    }
+
+    private static String groupPath(String groupId) {
+        return "/groups/" + enc(groupId);
+    }
+
+    private static String groupMemberPath(String groupId, String userId) {
+        return groupPath(groupId) + "/members/" + enc(userId);
+    }
+
+    // ---- 客服 ----
+
+    /** 建或改客服主体，头像为空串，不改已有设置。 */
+    public ServiceRef upsertService(String serviceId, String name) {
+        return upsertService(serviceId, name, "", null);
+    }
+
+    /** 建或改客服主体，不改已有设置。 */
+    public ServiceRef upsertService(String serviceId, String name, String avatarUrl) {
+        return upsertService(serviceId, name, avatarUrl, null);
+    }
+
+    /**
+     * 建或改一个客服主体，返回 serviceId 与 userId（用户给它发消息用的 {@code @cs:<主体标识>}）。
+     *
+     * @param settings null 不改已有设置；给了就整个替换，其中没设的项用站点设置
+     */
+    public ServiceRef upsertService(String serviceId, String name, String avatarUrl, ServiceSettings settings) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("name", name);
+        body.put("avatar_url", avatarUrl);
+        putIfSet(body, "settings", settings);
+        return send("PUT", CS_PREFIX, servicePath(serviceId), null, body).as(ServiceRef.class);
+    }
+
+    /**
+     * 启停主体：1 启用，0 停用（用户发不进来，未结束的接待结束，坐席断开）。
+     * 平台停用的（blocked=1）你方启用了也不接待。
+     */
+    public ServiceStatus setServiceStatus(String serviceId, int status) {
+        return send("PATCH", CS_PREFIX, servicePath(serviceId), null, obj("status", status)).as(ServiceStatus.class);
+    }
+
+    /** 主体资料、坐席数、在线坐席数与排队数。 */
+    public ServiceSummary serviceSummary(String serviceId) {
+        return send("GET", CS_PREFIX, servicePath(serviceId) + "/summary", null, null).as(ServiceSummary.class);
+    }
+
+    /** 主体列表第一页（50 个）。 */
+    public ServicePage services() {
+        return services("", 50);
+    }
+
+    /** 主体列表一页（50 个）。 */
+    public ServicePage services(String cursor) {
+        return services(cursor, 50);
+    }
+
+    /** 主体列表，对账用；nextCursor 为空串即没有下一页。需服务端 ≥ v1.21.0，下同。 */
+    public ServicePage services(String cursor, int limit) {
+        Map<String, String> q = new LinkedHashMap<>();
+        putCursor(q, cursor);
+        q.put("limit", String.valueOf(limit));
+        return send("GET", CS_PREFIX, "/services", q, null).as(ServicePage.class);
+    }
+
+    /** 主体在职的全部坐席。 */
+    public List<ServiceAgent> serviceAgents(String serviceId) {
+        return send("GET", CS_PREFIX, servicePath(serviceId) + "/agents", null, null).items(ServiceAgent.class);
+    }
+
+    /**
+     * 坐席整份替换：多的移除，少的补上，没变的不动；空列表是全部移除。
+     * 最多 500 个，externalId 不区分大小写、不能重复。
+     */
+    public ReplaceAgentsResult replaceServiceAgents(String serviceId, List<ServiceAgentInput> agents) {
+        return send("PUT", CS_PREFIX, servicePath(serviceId) + "/agents", null, obj("agents", agentList(agents)))
+                .as(ReplaceAgentsResult.class);
+    }
+
+    /** 主体未结束的接待（排队中与接待中），最多 200 条。 */
+    public List<ServiceSession> serviceSessions(String serviceId) {
+        return send("GET", CS_PREFIX, servicePath(serviceId) + "/sessions", null, null).items(ServiceSession.class);
+    }
+
+    /** 批量导入主体与坐席，首次接入用：最多 100 个主体、合计 500 个坐席。遇错即停，可整批重试。 */
+    public ImportServicesResult importServices(List<ServiceInput> services) {
+        List<Map<String, Object>> list = new ArrayList<>(services.size());
+        for (ServiceInput s : services) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("service_id", s.serviceId);
+            m.put("name", s.name);
+            putIfSet(m, "avatar_url", s.avatarUrl);
+            putIfSet(m, "settings", s.settings);
+            if (s.agents != null) {
+                m.put("agents", agentList(s.agents));
+            }
+            list.add(m);
+        }
+        return send("POST", CS_PREFIX, "/services/batch", null, obj("services", list)).as(ImportServicesResult.class);
+    }
+
+    /** 建或改一名坐席，接待上限用默认。 */
+    public AgentRef upsertServiceAgent(String serviceId, String externalId, String nickname) {
+        return upsertServiceAgent(serviceId, externalId, nickname, null);
+    }
+
+    /**
+     * 建或改一名坐席（你方员工）；移除过的重新启用。
+     *
+     * @param maxConcurrent 同时接待上限，null 不发
+     */
+    public AgentRef upsertServiceAgent(String serviceId, String externalId, String nickname, Integer maxConcurrent) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("nickname", nickname);
+        putIfSet(body, "max_concurrent", maxConcurrent);
+        return send("PUT", CS_PREFIX, agentPath(serviceId, externalId), null, body).as(AgentRef.class);
+    }
+
+    /** 移除坐席：令牌失效、断开，接待中的转回排队。本来就不在的也算成功。返回的 agentId 为 0。 */
+    public AgentRef removeServiceAgent(String serviceId, String externalId) {
+        return send("DELETE", CS_PREFIX, agentPath(serviceId, externalId), null, null).as(AgentRef.class);
+    }
+
+    /** 签坐席令牌（2 小时，工作台页面自动续期）。签之前请自己确认该员工有权限。 */
+    public Token issueAgentToken(String serviceId, String externalId) {
+        return send("POST", CS_PREFIX, agentPath(serviceId, externalId) + "/token", null, null).as(Token.class);
+    }
+
+    private static List<Map<String, Object>> agentList(List<ServiceAgentInput> agents) {
+        List<Map<String, Object>> list = new ArrayList<>(agents.size());
+        for (ServiceAgentInput a : agents) {
+            Map<String, Object> m = new LinkedHashMap<>();
+            m.put("external_id", a.externalId);
+            m.put("nickname", a.nickname);
+            putIfSet(m, "max_concurrent", a.maxConcurrent);
+            list.add(m);
+        }
+        return list;
+    }
+
+    private static String servicePath(String serviceId) {
+        return "/services/" + enc(serviceId);
+    }
+
+    private static String agentPath(String serviceId, String externalId) {
+        return servicePath(serviceId) + "/agents/" + enc(externalId);
+    }
+
     // ---- 核心 ----
 
     private static Map<String, Object> obj(String key, Object value) {
         Map<String, Object> m = new LinkedHashMap<>();
         m.put(key, value);
         return m;
+    }
+
+    private static void putIfSet(Map<String, Object> m, String key, Object value) {
+        if (value != null) {
+            m.put(key, value);
+        }
     }
 
     /** 列表游标：null 与空串都不发。 */
@@ -480,6 +744,19 @@ public final class ImServerClient {
             try {
                 return MAPPER.treeToValue(data, type);
             } catch (JsonProcessingException | IllegalArgumentException e) {
+                throw new ImException("INTERNAL", "响应字段不符合约定：" + e.getMessage(), status, e);
+            }
+        }
+
+        /** 取 data.items 转成列表；没有或不是数组时为空列表。 */
+        <T> List<T> items(Class<T> type) {
+            JsonNode items = data.get("items");
+            if (items == null || !items.isArray()) {
+                return new ArrayList<>();
+            }
+            try {
+                return MAPPER.convertValue(items, MAPPER.getTypeFactory().constructCollectionType(List.class, type));
+            } catch (IllegalArgumentException e) {
                 throw new ImException("INTERNAL", "响应字段不符合约定：" + e.getMessage(), status, e);
             }
         }
