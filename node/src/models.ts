@@ -207,6 +207,211 @@ export interface UserExport {
   devices: ExportDevice[]
 }
 
+// ---- 群 ----
+
+/** 群资料。`role` / `quit` 只在 `createGroup`（群主，2 / false）与 `userGroups`（该用户的角色）里有，其余为 0 / false。 */
+export interface Group {
+  groupId: string
+  conversationId: number
+  /** 可为空串，App 自己拼成员名 */
+  name: string
+  avatarUrl: string
+  ownerId: string
+  notice: string
+  /** 公告发布人，开放接口发布为 `@system` */
+  noticeBy: string
+  noticeAt: string | null
+  muteAll: boolean
+  inviteAdminOnly: boolean
+  memberCount: number
+  dismissed: boolean
+  createdAt: string
+  /** 0 成员 / 1 管理员 / 2 群主 */
+  role: number
+  quit: boolean
+}
+
+/** 拉人时被跳过的人；`reason`：`not_found` / `disabled` / `blocked` / `not_friend`。 */
+export interface GroupSkipped {
+  userId: string
+  reason: string
+}
+
+export interface CreateGroupResult {
+  group: Group
+  skipped: GroupSkipped[]
+}
+
+export interface CreateGroupOptions {
+  /** 不给生成 g+16 位随机；已占用抛 VALIDATION */
+  groupId?: string
+  name?: string
+  avatarUrl?: string
+  /** 首批成员（不含群主），≤50 */
+  members?: string[]
+}
+
+/** 只改传了的，至少一项。 */
+export interface UpdateGroupFields {
+  name?: string
+  avatarUrl?: string
+  notice?: string
+  muteAll?: boolean
+  inviteAdminOnly?: boolean
+}
+
+export interface GroupMember {
+  userId: string
+  nickname: string
+  avatarUrl: string
+  /** 0 成员 / 1 管理员 / 2 群主 */
+  role: number
+  /** 禁言到期时间，没禁言为 null */
+  muteUntil: string | null
+  joinedAt: string
+}
+
+export interface GroupMemberPage {
+  items: GroupMember[]
+  /** 空串即没有下一页 */
+  nextCursor: string
+}
+
+export interface AddGroupMembersResult {
+  added: string[]
+  skipped: GroupSkipped[]
+}
+
+export interface GroupMemberRole {
+  userId: string
+  role: number
+  muteUntil: string | null
+}
+
+export interface GroupPage {
+  items: Group[]
+  /** 空串即没有下一页 */
+  nextCursor: string
+}
+
+// ---- 客服 ----
+
+/** 主体自己的设置；没给的项用站点设置，文案给空串是不发。 */
+export interface ServiceSettings {
+  welcomeText?: string
+  queueText?: string
+  offlineText?: string
+  /** 超时自动结束时的提示（服务端 ≥ v1.21.0） */
+  timeoutText?: string
+  /** 转接、同事接管时的提示（服务端 ≥ v1.21.0） */
+  transferText?: string
+  /** 1–1440 */
+  timeoutMinutes?: number
+  ratingEnabled?: boolean
+  /** 是否允许没登录的网页访客咨询，默认不允许 */
+  visitorEnabled?: boolean
+}
+
+export interface ServiceRef {
+  serviceId: string
+  /** 用户给它发消息用的 `@cs:<主体标识>` */
+  userId: string
+}
+
+export interface ServiceStatus {
+  serviceId: string
+  /** 1 启用，0 停用 */
+  status: number
+}
+
+export interface ServiceSummary {
+  serviceId: string
+  userId: string
+  name: string
+  avatarUrl: string
+  /** 接入方的启停：1 启用，0 停用 */
+  status: number
+  /** 平台停用为 1；平台停用的你方启用了也不接待 */
+  blocked: number
+  settings: ServiceSettings
+  /** 坐席数 */
+  agents: number
+  agentsOnline: number
+  queueCount: number
+}
+
+export interface ServiceItem {
+  serviceId: string
+  name: string
+  status: number
+  blocked: number
+  updatedAt: string
+}
+
+export interface ServicePage {
+  items: ServiceItem[]
+  /** 空串即没有下一页 */
+  nextCursor: string
+}
+
+export interface ServiceAgent {
+  externalId: string
+  nickname: string
+  agentId: number
+  maxConcurrent: number
+  /** 坐席自己设的接待状态 */
+  status: string
+  /** 工作台此刻是否连着 */
+  connected: boolean
+}
+
+/** 坐席入参；`maxConcurrent` 1–50，新建缺省 5，已有的不给不改。 */
+export interface ServiceAgentInput {
+  externalId: string
+  nickname: string
+  maxConcurrent?: number
+}
+
+export interface ReplaceAgentsResult {
+  added: number
+  updated: number
+  removed: number
+}
+
+export interface ServiceSession {
+  sessionId: number
+  userId: string
+  /** `queued` 排队中 / `active` 接待中 */
+  status: string
+  /** 接待坐席的员工标识，排队中或不是你方坐席为空串 */
+  agentExternalId: string
+  agentOnline: boolean
+  unread: number
+  queuedAt: string
+  lastMsgAt: string | null
+}
+
+/** `importServices` 的一项。 */
+export interface ImportServiceInput {
+  serviceId: string
+  name: string
+  avatarUrl?: string
+  settings?: ServiceSettings
+  agents?: ServiceAgentInput[]
+}
+
+export interface ImportServicesResult {
+  services: number
+  agents: number
+}
+
+/** 坐席标识；`removeServiceAgent` 返回的没有 `agentId`（为 0）。 */
+export interface AgentRef {
+  serviceId: string
+  externalId: string
+  agentId: number
+}
+
 // ---- 内部：从响应 data 映射 ----
 
 export function obj(v: unknown): Json {
@@ -219,6 +424,7 @@ export const nstr = (v: unknown): string | null => (typeof v === 'string' ? v : 
 export function list<T>(v: unknown, fn: (o: Json) => T): T[] {
   return Array.isArray(v) ? v.map(x => fn(obj(x))) : []
 }
+export const strs = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter((x): x is number => typeof x === 'number') : [])
 
 export const toBlockItem = (o: Json): BlockItem => ({
@@ -269,4 +475,54 @@ export function toUserExport(d: Json): UserExport {
       lastSeenAt: str(o.last_seen_at), createdAt: str(o.created_at),
     })),
   }
+}
+
+export const toGroup = (o: Json): Group => ({
+  groupId: str(o.group_id), conversationId: num(o.conversation_id), name: str(o.name), avatarUrl: str(o.avatar_url),
+  ownerId: str(o.owner_id), notice: str(o.notice), noticeBy: str(o.notice_by), noticeAt: nstr(o.notice_at),
+  muteAll: bool(o.mute_all), inviteAdminOnly: bool(o.invite_admin_only), memberCount: num(o.member_count),
+  dismissed: bool(o.dismissed), createdAt: str(o.created_at), role: num(o.role), quit: bool(o.quit),
+})
+
+export const toGroupSkipped = (o: Json): GroupSkipped => ({ userId: str(o.user_id), reason: str(o.reason) })
+
+export const toGroupMember = (o: Json): GroupMember => ({
+  userId: str(o.user_id), nickname: str(o.nickname), avatarUrl: str(o.avatar_url), role: num(o.role),
+  muteUntil: nstr(o.mute_until), joinedAt: str(o.joined_at),
+})
+
+const SETTING_KEYS: [keyof ServiceSettings, string][] = [
+  ['welcomeText', 'welcome_text'], ['queueText', 'queue_text'], ['offlineText', 'offline_text'],
+  ['timeoutText', 'timeout_text'], ['transferText', 'transfer_text'], ['timeoutMinutes', 'timeout_minutes'],
+  ['ratingEnabled', 'rating_enabled'], ['visitorEnabled', 'visitor_enabled'],
+]
+
+/** 设置入参转下划线，只带给了的项。 */
+export function settingsBody(s: ServiceSettings): Json {
+  const out: Json = {}
+  for (const [k, snake] of SETTING_KEYS) if (s[k] !== undefined) out[snake] = s[k]
+  return out
+}
+
+/** 设置出参转驼峰，只带服务端有的项。 */
+export function toServiceSettings(o: Json): ServiceSettings {
+  const out: Json = {}
+  for (const [k, snake] of SETTING_KEYS) if (o[snake] !== undefined && o[snake] !== null) out[k] = o[snake]
+  return out as ServiceSettings
+}
+
+export const toServiceAgent = (o: Json): ServiceAgent => ({
+  externalId: str(o.external_id), nickname: str(o.nickname), agentId: num(o.agent_id),
+  maxConcurrent: num(o.max_concurrent), status: str(o.status), connected: bool(o.connected),
+})
+
+export const toServiceSession = (o: Json): ServiceSession => ({
+  sessionId: num(o.session_id), userId: str(o.user_id), status: str(o.status), agentExternalId: str(o.agent_external_id),
+  agentOnline: bool(o.agent_online), unread: num(o.unread), queuedAt: str(o.queued_at), lastMsgAt: nstr(o.last_msg_at),
+})
+
+export function agentBody(a: ServiceAgentInput): Json {
+  const o: Json = { external_id: a.externalId, nickname: a.nickname }
+  if (a.maxConcurrent !== undefined) o.max_concurrent = a.maxConcurrent
+  return o
 }
