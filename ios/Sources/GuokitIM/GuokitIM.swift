@@ -736,8 +736,19 @@ public actor GuokitIM {
     /// - `before` 为 nil（或是未确认消息）：最新一页，末尾按 `createdAt` 追加发给该会话对方的未确认消息；
     ///   从没拉过的会话拉服务端最新一页并记下 `syncedSeq`；拉过但落后的先补拉追平。
     /// - `before` 非 nil：`seq < before.seq` 的 `limit` 条，不含未确认消息。
-    public func messages(_ conversationId: Int, before: ImMessage? = nil, limit: Int = 30) async throws -> [ImMessage] {
-        try await call { s in
+    /// - `after` 非 nil：`seq > after.seq` 的最早 `limit` 条（往后翻，如从 `searchMessages` 的命中定位后往下滑），
+    ///   不含未确认消息；返回空即已到最新。本地不连续或不满一页时向服务端拉 `after_seq`，拉到的写进本地库。
+    ///
+    /// `before` 与 `after` 只能传一个；`after` 必须是已确认消息（有 seq）。不满足抛 `ImArgumentError`。
+    public func messages(
+        _ conversationId: Int, before: ImMessage? = nil, after: ImMessage? = nil, limit: Int = 30
+    ) async throws -> [ImMessage] {
+        if let after {
+            if before != nil { throw ImArgumentError("before 与 after 只能传一个") }
+            guard let afterSeq = after.seq else { throw ImArgumentError("after 须为已确认消息（有 seq）") }
+            return try await messagesAfter(conversationId, afterSeq, limit)
+        }
+        return try await call { s in
             let sync = s.sync!
             let store = s.store
             let beforeSeq = before?.seq
@@ -789,6 +800,23 @@ public actor GuokitIM {
             }
             if fetched || !pending.isEmpty { await emitSnapshot(s) }
             return local + pending
+        }
+    }
+
+    private func messagesAfter(_ conversationId: Int, _ afterSeq: Int, _ limit: Int) async throws -> [ImMessage] {
+        try await call { s in
+            let store = s.store
+            // 清空记录后能看到的从 clearSeq + 1 起，与服务端口径一致。
+            let clearSeq = try await store.getConversation(conversationId)?.clearSeq ?? 0
+            let start = max(afterSeq, clearSeq)
+            let local = try await store.messagesAfter(conversationId, afterSeq: start, limit: limit)
+            // 本地满一页且从 start + 1 起连续才直接用；不满一页一律问服务端——本地 maxSeq 可能是旧的，以服务端返回空为「到最新」。
+            if local.count >= limit, local.first?.seq == start + 1, Self.complete(local, limit, start + 1) {
+                return local
+            }
+            let r = try await s.api.messages(conversationId, afterSeq: start, limit: limit)
+            try await s.sync!.ingest(conversationId, r.items, notify: false)
+            return try await store.messagesAfter(conversationId, afterSeq: start, limit: limit)
         }
     }
 
@@ -896,6 +924,13 @@ public actor GuokitIM {
 
     public func blocks(offset: Int? = nil, limit: Int? = nil) async throws -> (items: [ImBlockItem], hasMore: Bool) {
         try await call { s in try await s.api.blocks(offset: offset, limit: limit) }
+    }
+
+    /// 「添加朋友」查人：`q` 是对方完整的账号（user_id）或搜索号，大小写不敏感，先去掉首尾空白，不做昵称模糊搜索。
+    /// 没找到返回 nil；封禁、已注销的用户与网页访客也当搜不到。
+    /// 每人每分钟 20 次、每天 300 次，超出抛 `IM_RATE_LIMITED` 的 `ImApiError`。服务端 ≥ v1.30.0。
+    public func searchUser(_ q: String) async throws -> ImUserSearchResult? {
+        try await call { s in try await s.api.searchUser(q.trimmingCharacters(in: .whitespacesAndNewlines)) }
     }
 
     /// 举报用户（接入文档 §5.16）。`reason` 取 `reportReasons` 之一；`messageIds` 是对方发的消息 id

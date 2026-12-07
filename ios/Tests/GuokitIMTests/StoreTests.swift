@@ -134,6 +134,8 @@ class StoreTestsBase: XCTestCase {
         _ = try await s.upsertMessages((1...5).map { (i: Int) in stMsg(id: i, seq: i, cid: "m\(i)") })
         try await stEq(try await s.messages(1, limit: 2).map(\.seq), [4, 5])
         try await stEq(try await s.messages(1, beforeSeq: 4, limit: 2).map(\.seq), [2, 3])
+        try await stEq(try await s.messagesAfter(1, afterSeq: 2, limit: 2).map(\.seq), [3, 4])
+        try await stEq(try await s.messagesAfter(1, afterSeq: 5, limit: 2).map(\.seq), [])
         try await stTrue(try await s.isContiguous(1, fromSeq: 1, toSeq: 5))
         try await stEq(try await s.setSyncedSeq(1, seq: 3), 5)
         _ = try await s.upsertMessage(stMsg(id: 7, seq: 7, cid: "m7"))

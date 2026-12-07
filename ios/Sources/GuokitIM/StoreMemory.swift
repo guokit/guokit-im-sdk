@@ -258,6 +258,13 @@ public actor MemoryImStore: ImStore {
         return list.count <= limit ? list : Array(list.suffix(limit))
     }
 
+    public func messagesAfter(_ conversationId: Int, afterSeq: Int, limit: Int) throws -> [ImMessage] {
+        Array(try confirmedIn(conversationId)
+            .filter { $0.seq! > afterSeq }
+            .sorted { $0.seq! < $1.seq! }
+            .prefix(limit))
+    }
+
     public func maxLocalSeq(_ conversationId: Int) throws -> Int {
         try confirmedIn(conversationId).reduce(0) { max($0, $1.seq!) }
     }

@@ -153,6 +153,9 @@ public protocol ImStore: Sendable {
     /// 已确认消息：`seq < beforeSeq`（nil 则不限）的最近 `limit` 条，按 seq 升序。不含未确认消息。
     func messages(_ conversationId: Int, beforeSeq: Int?, limit: Int) async throws -> [ImMessage]
 
+    /// 已确认消息：`seq > afterSeq` 的最早 `limit` 条，按 seq 升序。不含未确认消息。门面 `messages(after:)` 往后翻页用。
+    func messagesAfter(_ conversationId: Int, afterSeq: Int, limit: Int) async throws -> [ImMessage]
+
     /// 本地已有的最大 seq，没有为 0。
     func maxLocalSeq(_ conversationId: Int) async throws -> Int
 

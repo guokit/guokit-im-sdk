@@ -509,6 +509,22 @@ final class FacadeTests: XCTestCase {
         await facadeThrows(ImArgumentError.self) { try await self.im.recall(others) }
     }
 
+    func testMessagesAfterLocalFirstThenPullsAfterSeqBothThrows() async throws {
+        try await im.login("u1")
+        await settle()
+        server.setMax(1, 9)
+        let n = requests.count
+        // 本地 3...5 连续满一页：不发请求
+        let a = try await im.messages(1, after: try ImMessage.fromServer(facadeMsg(1, 2), me: "u1"), limit: 3)
+        XCTAssertEqual(a.map { $0.seq! }, [3, 4, 5])
+        XCTAssertEqual(requests.count, n)
+        // 本地没有 5 之后的：按 after_seq 拉，入库后取最早一页
+        let b = try await im.messages(1, after: a.last!, limit: 3)
+        XCTAssertEqual(b.map { $0.seq! }, [6, 7, 8])
+        XCTAssertEqual(requests.last, "/api/im/v1/conversations/1/messages?after_seq=5&limit=3")
+        await facadeThrows(ImArgumentError.self) { _ = try await self.im.messages(1, before: a[0], after: a[1]) }
+    }
+
     func testSearchMessagesInfersToNotStoredServerRejectThrows() async throws {
         try await im.login("u1")
         await settle()

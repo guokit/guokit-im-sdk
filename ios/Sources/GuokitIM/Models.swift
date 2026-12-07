@@ -1250,16 +1250,57 @@ public struct ImBlockItem: Sendable, Equatable, Identifiable {
     public let userId: String
     /// 拉黑时间（UTC）。
     public let createdAt: Date
+    /// 被拉黑方的 IM 昵称、头像；对方没导入过 IM 或服务端早于 v1.30.0 时为空串。
+    public let nickname: String
+    public let avatarUrl: String
 
     public var id: String { userId }
 
-    public init(userId: String, createdAt: Date) {
+    public init(userId: String, createdAt: Date, nickname: String = "", avatarUrl: String = "") {
         self.userId = userId
         self.createdAt = createdAt
+        self.nickname = nickname
+        self.avatarUrl = avatarUrl
     }
 
     public static func fromServer(_ json: [String: Any]) throws -> ImBlockItem {
-        ImBlockItem(userId: try J.str(json, "user_id"), createdAt: try J.cst(json, "created_at"))
+        ImBlockItem(
+            userId: try J.str(json, "user_id"), createdAt: try J.cst(json, "created_at"),
+            nickname: try J.strOpt(json, "nickname") ?? "", avatarUrl: try J.strOpt(json, "avatar_url") ?? ""
+        )
+    }
+}
+
+/// `searchUser` 搜到的人（服务端 ≥ v1.30.0）。
+public struct ImUserSearchResult: Sendable, Equatable {
+    public let userId: String
+    public let nickname: String
+    public let avatarUrl: String
+    /// 按哪个字段命中：`user_id` 或 `search_key`。服务端不返回搜索号本身，界面显示用户输入的那串即可。
+    public let matchedBy: String
+    /// 他是否已在我的好友列表里。
+    public let isFriend: Bool
+    /// 搜到的是不是我自己。
+    public let isSelf: Bool
+
+    public init(userId: String, nickname: String, avatarUrl: String, matchedBy: String, isFriend: Bool, isSelf: Bool) {
+        self.userId = userId
+        self.nickname = nickname
+        self.avatarUrl = avatarUrl
+        self.matchedBy = matchedBy
+        self.isFriend = isFriend
+        self.isSelf = isSelf
+    }
+
+    public static func fromServer(_ json: [String: Any]) throws -> ImUserSearchResult {
+        ImUserSearchResult(
+            userId: try J.str(json, "user_id"),
+            nickname: try J.strOpt(json, "nickname") ?? "",
+            avatarUrl: try J.strOpt(json, "avatar_url") ?? "",
+            matchedBy: try J.strOpt(json, "matched_by") == "search_key" ? "search_key" : "user_id",
+            isFriend: try J.boolOpt(json, "is_friend") ?? false,
+            isSelf: try J.boolOpt(json, "is_self") ?? false
+        )
     }
 }
 

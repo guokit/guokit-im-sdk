@@ -356,6 +356,13 @@ final class ImApi: @unchecked Sendable {
         return (try R.list(d, "items").map { try ImBlockItem.fromServer(R.anyObject($0)) }, try R.bool(d, "has_more"))
     }
 
+    /// `GET /users/search`：按完整账号或搜索号精确查人，没找到返回 nil（服务端 ≥ v1.30.0）。
+    func searchUser(_ q: String) async throws -> ImUserSearchResult? {
+        let d = try R.map(try await json("GET", "/users/search", query: [("q", q)]))
+        guard case .object(let u)? = d["user"] else { return nil }
+        return try ImUserSearchResult.fromServer(JSONValue.anyObject(u))
+    }
+
     // MARK: - 群（服务端 ≥ v1.25.0）
 
     private func groupPath(_ groupId: String) -> String { "/groups/\(Self.enc(groupId))" }

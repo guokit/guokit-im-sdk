@@ -342,6 +342,29 @@ final class ApiTests: XCTestCase {
     }
 
     // 个人名片：加好友带来源、名片开关、/me 的 add_by_card、申请项的 source 与 referrer。
+    func testSearchUserHitAndMissBlocksCarryProfile() async throws {
+        let api = makeApi { req, _ in
+            let path = req.url!.path
+            if path.hasSuffix("/blocks") {
+                return apiRes(["code": 0, "message": "ok", "data": ["items": [
+                    ["user_id": "u3", "created_at": "2026-12-06 10:00:00", "nickname": "张三", "avatar_url": "https://a/3.png"],
+                    ["user_id": "u4", "created_at": "2026-12-06 10:00:00"],
+                ], "has_more": false]])
+            }
+            let q = req.url!.query ?? ""
+            let user: Any = q == "q=zs" ? ["user_id": "u3", "nickname": "张三", "matched_by": "search_key", "is_friend": true] : NSNull()
+            return apiRes(["code": 0, "message": "ok", "data": ["user": user]])
+        }
+        let hit = try await api.searchUser("zs")
+        XCTAssertEqual(hit, ImUserSearchResult(userId: "u3", nickname: "张三", avatarUrl: "", matchedBy: "search_key",
+                                               isFriend: true, isSelf: false))
+        let miss = try await api.searchUser("nobody")
+        XCTAssertNil(miss)
+        let b = try await api.blocks()
+        XCTAssertEqual(b.items.map(\.nickname), ["张三", ""])
+        XCTAssertEqual(b.items.map(\.avatarUrl), ["https://a/3.png", ""])
+    }
+
     func testAddFriendByCardAndAddByCardSetting() async throws {
         let bodies = ApiTestBox<[NSDictionary]>([])
         let api = makeApi { req, body in

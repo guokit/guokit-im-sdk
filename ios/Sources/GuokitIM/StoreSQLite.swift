@@ -551,6 +551,13 @@ actor SqliteImStore: ImStore {
         return try rows.reversed().map { try msg($0) }
     }
 
+    func messagesAfter(_ conversationId: Int, afterSeq: Int, limit: Int) throws -> [ImMessage] {
+        try conn().query(
+            "SELECT * FROM messages WHERE conversation_id = ? AND seq IS NOT NULL AND seq > ? ORDER BY seq ASC LIMIT ?",
+            [.int(Int64(conversationId)), .int(Int64(afterSeq)), .int(Int64(limit))]
+        ).map { try msg($0) }
+    }
+
     func maxLocalSeq(_ conversationId: Int) throws -> Int {
         try conn().query("SELECT COALESCE(MAX(seq), 0) AS n FROM messages WHERE conversation_id = ?",
                          [.int(Int64(conversationId))])[0].int("n")

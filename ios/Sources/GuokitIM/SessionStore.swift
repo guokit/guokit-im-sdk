@@ -92,6 +92,9 @@ final class SessionStore: ImStore, @unchecked Sendable {
     func messages(_ conversationId: Int, beforeSeq: Int?, limit: Int) async throws -> [ImMessage] {
         try await s().messages(conversationId, beforeSeq: beforeSeq, limit: limit)
     }
+    func messagesAfter(_ conversationId: Int, afterSeq: Int, limit: Int) async throws -> [ImMessage] {
+        try await s().messagesAfter(conversationId, afterSeq: afterSeq, limit: limit)
+    }
     func maxLocalSeq(_ conversationId: Int) async throws -> Int { try await s().maxLocalSeq(conversationId) }
     func isContiguous(_ conversationId: Int, fromSeq: Int, toSeq: Int) async throws -> Bool {
         try await s().isContiguous(conversationId, fromSeq: fromSeq, toSeq: toSeq)
