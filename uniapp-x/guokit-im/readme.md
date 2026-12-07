@@ -4,8 +4,8 @@ guokit IM 的 uni-app x 客户端插件，一套代码跑在四个平台。令�
 
 | 平台 | 底层 |
 |---|---|
-| Android | 原生 SDK `io.github.guokit:guokit-im` 0.22.0 |
-| iOS | 原生 SDK `GuokitIM` 0.21.0 |
+| Android | 原生 SDK `io.github.guokit:guokit-im` 0.31.0 |
+| iOS | 原生 SDK `GuokitIM` 0.31.0 |
 | Web | JS SDK `@guokit-dev/im` |
 | 微信小程序 | JS SDK `@guokit-dev/im` |
 

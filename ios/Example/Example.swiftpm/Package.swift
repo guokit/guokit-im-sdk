@@ -22,7 +22,7 @@ let package = Package(
         ),
     ],
     dependencies: [
-        // 本地依赖仓库根目录的 SDK；接入方用 .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.30.0")。
+        // 本地依赖仓库根目录的 SDK；接入方用 .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.31.0")。
         // 显式起名：本地依赖的包标识默认取目录名（克隆下来可能叫 im-sdk 或 guokit-im-sdk），起名后与目录名无关。
         .package(name: "GuokitIM", path: "../../.."),
     ],

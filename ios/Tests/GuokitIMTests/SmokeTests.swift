@@ -3,6 +3,6 @@ import XCTest
 
 final class SmokeTests: XCTestCase {
     func testVersion() {
-        XCTAssertEqual(GuokitIMInfo.version, "0.30.0")
+        XCTAssertEqual(GuokitIMInfo.version, "0.31.0")
     }
 }

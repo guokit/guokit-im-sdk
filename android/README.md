@@ -25,7 +25,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.30.0")
+    implementation("io.github.guokit:guokit-im:0.31.0")
 }
 ```
 
@@ -58,6 +58,7 @@ im.login("u1001")                         // 登录成功后（自家账号体�
 
 val convs = im.conversations()
 val msgs = im.messages(convs[0].id)       // 本地优先，缺的段自动从服务端补齐
+// 往前翻 messages(id, before = msgs.first())，往后翻 messages(id, after = msgs.last())（返回空即已到最新，0.31.0 起）
 val r = im.sendText("u1002", "你好")       // 发送失败不抛，看 r.status / r.errorCode
 im.markRead(convs[0].id)
 im.logout()                               // 退出账号时调用；logout(clearCache = true) 会删本地库
@@ -171,7 +172,7 @@ SDK 自带 consumer 规则（`consumer-rules.pro`），接入方**不用**加任
 
 ```kotlin
 dependencies {
-    implementation("io.github.guokit:guokit-im:0.30.0") {
+    implementation("io.github.guokit:guokit-im:0.31.0") {
         exclude(group = "com.google.protobuf", module = "protobuf-javalite")
     }
     implementation("com.google.protobuf:protobuf-java:3.25.5")   // 你工程里已有的，版本不低于 3.25.5

@@ -2,6 +2,19 @@
 
 五个 SDK（Flutter `guokit_im`、iOS 原生 `GuokitIM`、Android 原生 `io.github.guokit:guokit-im`、PHP `guokit/im`、JS `@guokit-dev/im`）、uni-app x 插件 `guokit-im`、Flutter UI 组件 `guokit_im_ui` 与 React UI 组件 `@guokit-dev/im-react` 共用仓库版本号。
 
+## v0.31.0 — 2026-12-07
+
+iOS、Android、uni-app x 跟上 Flutter 与 JS 已有的三项：「添加朋友」查人、黑名单项带昵称头像、消息往后翻页。**需要服务端 v1.30.0**（查人与黑名单昵称；往后翻页任何版本都能用）。iOS、Android、uni-app x 插件升到 0.31.0；JS、Flutter、PHP、两套 UI 组件本版无改动、不重发。
+
+- **iOS** `GuokitIM` 0.31.0（含 podspec）：
+  - `searchUser(_:)` 按完整账号或搜索号精确查人，返回 `ImUserSearchResult?`（`userId`、`nickname`、`avatarUrl`、`matchedBy`、`isFriend`、`isSelf`），口径同 Flutter 0.25.0
+  - `ImBlockItem` 加 `nickname`、`avatarUrl`（旧服务端为空串，`init` 新参数有默认值）
+  - `messages(_:before:after:limit:)` 新增 `after`：这条之后最早的一页，本地从起点连续且满一页直接用，否则按 `after_seq` 拉取入库再读；返回空即已到最新，不附未确认消息；`before` 与 `after` 同传、`after` 未确认时抛 `ImArgumentError`。口径同 Flutter 0.26.0
+  - **不兼容**：自己实现 `ImStore` 的要补 `messagesAfter(_:afterSeq:limit:)`（`seq > afterSeq` 的最早 `limit` 条，按 seq 升序，不含未确认消息）
+- **Android** `io.github.guokit:guokit-im` 0.31.0：同 iOS——`searchUser(q)`、`ImUserSearchResult`、`ImBlockItem.nickname` / `avatarUrl`、`messages(conversationId, before, limit, after)`（`after` 放在最后，按位置传 `(id, before, limit)` 的老调用不受影响）；**不兼容**：自己实现 `ImStore` 的要补 `messagesAfter(conversationId, afterSeq, limit)`
+- **uni-app x** 插件 `guokit-im` 0.31.0：`searchUser(q)`、黑名单项 `nickname` / `avatarUrl`、`messages(id, { after })`，App 端与 Web、微信小程序一致；依赖的原生 SDK 升到 0.31.0
+- 文档：iOS、Android、uni-app x 的 README 与 changelog、Skill 客户端参考
+
 ## v0.30.0 — 2026-12-06
 
 个人名片：聊天里把自己或好友的名片发出去，对方点开看资料、加好友；通过名片加的好友，对方的申请里显示推荐人；新增隐私开关「允许通过名片添加我」。消息搜索能按名片上的昵称搜到名片。**需要服务端 v1.32.0**（旧服务端拒收名片消息，名片来源与名片开关也不生效）。JS、Flutter、iOS、Android、uni-app x 插件、Flutter UI 组件、React UI 组件统一升到 0.30.0；PHP 本版无改动、不重发（仍是透传，收发名片不用升级）。旧版本 UI 收到名片显示「暂不支持的消息」。

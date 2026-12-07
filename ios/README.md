@@ -12,13 +12,13 @@ iOS 15+，Xcode 16+，用 Swift Package Manager 接入（不提供 CocoaPods）�
 
 ## 安装
 
-Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.30.0，勾选 `GuokitIM`。
+Xcode：File → Add Package Dependencies，地址填 `https://github.com/guokit/guokit-im-sdk`，版本选 Up to Next Major 0.31.0，勾选 `GuokitIM`。
 
 或在 `Package.swift` 里：
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.30.0"),
+    .package(url: "https://github.com/guokit/guokit-im-sdk", from: "0.31.0"),
 ],
 targets: [
     .target(name: "YourApp", dependencies: [
@@ -52,6 +52,7 @@ Task { for await _ in im.kickedOutStream { /* 被封禁或踢下线：走登出 
 
 let convs = try await im.conversations()
 let msgs = try await im.messages(convs[0].id)     // 本地优先，缺的段自动从服务端补齐
+// 往前翻 messages(id, before: msgs.first)，往后翻 messages(id, after: msgs.last)（返回空即已到最新，0.31.0 起）
 let r = try await im.sendText(to: "u1002", text: "你好")   // 发送失败不抛，看 r.status / r.errorCode
 try await im.markRead(convs[0].id)
 try await im.logout()                    // 退出账号时调用；clearCache: true 会删本地库
