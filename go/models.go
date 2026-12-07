@@ -208,3 +208,200 @@ type ConversationSettingsInput struct {
 	Pinned *bool `json:"pinned,omitempty"`
 	Muted  *bool `json:"muted,omitempty"`
 }
+
+// ---- 群 ----
+
+// Group 是群资料。Role（0 成员 / 1 管理员 / 2 群主）与 Quit（已退群）只有 CreateGroup（Role 恒为 2）
+// 与 UserGroups 的项带（UserGroups 只列在群的，Quit 恒为 false），其余场景为零值。
+type Group struct {
+	GroupID         string  `json:"group_id"`
+	ConversationID  int64   `json:"conversation_id"`
+	Name            string  `json:"name"`
+	AvatarURL       string  `json:"avatar_url"`
+	OwnerID         string  `json:"owner_id"`
+	Notice          string  `json:"notice"`
+	NoticeBy        string  `json:"notice_by"` // 开放接口发布为 @system
+	NoticeAt        *string `json:"notice_at"`
+	MuteAll         bool    `json:"mute_all"`
+	InviteAdminOnly bool    `json:"invite_admin_only"`
+	MemberCount     int     `json:"member_count"`
+	Dismissed       bool    `json:"dismissed"`
+	CreatedAt       string  `json:"created_at"`
+	Role            int     `json:"role"`
+	Quit            bool    `json:"quit"`
+}
+
+// GroupSkipped 是没拉进群的人。Reason 为 not_found / disabled（服务端接口以系统身份操作，不会出现客户端的 blocked / not_friend）。
+type GroupSkipped struct {
+	UserID string `json:"user_id"`
+	Reason string `json:"reason"`
+}
+
+// CreateGroupResult 是 CreateGroup 的返回。
+type CreateGroupResult struct {
+	Group   Group          `json:"group"`
+	Skipped []GroupSkipped `json:"skipped"`
+}
+
+// UpdateGroupInput 是 UpdateGroup 的入参，nil 不改，至少给一项。
+type UpdateGroupInput struct {
+	Name            *string `json:"name,omitempty"`
+	AvatarURL       *string `json:"avatar_url,omitempty"`
+	Notice          *string `json:"notice,omitempty"`
+	MuteAll         *bool   `json:"mute_all,omitempty"`
+	InviteAdminOnly *bool   `json:"invite_admin_only,omitempty"`
+}
+
+// GroupMember 是群成员。Role 0 成员 / 1 管理员 / 2 群主；MuteUntil 没禁言为 nil。
+type GroupMember struct {
+	UserID    string  `json:"user_id"`
+	Nickname  string  `json:"nickname"`
+	AvatarURL string  `json:"avatar_url"`
+	Role      int     `json:"role"`
+	MuteUntil *string `json:"mute_until"`
+	JoinedAt  string  `json:"joined_at"`
+}
+
+// GroupMemberPage 是 GroupMembers 的返回，NextCursor 为空串即没有下一页。
+type GroupMemberPage struct {
+	Items      []GroupMember `json:"items"`
+	NextCursor string        `json:"next_cursor"`
+}
+
+// AddGroupMembersResult 是 AddGroupMembers 的返回。
+type AddGroupMembersResult struct {
+	Added   []string       `json:"added"`
+	Skipped []GroupSkipped `json:"skipped"`
+}
+
+// SetGroupMemberInput 是 SetGroupMember 的入参，nil 不改，至少给一项。
+type SetGroupMemberInput struct {
+	Role        *int `json:"role,omitempty"`         // 0 成员 / 1 管理员；转让群主用 TransferGroup
+	MuteMinutes *int `json:"mute_minutes,omitempty"` // 0–43200，0 解除禁言
+}
+
+// GroupMemberRole 是 SetGroupMember 的返回。
+type GroupMemberRole struct {
+	UserID    string  `json:"user_id"`
+	Role      int     `json:"role"`
+	MuteUntil *string `json:"mute_until"`
+}
+
+// GroupPage 是 UserGroups 的返回，NextCursor 为空串即没有下一页。
+type GroupPage struct {
+	Items      []Group `json:"items"`
+	NextCursor string  `json:"next_cursor"`
+}
+
+// ---- 客服 ----
+
+// ServiceSettings 是客服主体自己的设置；nil 的项用站点设置，文案给空串是不发。
+type ServiceSettings struct {
+	WelcomeText    *string `json:"welcome_text,omitempty"`
+	QueueText      *string `json:"queue_text,omitempty"`
+	OfflineText    *string `json:"offline_text,omitempty"`
+	TimeoutText    *string `json:"timeout_text,omitempty"`    // 超时自动结束时的提示（v1.21.0 起）
+	TransferText   *string `json:"transfer_text,omitempty"`   // 转接、同事接管时的提示（v1.21.0 起）
+	TimeoutMinutes *int    `json:"timeout_minutes,omitempty"` // 1–1440
+	RatingEnabled  *bool   `json:"rating_enabled,omitempty"`
+	VisitorEnabled *bool   `json:"visitor_enabled,omitempty"` // 是否允许没登录的网页访客咨询，默认不允许
+}
+
+// AgentInput 是 ReplaceServiceAgents 与 ImportServices 里的一名坐席。MaxConcurrent 为 nil 时新建缺省 5、已有的不改。
+type AgentInput struct {
+	ExternalID    string `json:"external_id"`
+	Nickname      string `json:"nickname"`
+	MaxConcurrent *int   `json:"max_concurrent,omitempty"`
+}
+
+// ServiceInput 是 ImportServices 的一个主体。Settings 为 nil 不改已有设置。
+type ServiceInput struct {
+	ServiceID string           `json:"service_id"`
+	Name      string           `json:"name"`
+	AvatarURL string           `json:"avatar_url"`
+	Settings  *ServiceSettings `json:"settings,omitempty"`
+	Agents    []AgentInput     `json:"agents,omitempty"`
+}
+
+// ServiceRef 是 UpsertService 的返回。UserID 为 @cs:<主体标识>。
+type ServiceRef struct {
+	ServiceID string `json:"service_id"`
+	UserID    string `json:"user_id"`
+}
+
+// ServiceStatus 是 SetServiceStatus 的返回。
+type ServiceStatus struct {
+	ServiceID string `json:"service_id"`
+	Status    int    `json:"status"`
+}
+
+// ServiceSummary 是主体资料与此刻的接待情况。Status 为你方启停，Blocked 为平台停用（1 停用）。
+type ServiceSummary struct {
+	ServiceID    string          `json:"service_id"`
+	UserID       string          `json:"user_id"`
+	Name         string          `json:"name"`
+	AvatarURL    string          `json:"avatar_url"`
+	Status       int             `json:"status"`
+	Blocked      int             `json:"blocked"`
+	Settings     ServiceSettings `json:"settings"`
+	Agents       int             `json:"agents"`
+	AgentsOnline int             `json:"agents_online"`
+	QueueCount   int             `json:"queue_count"`
+}
+
+// ServiceItem 是主体列表的一项。
+type ServiceItem struct {
+	ServiceID string `json:"service_id"`
+	Name      string `json:"name"`
+	Status    int    `json:"status"`
+	Blocked   int    `json:"blocked"`
+	UpdatedAt string `json:"updated_at"`
+}
+
+// ServicePage 是 Services 的返回，NextCursor 为空串即没有下一页。
+type ServicePage struct {
+	Items      []ServiceItem `json:"items"`
+	NextCursor string        `json:"next_cursor"`
+}
+
+// ServiceAgent 是主体的一名在职坐席。Status 为 online / away / offline（坐席自己设的），Connected 为此刻是否连着。
+type ServiceAgent struct {
+	ExternalID    string `json:"external_id"`
+	Nickname      string `json:"nickname"`
+	AgentID       int64  `json:"agent_id"`
+	MaxConcurrent int    `json:"max_concurrent"`
+	Status        string `json:"status"`
+	Connected     bool   `json:"connected"`
+}
+
+// ReplaceAgentsResult 是坐席整份替换改了几个。
+type ReplaceAgentsResult struct {
+	Added   int `json:"added"`
+	Updated int `json:"updated"`
+	Removed int `json:"removed"`
+}
+
+// ServiceSession 是一条未结束的接待。Status 为 queued / active 等；排队中的 AgentExternalID 为空串。
+type ServiceSession struct {
+	SessionID       int64   `json:"session_id"`
+	UserID          string  `json:"user_id"`
+	Status          string  `json:"status"`
+	AgentExternalID string  `json:"agent_external_id"`
+	AgentOnline     bool    `json:"agent_online"`
+	Unread          int64   `json:"unread"`
+	QueuedAt        string  `json:"queued_at"`
+	LastMsgAt       *string `json:"last_msg_at"`
+}
+
+// ImportServicesResult 是 ImportServices 写入的主体数与坐席数。
+type ImportServicesResult struct {
+	Services int `json:"services"`
+	Agents   int `json:"agents"`
+}
+
+// AgentRef 是 UpsertServiceAgent 与 RemoveServiceAgent 的返回；后者没有 AgentID（为 0）。
+type AgentRef struct {
+	ServiceID  string `json:"service_id"`
+	ExternalID string `json:"external_id"`
+	AgentID    int64  `json:"agent_id,omitempty"`
+}
