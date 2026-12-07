@@ -113,7 +113,8 @@ public final class ImCallback {
 
     private static String json(Map<String, Object> v) {
         try {
-            return ImServerClient.MAPPER.writeValueAsString(v);
+            // PHP json_encode 默认把 U+2028 / U+2029 转义成 \u2028 / \u2029，Jackson 不转，补上以保证逐字节一致
+            return ImServerClient.MAPPER.writeValueAsString(v).replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
         } catch (JsonProcessingException e) {
             throw new IllegalStateException(e);
         }
