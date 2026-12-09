@@ -111,22 +111,22 @@ keyPassword=<key 密码>
 
 ```bash
 cd demo/app
-flutter build apk --release --dart-define=DEMO_SERVER=https://im.guokit.com
+flutter build apk --release --dart-define=DEMO_SERVER=https://demo.im.guokit.cn
 # 产物：build/app/outputs/flutter-apk/app-release.apk
 ```
 
-## 部署到 im.guokit.com
+## 部署到 demo.im.guokit.cn
 
-产品站 `https://im.guokit.com` 由 nginx 分流：`/demo/*` 转给演示后端，`/try/` 指向 React 演示的构建产物目录，`/download/` 指向放 APK 的目录，其余转给 IM 服务。演示数据每天 04:00 清空重灌（脚本在服务端仓库），之后把当前时间写进纪元文件。
+演示跑在独立的 IM 实例 `https://demo.im.guokit.cn` 上（2026-12-09 起；产品站 `https://im.guokit.com` 是正式客服，数据不清空，不再挂演示）。演示站由 nginx 分流：`/demo/*` 转给演示后端，`/try/` 指向 React 演示的构建产物目录，根路径 302 到 `/try/`，其余转给演示 IM 服务。安卓安装包仍放在产品站的 `/download/`。演示数据每天 04:00 清空重灌（脚本在服务端仓库），之后把当前时间写进纪元文件。
 
 **1. React 演示 → `/try/`**
 
 ```bash
 cd demo/web && npm run build            # vite.config.ts 里 base 已是 /try/
-rsync -a --delete dist/ <服务器>:/opt/imsite/try/
+rsync -a --delete dist/ <服务器>:/opt/imdemo/try/
 ```
 
-接口默认用页面自己的 origin（`https://im.guokit.com/demo/...`），不用传 `VITE_DEMO_SERVER`。IM 后台「允许的 Origin」要有 `https://im.guokit.com`。
+接口默认用页面自己的 origin（`https://demo.im.guokit.cn/demo/...`），不用传 `VITE_DEMO_SERVER`。演示 IM 后台「允许的 Origin」要有 `https://demo.im.guokit.cn`。
 
 **2. 演示后端**
 
@@ -139,12 +139,12 @@ cd demo/server && CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -o server .
 | 变量 | 值 |
 |---|---|
 | `DEMO_ADDR` | `127.0.0.1:8090`（只给本机 nginx 转发） |
-| `IM_BASE_URL` | `http://127.0.0.1:8083`（走本机调 IM 开放接口） |
-| `IM_PUBLIC_URL` | `https://im.guokit.com`（下发给客户端） |
+| `IM_BASE_URL` | `http://127.0.0.1:8084`（走本机调演示 IM 的开放接口） |
+| `IM_PUBLIC_URL` | `https://demo.im.guokit.cn`（下发给客户端） |
 | `IM_API_KEY` | IM 后台建的 API Key，**只写在服务器的启动脚本里**，不入库 |
-| `DEMO_EPOCH_FILE` | `/opt/imsite/demo/epoch` |
+| `DEMO_EPOCH_FILE` | `/opt/imdemo/demo/epoch` |
 
-**3. Android 安装包 → `/download/`**
+**3. Android 安装包 → 产品站 `https://im.guokit.com/download/`**
 
 按上一节签好 release 包，改个带版本号的文件名，再生成下载页：
 

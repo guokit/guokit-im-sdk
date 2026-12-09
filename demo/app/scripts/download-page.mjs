@@ -70,7 +70,7 @@ const html = `<!doctype html>
   <h2>说明</h2>
   <ul class="note">
     <li>演示账号所有人共用，请勿发送真实的个人信息；演示数据每天凌晨清空。</li>
-    <li>iOS 暂不提供安装包，可以先看官网上的截图，或直接用<a href="https://im.guokit.com/try/">网页版体验</a>。</li>
+    <li>iOS 暂不提供安装包，可以先看官网上的截图，或直接用<a href="https://demo.im.guokit.cn/try/">网页版体验</a>。</li>
   </ul>
 
   <footer><a href="https://im.guokit.com">← 返回 im.guokit.com</a></footer>
